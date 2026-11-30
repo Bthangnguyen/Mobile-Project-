@@ -5,8 +5,10 @@ import com.lttbdd.socialagent.core.model.AgentStep
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.core.model.TokenUsage
 import com.lttbdd.socialagent.core.model.TopicBrief
+import com.lttbdd.socialagent.data.fake.FakeContentAgent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -145,6 +147,31 @@ class AgentLogRecorderTest {
         assertEquals(AgentStepStatus.CANCELLED, log.steps.single().status)
         assertEquals("Đang viết...", log.steps.single().output)
     }
+
+    @Test
+    fun `LoggingContentAgent automatically records generate and regenerate runs and delegates other methods`() =
+        runTest {
+            val store = InMemoryAgentLogStore()
+            var nextId = 1
+            val recorder = AgentLogRecorder(store, clock = { 5_000L }, idGenerator = { "run-${nextId++}" })
+            val delegate = FakeContentAgent(stepDelayMillis = 0L)
+            val loggingAgent = LoggingContentAgent(delegate = delegate, recorder = recorder)
+
+            val generateEvents = loggingAgent.generate(brief).toList()
+            assertTrue(generateEvents.any { it is AgentEvent.ChannelDone })
+            assertEquals(1, store.getLogs().size)
+
+            val regenerateEvents = loggingAgent.regenerate(brief, ChannelType.FACEBOOK).toList()
+            assertTrue(regenerateEvents.any { it is AgentEvent.ChannelDone })
+            assertEquals(2, store.getLogs().size)
+
+            val draft = Draft("d1", "t1", ChannelType.FACEBOOK, "Nội dung gốc")
+            assertEquals(
+                "[SHORTER] Nội dung gốc",
+                loggingAgent.rewriteParagraph(draft, "Nội dung gốc", RewriteInstruction.SHORTER),
+            )
+            assertTrue(loggingAgent.regenerateImage(draft).contains("d1"))
+        }
 
     private class InMemoryAgentLogStore : AgentLogStore {
         private val logs = MutableStateFlow<List<AgentRunLog>>(emptyList())

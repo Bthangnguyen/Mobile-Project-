@@ -49,11 +49,25 @@ object NoOpAgentLogStore : AgentLogStore {
  * Lưu nhật ký agent ra tệp JSON nguyên tử (`filesDir/agent_logs/agent_runs.json`),
  * có cơ chế sao lưu `.bak` + `fsync` để không mất dữ liệu khi app dừng giữa chừng và giới hạn [maxRuns] lượt gần nhất.
  */
-class FileAgentLogStore(
+class FileAgentLogStore internal constructor(
     private val baseDir: File,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val maxRuns: Int = MAX_RUN_LOGS,
+    private val renameFile: (File, File) -> Boolean = File::renameTo,
+    private val deleteFile: (File) -> Boolean = File::delete,
 ) : AgentLogStore {
+
+    constructor(
+        baseDir: File,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        maxRuns: Int = MAX_RUN_LOGS,
+    ) : this(
+        baseDir = baseDir,
+        ioDispatcher = ioDispatcher,
+        maxRuns = maxRuns,
+        renameFile = File::renameTo,
+        deleteFile = File::delete,
+    )
 
     private val mutex = Mutex()
     private val json = Json {
@@ -76,7 +90,8 @@ class FileAgentLogStore(
     override suspend fun recordRun(log: AgentRunLog) = withContext(ioDispatcher) {
         val sanitized = AgentLogSanitizer.sanitizeRunLog(log)
         mutex.withLock {
-            val current = readLogsLocked().filterNot { it.id == sanitized.id }
+            val current = readLogsLocked(requirePrimaryRepair = true)
+                .filterNot { it.id == sanitized.id }
             val updated = (listOf(sanitized) + current)
                 .sortedByDescending { it.startedAtMillis }
                 .take(maxRuns)
@@ -89,25 +104,69 @@ class FileAgentLogStore(
         mutex.withLock {
             val target = logFile()
             val backup = backupFile(target)
-            if (target.exists()) target.delete()
-            if (backup.exists()) backup.delete()
+            val failedDeletes = mutableListOf<String>()
+            if (target.exists() && !deleteFile(target)) {
+                failedDeletes.add(target.name)
+            }
+            if (backup.exists() && !deleteFile(backup)) {
+                failedDeletes.add(backup.name)
+            }
+            if (failedDeletes.isNotEmpty()) {
+                throw IOException("Không thể xóa tệp nhật ký agent: ${failedDeletes.joinToString()}")
+            }
             revision.update { it + 1 }
         }
     }
 
-    private fun readLogsLocked(): List<AgentRunLog> {
+    private fun readLogsLocked(requirePrimaryRepair: Boolean = false): List<AgentRunLog> {
         val target = logFile()
         val backup = backupFile(target)
         if (!target.exists() && backup.exists()) {
-            backup.renameTo(target)
+            renameFile(backup, target)
         }
         val primary = parseFile(target)
         if (primary != null) return primary
         if (backup.exists()) {
             val recovered = parseFile(backup)
-            if (recovered != null) return recovered
+            if (recovered != null) {
+                val repaired = repairPrimaryFromBackupLocked(target, backup)
+                if (requirePrimaryRepair && !repaired) {
+                    throw IOException("Không thể phục hồi tệp nhật ký chính từ bản sao lưu trước khi ghi mới")
+                }
+                return recovered
+            }
         }
         return emptyList()
+    }
+
+    /**
+     * Phục hồi tệp chính bị hỏng từ tệp `.bak` hợp lệ mà không xóa `.bak` trước khi bản phục hồi thành công.
+     */
+    private fun repairPrimaryFromBackupLocked(target: File, backup: File): Boolean {
+        val restoreTemp = File(baseDir, "${target.name}.restore")
+        return try {
+            val backupBytes = backup.readBytes()
+            FileOutputStream(restoreTemp).use { out ->
+                out.write(backupBytes)
+                out.flush()
+                out.fd.sync()
+            }
+            if (target.exists() && !deleteFile(target)) {
+                return false
+            }
+            if (!renameFile(restoreTemp, target)) {
+                return false
+            }
+            true
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            false
+        } finally {
+            if (restoreTemp.exists()) {
+                deleteFile(restoreTemp)
+            }
+        }
     }
 
     private fun parseFile(file: File): List<AgentRunLog>? {
@@ -142,25 +201,43 @@ class FileAgentLogStore(
                 out.flush()
                 out.fd.sync()
             }
+
             if (target.exists()) {
-                if (backup.exists() && !backup.delete()) {
-                    throw IOException("Không thể dọn tệp sao lưu nhật ký cũ")
-                }
-                if (!target.renameTo(backup)) {
-                    throw IOException("Không thể sao lưu tệp nhật ký trước khi thay thế")
+                val targetIsValid = parseFile(target) != null
+                val backupIsValid = backup.exists() && parseFile(backup) != null
+
+                if (targetIsValid) {
+                    // Chỉ thay thế backup cũ khi tệp chính hiện tại đã được xác nhận hợp lệ.
+                    if (backup.exists() && !deleteFile(backup)) {
+                        throw IOException("Không thể dọn tệp sao lưu nhật ký cũ")
+                    }
+                    if (!renameFile(target, backup)) {
+                        throw IOException("Không thể sao lưu tệp nhật ký trước khi thay thế")
+                    }
+                } else if (backupIsValid) {
+                    // Không bao giờ ghi đè tệp backup hợp lệ bằng tệp chính hỏng; giữ nguyên backup cho đến khi ghi xong.
+                    if (!deleteFile(target)) {
+                        throw IOException("Không thể dọn tệp nhật ký chính bị hỏng")
+                    }
+                } else {
+                    if (!deleteFile(target)) {
+                        throw IOException("Không thể dọn tệp nhật ký chính bị hỏng")
+                    }
                 }
             }
-            if (!temp.renameTo(target)) {
+
+            if (!renameFile(temp, target)) {
                 if (backup.exists() && !target.exists()) {
-                    backup.renameTo(target)
+                    renameFile(backup, target)
                 }
                 throw IOException("Không thể thay thế tệp nhật ký một cách nguyên tử")
             }
+
             if (backup.exists()) {
-                backup.delete()
+                deleteFile(backup)
             }
         } catch (e: Exception) {
-            if (temp.exists()) temp.delete()
+            if (temp.exists()) deleteFile(temp)
             throw e
         }
     }

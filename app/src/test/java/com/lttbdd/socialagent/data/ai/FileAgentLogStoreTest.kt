@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileAgentLogStoreTest {
@@ -104,6 +105,94 @@ class FileAgentLogStoreTest {
         assertTrue(emissions[0].isEmpty())
         assertEquals(listOf("r1"), emissions[1].map { it.id })
         assertTrue(emissions[2].isEmpty())
+    }
+
+    @Test
+    fun `repairs corrupt primary from valid backup and preserves valid data when next write is interrupted`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val dir = tempFolder.newFolder("corrupt_primary")
+        val seedStore = FileAgentLogStore(baseDir = dir, ioDispatcher = dispatcher)
+        seedStore.recordRun(sampleRun("r1", 1_000L))
+
+        val primary = File(dir, "agent_runs.json")
+        val backup = File(dir, "agent_runs.json.bak")
+        primary.copyTo(backup, overwrite = true)
+
+        // 1. Làm hỏng file chính nhưng backup vẫn hợp lệ → đọc lại phải phục hồi luôn file chính.
+        primary.writeText("{corrupt-json", Charsets.UTF_8)
+        val recoveredOnRead = seedStore.getLogs()
+        assertEquals(listOf("r1"), recoveredOnRead.map { it.id })
+        assertTrue(primary.readText(Charsets.UTF_8).contains("r1"))
+
+        // 2. Làm hỏng file chính lần nữa (backup vẫn hợp lệ), rồi mô phỏng lần ghi mới bị gián đoạn khi thay thế file .new.
+        primary.writeText("{corrupt-again", Charsets.UTF_8)
+        val interruptedStore = FileAgentLogStore(
+            baseDir = dir,
+            ioDispatcher = dispatcher,
+            renameFile = { from, to ->
+                if (from.name.endsWith(".new")) {
+                    false
+                } else {
+                    from.renameTo(to)
+                }
+            },
+        )
+
+        var writeFailed = false
+        try {
+            interruptedStore.recordRun(sampleRun("r2", 2_000L))
+        } catch (_: IOException) {
+            writeFailed = true
+        }
+        assertTrue("Phải báo lỗi IOException khi bước thay thế nguyên tử bị gián đoạn", writeFailed)
+
+        // 3. Mở lại store mới → dữ liệu hợp lệ ban đầu (r1) vẫn phải còn nguyên vẹn.
+        val reopened = FileAgentLogStore(baseDir = dir, ioDispatcher = dispatcher)
+        assertEquals(listOf("r1"), reopened.getLogs().map { it.id })
+    }
+
+    @Test
+    fun `clearAll throws IOException when primary or backup deletion fails`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val dir = tempFolder.newFolder("clear_fail")
+        val seedStore = FileAgentLogStore(baseDir = dir, ioDispatcher = dispatcher)
+        seedStore.recordRun(sampleRun("r1", 1_000L))
+
+        val primary = File(dir, "agent_runs.json")
+        val backup = File(dir, "agent_runs.json.bak")
+        primary.copyTo(backup, overwrite = true)
+
+        // Trường hợp 1: xóa file chính thất bại
+        val failPrimaryDeleteStore = FileAgentLogStore(
+            baseDir = dir,
+            ioDispatcher = dispatcher,
+            deleteFile = { file -> if (file.name == primary.name) false else file.delete() },
+        )
+        var primaryDeleteError = false
+        try {
+            failPrimaryDeleteStore.clearAll()
+        } catch (_: IOException) {
+            primaryDeleteError = true
+        }
+        assertTrue(primaryDeleteError)
+        assertEquals(listOf("r1"), seedStore.getLogs().map { it.id })
+
+        // Trường hợp 2: file chính xóa được nhưng xóa .bak thất bại → không được báo xóa thành công
+        primary.copyTo(backup, overwrite = true)
+        val failBackupDeleteStore = FileAgentLogStore(
+            baseDir = dir,
+            ioDispatcher = dispatcher,
+            deleteFile = { file -> if (file.name == backup.name) false else file.delete() },
+        )
+        var backupDeleteError = false
+        try {
+            failBackupDeleteStore.clearAll()
+        } catch (_: IOException) {
+            backupDeleteError = true
+        }
+        assertTrue(backupDeleteError)
+        assertTrue(backup.exists())
+        assertEquals(listOf("r1"), seedStore.getLogs().map { it.id })
     }
 
     private fun sampleRun(

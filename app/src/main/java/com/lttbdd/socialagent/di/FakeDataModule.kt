@@ -3,6 +3,8 @@ package com.lttbdd.socialagent.di
 import com.lttbdd.socialagent.core.ai.ContentAgent
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.social.SocialChannelClient
+import com.lttbdd.socialagent.data.ai.AgentLogRecorder
+import com.lttbdd.socialagent.data.ai.LoggingContentAgent
 import com.lttbdd.socialagent.data.fake.FakeContentAgent
 import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
 import dagger.Module
@@ -32,5 +34,6 @@ object FakeDataModule {
 
     @Provides
     @Singleton
-    fun contentAgent(): ContentAgent = FakeContentAgent()
+    fun contentAgent(recorder: AgentLogRecorder): ContentAgent =
+        LoggingContentAgent(delegate = FakeContentAgent(), recorder = recorder)
 }

@@ -138,7 +138,7 @@
     <string name="cap_li_publish_ok">Sẵn sàng đăng bài qua POST /rest/posts (đã có w_organization_social / w_member_social)</string>
     <string name="cap_li_publish_no_perm">Cần cấp thêm quyền: w_organization_social hoặc w_member_social</string>
     <string name="cap_li_read_comments_ok">Sẵn sàng đọc comment qua GET /rest/socialActions/{urn}/comments (đã có r_organization_social_feed)</string>
-    <string name="cap_li_read_comments_handed_off">App này không đọc được qua API (cần LinkedIn duyệt Community Management API); Social Agent sẽ thông báo và bạn tự đọc bình luận trên LinkedIn</string>
+    <string name="cap_li_read_comments_handed_off">LinkedIn hạn chế quyền đọc bình luận. Khi app chưa được duyệt và kết nối mới chưa cấp quyền, hãy đọc bình luận trực tiếp trên LinkedIn.</string>
     <string name="cap_li_reply_ok">Sẵn sàng trả lời comment qua POST /rest/socialActions/{urn}/comments (đã có w_organization_social_feed)</string>
     <string name="cap_li_reply_handed_off">App này không trả lời được qua API (cần LinkedIn duyệt Community Management API); Social Agent sẽ thông báo và bạn tự trả lời trên LinkedIn</string>
     <string name="cap_li_mention_handed_off">Mention cần URN của người/tổ chức được nhắc và không có API tra cứu URN; Social Agent bàn giao, bạn tự thêm mention</string>
@@ -279,6 +279,7 @@
     <string name="review_publish_already_queued">Bản nháp này đã nằm trong hàng đợi đăng bài.</string>
     <string name="review_publish_in_progress">Bản nháp này đang được đăng hoặc đang chờ bạn xác nhận kết quả.</string>
     <string name="review_publish_already_published">Bản nháp này đã được đăng trước đó.</string>
+    <string name="review_publish_destination_required">Hãy kết nối đúng một tài khoản đủ điều kiện cho kênh này rồi thử lại. LinkedIn chỉ hỗ trợ đăng bằng tài khoản thành viên; chưa hỗ trợ tài khoản tổ chức. Các kênh đủ điều kiện khác vẫn có thể được xếp hàng.</string>
 
     <!-- Feature F4: Xem trước theo kênh, sửa tay & đếm ký tự (Issue #34) -->
     <string name="preview_header_title">Xem trước &amp; Sửa bài</string>
@@ -383,6 +384,7 @@
     <string name="publish_error_storage">Không ghi được vào bộ nhớ máy.</string>
     <string name="publish_error_unknown">Kênh báo lỗi khi đăng bài.</string>
     <string name="publish_status_action_failed">Không cập nhật được hàng đợi đăng bài. Vui lòng thử lại.</string>
+    <string name="publish_status_some_destinations_required">Một số bản nháp chưa được xếp hàng. Hãy kết nối đúng một tài khoản đủ điều kiện cho mỗi kênh rồi thử lại. LinkedIn chỉ hỗ trợ đăng bằng tài khoản thành viên; chưa hỗ trợ tài khoản tổ chức.</string>
 
     <!-- Hộp thư bình luận (F6, #41) -->
     <string name="comment_inbox_filter_channel">Kênh</string>
@@ -403,5 +405,11 @@
     <string name="comment_inbox_retry">Thử lại</string>
     <string name="comment_inbox_empty">Chưa có bình luận.</string>
     <string name="comment_inbox_no_results">Không có bình luận khớp với bộ lọc.</string>
+    <string name="comment_inbox_refresh">Làm mới</string>
+    <string name="comment_inbox_sync_failed">Không thể đồng bộ một số bình luận. Bạn vẫn có thể xem bình luận đã lưu.</string>
     <string name="comment_inbox_load_failed">Không thể tải bình luận.</string>
+    <string name="comment_inbox_sync_handed_off">Một số bài cần quyền đọc hoặc xác định tài khoản đã đăng. Hãy kiểm tra bình luận trực tiếp trên Facebook hoặc LinkedIn.</string>
+    <string name="publish_error_linkedin_destination">Chưa xác định được tài khoản LinkedIn đích hoặc tài khoản đã thay đổi. Hãy kết nối một tài khoản thành viên rồi gửi lại bản nháp.</string>
+    <string name="channel_status_linkedin_read_reconnect">Kết nối lại để xin quyền đọc bình luận đã được phê duyệt. LinkedIn phải cấp quyền trong token mới.</string>
+    <string name="publish_destination_title">Chưa xác định được tài khoản đích</string>
 </resources>

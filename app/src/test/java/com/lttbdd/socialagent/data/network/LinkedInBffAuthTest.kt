@@ -10,6 +10,24 @@ class LinkedInBffAuthTest {
     private val base = "https://bff.example.com"
 
     @Test
+    fun approvedReadScopesAreOptionalAndOnlyRequestedInOAuth() {
+        val defaultUrl = LinkedInBffAuth.authorizationUrl("client", base, "state")
+        assertFalse(defaultUrl.contains("r_member_social_feed"))
+        val url = LinkedInBffAuth.authorizationUrl("client", base, "state", "r_member_social_feed,r_organization_social_feed")
+        assertTrue(url.contains("r_member_social_feed"))
+        assertTrue(url.contains("r_organization_social_feed"))
+        assertTrue(LinkedInBffAuth.needsReadReconnect("member", "openid w_member_social", "r_member_social_feed"))
+        assertFalse(LinkedInBffAuth.needsReadReconnect("member", "r_member_social_feed", "r_member_social_feed"))
+        assertFalse(LinkedInBffAuth.needsReadReconnect("member", null, ""))
+        assertTrue(LinkedInBffAuth.needsReadReconnect("urn:li:organization:1", "r_member_social_feed", "r_organization_social_feed"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnknownConfiguredReadScope() {
+        LinkedInBffAuth.authorizationUrl("client", base, "state", "unapproved_typo")
+    }
+
+    @Test
     fun `URL dang nhap dung endpoint Standard OAuth va redirect ve BFF`() {
         val url = LinkedInBffAuth.authorizationUrl("client_that", base, "state_abc")
 

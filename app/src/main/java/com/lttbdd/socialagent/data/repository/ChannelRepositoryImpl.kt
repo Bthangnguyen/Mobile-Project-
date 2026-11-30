@@ -727,6 +727,16 @@ class ChannelRepositoryImpl @Inject constructor(
             .digest((refreshLogSalt + accountId).toByteArray())
             .take(6).joinToString("") { "%02x".format(it) }
 
+    /** Đọc đích và token đã xác nhận dưới cùng một khoá. */
+    internal suspend fun readPublishingAccounts(type: ChannelType): List<Pair<String, OAuthToken>> =
+        accountsMutex.withLock {
+            ensureRestored(reload = true)
+            channelsFlow.value.filter { it.type == type && it.status == ConnectionStatus.CONNECTED }.mapNotNull { account ->
+                val id = account.accountId
+                readToken(type, id, pendingWrites[type to id])?.let { id to it }
+            }
+        }
+
     private suspend fun readCommittedToken(type: ChannelType, accountId: String): OAuthToken? = try {
         accountsMutex.withLock {
             ensureRestored()
@@ -736,6 +746,20 @@ class ChannelRepositoryImpl @Inject constructor(
         throw e
     } catch (_: Exception) {
         null
+    }
+
+    /** Giữ quyền ghi kết quả đồng bộ cho đến khi kiểm tra token và ghi Room xong. */
+    internal suspend fun <T> withConnectedAccountToken(
+        account: ChannelAccount,
+        action: suspend (OAuthToken) -> T,
+    ): T? = accountsMutex.withLock {
+        ensureRestored()
+        if (channelsFlow.value.none { it.type == account.type && it.accountId == account.accountId }) {
+            return@withLock null
+        }
+        val token = readToken(account.type, account.accountId, pendingWrites[account.type to account.accountId])
+            ?: return@withLock null
+        action(token)
     }
 
     private suspend fun readToken(type: ChannelType, accountId: String, pending: PendingWrite?): OAuthToken? {

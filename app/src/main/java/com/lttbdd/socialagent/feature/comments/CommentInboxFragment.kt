@@ -40,6 +40,10 @@ class CommentInboxFragment : Fragment() {
         val items = CommentInboxAdapter()
         binding.comments.layoutManager = LinearLayoutManager(requireContext())
         binding.comments.adapter = items
+        val comments = binding.comments
+        binding.refreshComments.setOnChildScrollUpCallback { _, _ -> comments.canScrollVertically(-1) }
+        binding.refreshComments.setOnRefreshListener(viewModel::refreshComments)
+        binding.refreshButton.setOnClickListener { viewModel.refreshComments() }
 
         binding.channelFilter.setOptions(listOf(getString(R.string.comment_inbox_all_channels)) +
             ChannelType.entries.map { getString(it.inboxLabel()) })
@@ -87,7 +91,13 @@ class CommentInboxFragment : Fragment() {
         )
         binding.postFilter.isEnabled = filter.post != null || state.posts.isNotEmpty()
         binding.clearFilters.isEnabled = state.hasFilters
-        binding.loading.isVisible = state.isLoading
+        binding.loading.isVisible = state.isLoading && !state.isRefreshing
+        binding.refreshComments.isRefreshing = state.isRefreshing
+        binding.refreshButton.isEnabled = !state.isRefreshing
+        binding.syncError.isVisible = state.hasSyncError || state.syncHandedOff
+        binding.syncError.setText(
+            if (state.hasSyncError) R.string.comment_inbox_sync_failed else R.string.comment_inbox_sync_handed_off,
+        )
         binding.retry.isVisible = state.hasError
         val message = when (state.emptyState) {
             CommentInboxEmptyState.ERROR -> R.string.comment_inbox_load_failed

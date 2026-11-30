@@ -128,7 +128,15 @@ class ReviewDraftsFragment : Fragment() {
                     .show()
             }
             is ReviewDraftsEvent.ShowMessage -> {
-                AppSnackbar.show(binding.root, event.messageRes)
+                if (event.messageRes in setOf(R.string.review_publish_destination_required, R.string.publish_status_some_destinations_required)) {
+                    AppDialog.show(
+                        context = requireContext(),
+                        titleRes = R.string.publish_destination_title,
+                        messageRes = event.messageRes,
+                    )
+                } else {
+                    AppSnackbar.show(binding.root, event.messageRes)
+                }
             }
         }
     }

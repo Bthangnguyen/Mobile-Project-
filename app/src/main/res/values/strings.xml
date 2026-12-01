@@ -553,6 +553,18 @@
     <string name="agent_stream_final_content">Final draft content</string>
     <string name="agent_stream_stopped_on_error">Stopped due to an error</string>
     <string name="agent_stream_image_prompt_label">Image description</string>
+
+    <!-- F2 Cancel run & retry per channel (Issue #30) -->
+    <string name="agent_progress_cancel_run">Cancel</string>
+    <string name="agent_progress_cancel_dialog_title">Cancel generation?</string>
+    <string name="agent_progress_cancel_dialog_message">Channels that are still running will stop and their unfinished content will not be saved. Drafts that already finished are kept.</string>
+    <string name="agent_progress_cancel_dialog_confirm">Cancel generation</string>
+    <string name="agent_progress_cancel_dialog_keep">Keep running</string>
+    <string name="agent_progress_status_cancelling">Cancelling…</string>
+    <string name="agent_progress_status_cancelled">Cancelled. Finished channels: %1$d/%2$d. You can open finished drafts or retry cancelled channels.</string>
+    <string name="agent_progress_cancelled">Cancelled</string>
+    <string name="agent_progress_retry_channel">Retry this channel</string>
+    <string name="agent_stream_stopped_on_cancel">Stopped because you cancelled. This unfinished content was not saved.</string>
     <string name="agent_error_with_step">Failed at %1$s: %2$s</string>
     <string name="agent_error_save_draft_failed">Draft was generated, but could not be saved locally.</string>
     <string name="agent_error_history_save_failed">Draft was saved, but its version history could not be recorded.</string>

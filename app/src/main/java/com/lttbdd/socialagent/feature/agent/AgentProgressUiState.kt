@@ -12,6 +12,9 @@ enum class AgentRunStatus {
     COMPLETED,
     PARTIAL_FAILURE,
     FAILED,
+
+    /** Người dùng đã huỷ lần chạy và vẫn còn kênh ở trạng thái [ChannelRunStatus.CANCELLED] (Issue #30). */
+    CANCELLED,
 }
 
 /** Trạng thái chạy của sub-agent trên một kênh cụ thể. */
@@ -20,6 +23,9 @@ enum class ChannelRunStatus {
     RUNNING,
     DONE,
     FAILED,
+
+    /** Kênh chưa xong thì người dùng huỷ; khác [FAILED] vì huỷ không phải lỗi (Issue #30). */
+    CANCELLED,
 }
 
 /**
@@ -43,7 +49,11 @@ data class ChannelProgressUiState(
     val historySaveWarning: Boolean = false,
     val failureReasonCode: String? = null,
     val failedStep: AgentStep? = null,
-)
+) {
+    /** Chỉ kênh lỗi hoặc đã huỷ mới được chạy lại; kênh đang chạy hoặc đã xong thì không (Issue #30). */
+    val isRetryable: Boolean
+        get() = status == ChannelRunStatus.FAILED || status == ChannelRunStatus.CANCELLED
+}
 
 /**
  * Trạng thái UI tổng thể cho màn hình tiến độ và stream nội dung của Agent (F2, Issue #29).
@@ -55,15 +65,27 @@ data class AgentProgressUiState(
     val channels: List<ChannelProgressUiState> = emptyList(),
     val runStatus: AgentRunStatus = AgentRunStatus.IDLE,
     val missingBrief: Boolean = false,
+    /** Đã gửi yêu cầu huỷ và đang chờ các job dừng hẳn (kể cả lúc lưu nốt bản nháp) (Issue #30). */
+    val isCancelling: Boolean = false,
 ) {
     val isRunning: Boolean
         get() = runStatus == AgentRunStatus.RUNNING
+
+    /** Lần chạy đã kết thúc (thành công, lỗi hoặc huỷ) nên hiện các hành động cuối phiên. */
+    val isFinished: Boolean
+        get() = runStatus == AgentRunStatus.COMPLETED ||
+            runStatus == AgentRunStatus.PARTIAL_FAILURE ||
+            runStatus == AgentRunStatus.FAILED ||
+            runStatus == AgentRunStatus.CANCELLED
 
     val completedChannelCount: Int
         get() = channels.count { it.status == ChannelRunStatus.DONE }
 
     val failedChannelCount: Int
         get() = channels.count { it.status == ChannelRunStatus.FAILED }
+
+    val cancelledChannelCount: Int
+        get() = channels.count { it.status == ChannelRunStatus.CANCELLED }
 
     val hasAnySavedDraft: Boolean
         get() = channels.any { it.savedDraftId != null }

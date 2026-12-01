@@ -112,6 +112,16 @@
             android:textColor="@color/brand_error"
             android:visibility="gone" />
 
+        <!-- Chạy lại riêng kênh lỗi hoặc đã hủy (Issue #30) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRetryChannel"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_small"
+            android:text="@string/agent_progress_retry_channel"
+            android:visibility="gone" />
+
         <!-- Open draft preview button when channel finishes -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnReviewDraft"

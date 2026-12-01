@@ -53,6 +53,10 @@ class ModelSelectionFragment : Fragment() {
             }
         }
         sections.forEach { (task, section) -> setUpSection(task, section) }
+        ViewCompat.setAccessibilityHeading(binding.fallbackTitle, true)
+        binding.fallbackSwitch.setOnCheckedChangeListener { _, checked ->
+            if (!rendering) viewModel.onFallbackToggled(checked)
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect(::render)
@@ -91,6 +95,25 @@ class ModelSelectionFragment : Fragment() {
     }
 
     private fun render(state: ModelSelectionUiState) {
+        rendering = true
+        try {
+            // Khóa tới khi biết giá trị đang lưu và trong lúc ghi, để công tắc không hiện sai rồi nhảy trạng thái.
+            binding.fallbackSwitch.isEnabled =
+                state.fallbackLoaded && !state.fallbackSaving && !state.fallbackReadFailed
+            // Đang ghi thì giữ nguyên lựa chọn người dùng vừa bấm; ghi xong (hoặc lỗi) thì về đúng giá trị đang lưu.
+            if (!state.fallbackSaving) binding.fallbackSwitch.isChecked = state.fallbackEnabled
+            val messageRes = when {
+                state.fallbackReadFailed && state.fallbackReadRetriesExhausted ->
+                    R.string.models_fallback_read_failed_exhausted
+                state.fallbackReadFailed -> R.string.models_fallback_read_failed
+                state.fallbackSaveFailed -> R.string.models_fallback_save_failed
+                else -> null
+            }
+            binding.fallbackMessage.visibility = if (messageRes != null) View.VISIBLE else View.GONE
+            messageRes?.let(binding.fallbackMessage::setText)
+        } finally {
+            rendering = false
+        }
         binding.progress.visibility = if (state.loading || state.busy) View.VISIBLE else View.GONE
         binding.loadError.visibility = if (state.loadFailed) View.VISIBLE else View.GONE
         rendering = true

@@ -7,7 +7,7 @@ import com.lttbdd.socialagent.data.social.FacebookClient
 import com.lttbdd.socialagent.data.social.LinkedInClient
 import com.lttbdd.socialagent.data.social.PublishDestinations
 import com.lttbdd.socialagent.data.social.PublishHttp
-import com.lttbdd.socialagent.data.social.readFacebookImage
+import com.lttbdd.socialagent.data.social.readPublishImage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,11 +34,18 @@ internal object SocialPublishingModule {
         @ApplicationContext context: Context,
         destinations: PublishDestinations,
         http: PublishHttp,
-    ): SocialChannelClient = FacebookClient(destinations, http) { readFacebookImage(context.contentResolver, it) }
+    ): SocialChannelClient = FacebookClient(destinations, http) { readPublishImage(context.contentResolver, it) }
 
     @Provides
     @IntoSet
     @Singleton
-    fun linkedInClient(destinations: PublishDestinations, http: PublishHttp): SocialChannelClient =
-        LinkedInClient(destinations, http)
+    fun linkedInClient(
+        @ApplicationContext context: Context,
+        destinations: PublishDestinations,
+        http: PublishHttp,
+    ): SocialChannelClient = LinkedInClient(
+        destinations = destinations,
+        http = http,
+        readImage = { readPublishImage(context.contentResolver, it) },
+    )
 }

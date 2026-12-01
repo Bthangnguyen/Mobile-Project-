@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.data.model.OAuthToken
 import com.lttbdd.socialagent.data.publishing.PublishQueueRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -15,6 +16,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -126,6 +128,182 @@ class SocialPublishClientsTest {
         assertEquals("202610", request.header("LinkedIn-Version"))
         assertEquals("2.0.0", request.header("X-Restli-Protocol-Version"))
         assertTrue(request.bodyText().contains("\"author\":\"urn:li:person:member\""))
+        assertFalse(Json.parseToJsonElement(request.bodyText()).jsonObject.containsKey("content"))
+    }
+
+    @Test
+    fun linkedInImagePostUploadsImageThenAttachesImageUrn() = runTest {
+        val fixture = linkedInImageHttp()
+        val client = linkedIn(fixture)
+
+        val result = client.publish(linkedInImageDraft(), client.requirePublishKey())
+
+        assertEquals(PublishResult.Success("urn:li:share:7", "https://www.linkedin.com/feed/update/urn:li:share:7/"), result)
+        assertEquals(4, fixture.requests.size)
+        val (initialize, upload, status, post) = fixture.requests
+        assertEquals("POST", initialize.method)
+        assertEquals("https://api.linkedin.com/rest/images?action=initializeUpload", initialize.url.toString())
+        assertEquals("Bearer test-member", initialize.header("Authorization"))
+        assertEquals("202610", initialize.header("LinkedIn-Version"))
+        assertEquals("2.0.0", initialize.header("X-Restli-Protocol-Version"))
+        val owner = Json.parseToJsonElement(initialize.bodyText()).jsonObject
+            .getValue("initializeUploadRequest").jsonObject.getValue("owner").jsonPrimitive.content
+        assertEquals("urn:li:person:member", owner)
+
+        assertEquals("PUT", upload.method)
+        assertEquals(UPLOAD_URL, upload.url.toString())
+        assertEquals("Bearer test-member", upload.header("Authorization"))
+        assertEquals("image-bytes", upload.bodyText())
+
+        assertEquals("GET", status.method)
+        assertEquals("/rest/images/urn%3Ali%3Aimage%3AC4E10AQFoyyAjHPMQuQ", status.url.encodedPath)
+
+        assertEquals("https://api.linkedin.com/rest/posts", post.url.toString())
+        val media = Json.parseToJsonElement(post.bodyText()).jsonObject
+            .getValue("content").jsonObject.getValue("media").jsonObject
+        assertEquals(IMAGE_URN, media.getValue("id").jsonPrimitive.content)
+        assertEquals("Ảnh minh họa", media.getValue("altText").jsonPrimitive.content)
+        fixture.requests.forEach { assertFalse(it.url.toString().contains("test-member")) }
+    }
+
+    @Test
+    fun linkedInWaitsUntilImageIsAvailableBeforePosting() = runTest {
+        val fixture = linkedInImageHttp(
+            statuses = listOf(imageStatus("WAITING_UPLOAD"), imageStatus("PROCESSING"), Reply(404), imageStatus("AVAILABLE")),
+        )
+        val client = linkedIn(fixture)
+
+        val result = client.publish(linkedInImageDraft(), client.requirePublishKey())
+
+        assertTrue(result is PublishResult.Success)
+        assertEquals(4, fixture.requests.count { it.method == "GET" })
+        assertEquals(1, fixture.postRequests().size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun linkedInStopsWaitingForImageAfterLimitWithoutPosting() = runTest {
+        val fixture = linkedInImageHttp(statuses = listOf(imageStatus("PROCESSING")))
+        val client = linkedIn(fixture)
+        val key = client.requirePublishKey()
+        val startedAt = testScheduler.currentTime
+
+        val result = client.publish(linkedInImageDraft(), key)
+
+        assertEquals(PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR), result)
+        assertEquals(5, fixture.requests.count { it.method == "GET" })
+        assertEquals(4 * 1_500L, testScheduler.currentTime - startedAt)
+        assertTrue(fixture.postRequests().isEmpty())
+    }
+
+    @Test
+    fun linkedInPostsWhenImageStatusIsNotReadable() = runTest {
+        val fixture = linkedInImageHttp(statuses = listOf(Reply(403)))
+        val client = linkedIn(fixture)
+
+        val result = client.publish(linkedInImageDraft(), client.requirePublishKey())
+
+        assertTrue(result is PublishResult.Success)
+        assertEquals(1, fixture.requests.count { it.method == "GET" })
+        assertEquals(1, fixture.postRequests().size)
+    }
+
+    @Test
+    fun linkedInImageUploadFailuresNeverFallBackToTextPost() = runTest {
+        val cases = listOf(
+            linkedInImageHttp(init = Reply(500)) to PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR),
+            linkedInImageHttp(init = Reply(429, headers = mapOf("Retry-After" to "3"))) to
+                PublishResult.RetryableError(PublishErrorReason.RATE_LIMITED, 3_000),
+            linkedInImageHttp(init = Reply(401)) to PublishResult.PermanentError(PublishErrorReason.AUTH_EXPIRED),
+            linkedInImageHttp(init = Reply(403)) to PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED),
+            linkedInImageHttp(init = Reply(body = "{}")) to PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR),
+            linkedInImageHttp(init = Reply(body = initializeBody(image = "urn:li:digitalmediaAsset:1"))) to
+                PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR),
+            linkedInImageHttp(upload = Reply(400)) to PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED),
+            linkedInImageHttp(upload = Reply(413)) to PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED),
+            linkedInImageHttp(upload = Reply(503, headers = mapOf("Retry-After" to "7"))) to
+                PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR, 7_000),
+            linkedInImageHttp(upload = Reply(failure = SocketTimeoutException())) to
+                PublishResult.RetryableError(PublishErrorReason.NETWORK_UNAVAILABLE),
+            linkedInImageHttp(statuses = listOf(imageStatus("PROCESSING_FAILED"))) to
+                PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED),
+            linkedInImageHttp(statuses = listOf(Reply(500))) to PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR),
+        )
+        for ((fixture, expected) in cases) {
+            val client = linkedIn(fixture)
+
+            assertEquals(expected, client.publish(linkedInImageDraft(), client.requirePublishKey()))
+            assertTrue(fixture.postRequests().isEmpty())
+        }
+    }
+
+    @Test
+    fun linkedInUploadConnectionFailuresKeepTheirOriginalExceptionType() = runTest {
+        for (failure in listOf(UnknownHostException(), ConnectException(), SSLHandshakeException("test"))) {
+            for (fixture in listOf(linkedInImageHttp(init = Reply(failure = failure)), linkedInImageHttp(upload = Reply(failure = failure)))) {
+                val client = linkedIn(fixture)
+
+                val error = runCatching { client.publish(linkedInImageDraft(), client.requirePublishKey()) }.exceptionOrNull()
+
+                assertEquals(failure.javaClass, error?.javaClass)
+                assertTrue(fixture.postRequests().isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun linkedInNeverSendsTokenToUntrustedUploadUrl() = runTest {
+        for (url in listOf(
+            "https://evil.example/upload",
+            "http://www.linkedin.com/dms-uploads/1",
+            "https://linkedin.com.evil.example/upload",
+        )) {
+            val fixture = linkedInImageHttp(init = Reply(body = initializeBody(uploadUrl = url)))
+            val client = linkedIn(fixture)
+
+            assertEquals(
+                PublishResult.RetryableError(PublishErrorReason.SERVER_ERROR),
+                client.publish(linkedInImageDraft(), client.requirePublishKey()),
+            )
+            assertEquals(1, fixture.requests.size)
+        }
+    }
+
+    @Test
+    fun linkedInUnreadableImageIsRejectedWithoutRequests() = runTest {
+        val fixture = linkedInImageHttp()
+        val client = linkedIn(fixture) { null }
+
+        assertEquals(
+            PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED),
+            client.publish(linkedInImageDraft(), client.requirePublishKey()),
+        )
+        assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test
+    fun linkedInImageDraftWithoutPublishingScopeDoesNotUpload() = runTest {
+        val fixture = linkedInImageHttp()
+        val client = linkedIn(fixture)
+        members = listOf("member" to OAuthToken("test-member", null, "openid profile"))
+
+        assertEquals(
+            PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED),
+            client.publish(linkedInImageDraft(), client.requirePublishKey()),
+        )
+        assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test
+    fun publishClientUsesLongerTimeoutsWithoutAutomaticRetries() {
+        val client = publishOkHttpClient()
+
+        assertEquals(15_000, client.connectTimeoutMillis)
+        assertEquals(30_000, client.writeTimeoutMillis)
+        assertEquals(30_000, client.readTimeoutMillis)
+        assertFalse(client.retryOnConnectionFailure)
+        assertFalse(client.followRedirects)
+        assertFalse(client.followSslRedirects)
     }
 
     @Test
@@ -327,7 +505,39 @@ class SocialPublishClientsTest {
     private fun facebook(fixture: FakeHttp) =
         FacebookClient(destinations, fixture.http) { "image-bytes".toRequestBody("image/jpeg".toMediaType()) }
 
-    private fun linkedIn(fixture: FakeHttp) = LinkedInClient(destinations, fixture.http)
+    private fun linkedIn(
+        fixture: FakeHttp,
+        readImage: suspend (String) -> RequestBody? = { "image-bytes".toRequestBody("image/png".toMediaType()) },
+    ) = LinkedInClient(destinations, fixture.http, readImage)
+
+    private fun linkedInImageDraft() =
+        draft(ChannelType.LINKEDIN).copy(imageUri = "content://test/image", imageAltText = "Ảnh minh họa")
+
+    private fun initializeBody(uploadUrl: String = UPLOAD_URL, image: String = IMAGE_URN) =
+        """{"value":{"uploadUrlExpiresAt":1700000000000,"uploadUrl":"$uploadUrl","image":"$image"}}"""
+
+    private fun imageStatus(status: String) = Reply(body = """{"id":"$IMAGE_URN","status":"$status"}""")
+
+    /** Trả lời theo từng bước của luồng ảnh LinkedIn; trạng thái ảnh lấy lần lượt, giữ phần tử cuối. */
+    private fun linkedInImageHttp(
+        init: Reply = Reply(body = initializeBody()),
+        upload: Reply = Reply(201),
+        statuses: List<Reply> = listOf(imageStatus("AVAILABLE")),
+        post: Reply = Reply(201, headers = mapOf("x-restli-id" to "urn:li:share:7")),
+    ): FakeHttp {
+        val pending = ArrayDeque(statuses)
+        return FakeHttp { request ->
+            when {
+                request.method == "PUT" -> upload
+                request.url.encodedPath == "/rest/images" -> init
+                request.url.encodedPath.startsWith("/rest/images/") ->
+                    if (pending.size > 1) pending.removeFirst() else pending.first()
+                else -> post
+            }
+        }
+    }
+
+    private fun FakeHttp.postRequests() = requests.filter { it.url.encodedPath == "/rest/posts" }
 
     private suspend fun SocialChannelClient.requirePublishKey(): String = requireNotNull(destinations.newKey(type))
 
@@ -335,21 +545,36 @@ class SocialPublishClientsTest {
 
     private fun Request.bodyText(): String = Buffer().also { requireNotNull(body).writeTo(it) }.readUtf8()
 
-    private class FakeHttp(
-        code: Int = 200,
-        body: String = "",
-        headers: Map<String, String> = emptyMap(),
-        failure: IOException? = null,
-    ) {
+    private class Reply(
+        val code: Int = 200,
+        val body: String = "",
+        val headers: Map<String, String> = emptyMap(),
+        val failure: IOException? = null,
+    )
+
+    private class FakeHttp(private val reply: (Request) -> Reply) {
+        constructor(
+            code: Int = 200,
+            body: String = "",
+            headers: Map<String, String> = emptyMap(),
+            failure: IOException? = null,
+        ) : this({ Reply(code, body, headers, failure) })
+
         val requests = mutableListOf<Request>()
         private val client = OkHttpClient.Builder().addInterceptor { chain ->
             requests += chain.request()
-            if (failure != null) throw failure
+            val next = reply(chain.request())
+            next.failure?.let { throw it }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(code).message("fixture").body(body.toResponseBody())
-                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .code(next.code).message("fixture").body(next.body.toResponseBody())
+                .apply { next.headers.forEach { (name, value) -> header(name, value) } }
                 .build()
         }.build()
         val http = PublishHttp(client) { Instant.parse("1994-11-06T08:49:37Z").toEpochMilli() }
+    }
+
+    private companion object {
+        const val IMAGE_URN = "urn:li:image:C4E10AQFoyyAjHPMQuQ"
+        const val UPLOAD_URL = "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQFoyyAjHPMQuQ/uploaded-image/0?ca=vector_feedshare&cn=uploads&v=beta"
     }
 }

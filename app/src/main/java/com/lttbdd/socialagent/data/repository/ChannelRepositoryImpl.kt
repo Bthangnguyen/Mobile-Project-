@@ -727,11 +727,13 @@ class ChannelRepositoryImpl @Inject constructor(
             .digest((refreshLogSalt + accountId).toByteArray())
             .take(6).joinToString("") { "%02x".format(it) }
 
-    /** Đọc đích và token đã xác nhận dưới cùng một khoá. */
+    /** Đọc đích và token đã xác nhận dưới cùng một khoá; chỉ lấy tài khoản đang kết nối. */
     internal suspend fun readPublishingAccounts(type: ChannelType): List<Pair<String, OAuthToken>> =
         accountsMutex.withLock {
             ensureRestored(reload = true)
-            channelsFlow.value.filter { it.type == type }.mapNotNull { account ->
+            channelsFlow.value.filter {
+                it.type == type && it.status == ConnectionStatus.CONNECTED
+            }.mapNotNull { account ->
                 val id = account.accountId
                 readToken(type, id, pendingWrites[type to id])?.let { id to it }
             }

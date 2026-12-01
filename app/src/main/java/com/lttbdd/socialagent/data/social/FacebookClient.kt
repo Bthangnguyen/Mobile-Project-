@@ -90,7 +90,8 @@ internal class FacebookClient(
     }
 }
 
-internal suspend fun readFacebookImage(resolver: ContentResolver, value: String): RequestBody? =
+/** Đọc ảnh của bản nháp (tối đa 4 MB) cho Facebook và LinkedIn; trả `null` nếu không đọc được hoặc không phải ảnh. */
+internal suspend fun readPublishImage(resolver: ContentResolver, value: String): RequestBody? =
     withContext(Dispatchers.IO) {
         val uri = Uri.parse(value)
         if (uri.scheme !in setOf(ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_FILE)) return@withContext null

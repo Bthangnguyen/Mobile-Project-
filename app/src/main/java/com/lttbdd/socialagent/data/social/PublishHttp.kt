@@ -31,18 +31,15 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal class PublishHttp(
-    private val calls: Call.Factory = OkHttpClient.Builder()
-        .retryOnConnectionFailure(false)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build(),
+    private val calls: Call.Factory = publishOkHttpClient(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    suspend fun execute(request: Request, parse: (Response, Long) -> PublishResult): PublishResult =
+    suspend fun <T> execute(request: Request, parse: (Response, Long) -> T): T =
         suspendCancellableCoroutine { continuation ->
             val call = calls.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -62,6 +59,23 @@ internal class PublishHttp(
             })
         }
 }
+
+/**
+ * Client riêng cho đăng bài: không tự thử lại hay theo redirect để một bài không bị gửi hai lần.
+ * Timeout dài hơn mặc định 10 giây của OkHttp vì upload ảnh tới 4 MB trên mạng di động yếu dễ quá hạn,
+ * và timeout khi chờ phản hồi đăng bài buộc người dùng tự kiểm tra kết quả.
+ */
+internal fun publishOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .retryOnConnectionFailure(false)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .connectTimeout(PUBLISH_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .writeTimeout(PUBLISH_IO_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .readTimeout(PUBLISH_IO_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    .build()
+
+private const val PUBLISH_CONNECT_TIMEOUT_SECONDS = 15L
+private const val PUBLISH_IO_TIMEOUT_SECONDS = 30L
 
 private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 

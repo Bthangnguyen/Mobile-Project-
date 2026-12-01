@@ -906,6 +906,13 @@ Nếu LinkedIn chưa kịp duyệt cấp cờ Native PKCE cho App ID của nhóm
        X-Restli-Protocol-Version: 2.0.0
      ```
      *Đợi đến khi nhận được:* `{"status": "AVAILABLE"}` (áp dụng cơ chế polling tối đa 3–5 lần với khoảng cách 1–2 giây giữa các lần). Nếu sau 5 lần thử mà ảnh vẫn chưa sẵn sàng hoặc gặp lỗi xử lý, client không chặn luồng Worker bằng vòng lặp vô hạn mà trả về `PublishResult.RetryableError` để WorkManager lên lịch retry với exponential backoff. Tuyệt đối **không dùng `BATCH_GET`** (`ids=List(...)`) vì phương thức này bị cấm hoàn toàn ở Community Management Development Tier (B10, C7). Nếu gọi `POST /rest/posts` khi ảnh chưa chuyển sang `AVAILABLE`, LinkedIn sẽ từ chối tạo bài viết.
+   - **Cách `LinkedInClient` triển khai (#110, ⚠️ chưa thử với App thật):**
+     - Ảnh đọc từ `Draft.imageUri` (tối đa 4 MB, dùng chung bộ đọc với Facebook); không đọc được thì trả `CONTENT_REJECTED`, không gọi API.
+     - Chỉ PUT ảnh (kèm token) tới `uploadUrl` dùng HTTPS và host `linkedin.com` hoặc `*.linkedin.com`; URL khác bị bỏ, trả lỗi tạm thời.
+     - Kiểm tra trạng thái tối đa 5 lần, cách nhau 1,5 giây. `PROCESSING_FAILED` trả `CONTENT_REJECTED`; vẫn chưa `AVAILABLE` thì trả `RetryableError(SERVER_ERROR)`.
+       Nếu `GET /rest/images/{urn}` trả 403 (token chỉ có `w_member_social` có thể không được đọc ảnh) thì vẫn đăng bài thay vì chặn.
+     - Mọi lỗi trước `POST /rest/posts` đều chưa tạo bài: 5xx/408/409/429/timeout trả `RetryableError`; 401/403/4xx khác khi khởi tạo hoặc PUT trả `PermanentError`;
+       lỗi chắc chắn chưa gửi (DNS, `ConnectException`, bắt tay TLS) giữ nguyên kiểu để hàng đợi không tính lượt. Không bao giờ tự đăng thành bài chữ.
 3. **Đăng bài viết kèm ảnh đơn (F5 — Idempotency phía App & Cú pháp Mention / Little Text Format):**
    ```http
    POST https://api.linkedin.com/rest/posts

@@ -46,6 +46,10 @@ object AgentErrorMapper {
         ChannelFailureReason.fromLlm(LlmFailure.RATE_LIMIT) -> R.string.agent_error_rate_limit
         ChannelFailureReason.fromLlm(LlmFailure.NETWORK) -> R.string.agent_error_network
         ChannelFailureReason.fromLlm(LlmFailure.CONTENT_BLOCKED) -> R.string.agent_error_content_blocked
+        ChannelFailureReason.fromLlm(LlmFailure.BUDGET_DAILY_EXCEEDED) -> R.string.agent_error_budget_daily_exceeded
+        ChannelFailureReason.fromLlm(LlmFailure.BUDGET_MONTHLY_EXCEEDED) -> R.string.agent_error_budget_monthly_exceeded
+        ChannelFailureReason.fromLlm(LlmFailure.BUDGET_UNAVAILABLE) -> R.string.agent_error_budget_unavailable
+        ChannelFailureReason.fromLlm(LlmFailure.BUDGET_EXCEEDED) -> R.string.agent_error_budget_exceeded
         ChannelFailureReason.fromLlm(LlmFailure.SERVER),
         ChannelFailureReason.fromLlm(LlmFailure.HTTP),
         ChannelFailureReason.fromLlm(LlmFailure.PROVIDER),

@@ -128,7 +128,8 @@ class UsageFragment : Fragment() {
             fillBudgetFields(budget)
             budgetFieldsFilled = true
         }
-        binding.saveBudgetButton.isEnabled = budget != null && !state.savingBudget
+        binding.saveBudgetButton.isEnabled = (budget != null || state.budgetReadFailed) && !state.savingBudget
+        binding.budgetReadError.visibility = visibleIf(state.budgetReadFailed)
         binding.dailyLimitLayout.error =
             if (state.dailyInputInvalid) getString(R.string.usage_budget_invalid) else null
         binding.monthlyLimitLayout.error =

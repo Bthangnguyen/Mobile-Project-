@@ -165,9 +165,8 @@
                 android:id="@+id/daily_limit_input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:digits="0123456789.,"
                 android:imeOptions="actionNext"
-                android:inputType="numberDecimal"
+                android:inputType="textNoSuggestions"
                 android:maxLines="1" />
         </com.google.android.material.textfield.TextInputLayout>
 
@@ -192,9 +191,8 @@
                 android:id="@+id/monthly_limit_input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:digits="0123456789.,"
                 android:imeOptions="actionDone"
-                android:inputType="numberDecimal"
+                android:inputType="textNoSuggestions"
                 android:maxLines="1" />
         </com.google.android.material.textfield.TextInputLayout>
 
@@ -205,6 +203,17 @@
             android:layout_marginTop="4dp"
             android:accessibilityLiveRegion="polite"
             android:textAppearance="?attr/textAppearanceBodySmall"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/budget_read_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/usage_budget_read_failed"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorError"
             android:visibility="gone" />
 
         <TextView

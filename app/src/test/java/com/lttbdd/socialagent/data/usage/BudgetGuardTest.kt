@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.data.usage
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -11,7 +12,8 @@ class BudgetGuardTest {
     private val dao = FakeLlmUsageDao()
     private val time = FixedTimeSource(now = millisAt("2026-11-30T23:30:00"))
     private val store = FakeBudgetStore()
-    private val guard = BudgetGuard(RoomUsageRepository(dao, time), store)
+    private val repository = RoomUsageRepository(dao, time, onBeforeClear = store::recordClearedSpend)
+    private val guard = BudgetGuard(repository, store, time)
 
     @Test
     fun `no caps never blocks`() = runTest {
@@ -125,6 +127,50 @@ class BudgetGuardTest {
         assertEquals("0.000001", BudgetGuard.formatLimitUsd(1))
     }
 
+    @Test
+    fun `clearing usage statistics still blocks within the same day and unlocks next day`() = runTest {
+        store.limits.value = BudgetLimits(dailyMicros = 1_000_000)
+        record("2026-11-30T10:00:00", costMicros = 1_000_000)
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.TODAY), guard.check())
+
+        repository.clear()
+
+        assertEquals(
+            "Xóa thống kê không được mở lại lượt gọi tốn phí trong cùng ngày",
+            BudgetCheck.Exceeded(UsagePeriod.TODAY),
+            guard.check(),
+        )
+
+        // Sang ngày mới thì tự mở khóa.
+        time.now = millisAt("2026-12-01T00:05:00")
+        assertEquals(BudgetCheck.Allowed, guard.check())
+    }
+
+    @Test
+    fun `clearing usage statistics still blocks monthly cap across days and unlocks next month`() = runTest {
+        time.now = millisAt("2026-11-15T12:00:00")
+        store.limits.value = BudgetLimits(monthlyMicros = 1_000_000)
+        record("2026-11-15T10:00:00", costMicros = 1_000_000)
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.THIS_MONTH), guard.check())
+
+        repository.clear()
+
+        // Sang ngày hôm sau vẫn cùng tháng 11 nên vẫn phải chặn theo trần tháng.
+        time.now = millisAt("2026-11-16T08:00:00")
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.THIS_MONTH), guard.check())
+
+        // Sang tháng 12 mới mở khóa.
+        time.now = millisAt("2026-12-01T00:05:00")
+        assertEquals(BudgetCheck.Allowed, guard.check())
+    }
+
+    @Test
+    fun `read error from budget store pauses paid calls instead of disabling caps`() = runTest {
+        store.readFailed.value = true
+
+        assertEquals(BudgetCheck.Unavailable, guard.check())
+    }
+
     private suspend fun record(at: String, costMicros: Long?) {
         dao.insert(usageRecord(at = millisAt(at), costMicros = costMicros))
     }
@@ -133,14 +179,38 @@ class BudgetGuardTest {
 /** Store giả trong bộ nhớ, dùng chung cho test #71. */
 internal class FakeBudgetStore(initial: BudgetLimits = BudgetLimits()) : BudgetStore {
     val limits = MutableStateFlow(initial)
+    val clearedSpend = MutableStateFlow(ClearedBudgetSpend())
+    val readFailed = MutableStateFlow(false)
     var failSave: Exception? = null
     var saveCount = 0
 
-    override fun observe(): Flow<BudgetLimits> = limits
+    override fun observeState(): Flow<BudgetState> =
+        combine(limits, clearedSpend, readFailed) { lim, cleared, failed ->
+            if (failed) BudgetState.ReadError else BudgetState.Loaded(lim, cleared)
+        }
 
     override suspend fun save(limits: BudgetLimits) {
         saveCount++
         failSave?.let { throw it }
         this.limits.value = limits
+        readFailed.value = false
+    }
+
+    override suspend fun recordClearedSpend(
+        dayKey: String,
+        addedDailyMicros: Long,
+        monthKey: String,
+        addedMonthlyMicros: Long,
+    ) {
+        val current = clearedSpend.value
+        val nextDaily = if (current.dayKey == dayKey) current.dailyMicros + addedDailyMicros else addedDailyMicros
+        val nextMonthly =
+            if (current.monthKey == monthKey) current.monthlyMicros + addedMonthlyMicros else addedMonthlyMicros
+        clearedSpend.value = ClearedBudgetSpend(
+            dayKey = if (addedDailyMicros > 0) dayKey else current.dayKey,
+            dailyMicros = if (addedDailyMicros > 0) nextDaily else current.dailyMicros,
+            monthKey = if (addedMonthlyMicros > 0) monthKey else current.monthKey,
+            monthlyMicros = if (addedMonthlyMicros > 0) nextMonthly else current.monthlyMicros,
+        )
     }
 }

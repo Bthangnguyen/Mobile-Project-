@@ -1,11 +1,13 @@
 package com.lttbdd.socialagent.data.ai
 
+import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.ai.LlmClient
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ChatChunk
 import com.lttbdd.socialagent.core.model.ChatRequest
 import com.lttbdd.socialagent.core.model.Comment
 import com.lttbdd.socialagent.core.model.CommentCategory
+import com.lttbdd.socialagent.feature.agent.AgentErrorMapper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -15,11 +17,11 @@ import org.junit.Test
 
 class BudgetLlmClientTest {
     private val delegate = CountingLlmClient()
-    private var allowed = true
+    private var decision = LlmBudgetDecision.ALLOWED
     private var gateChecks = 0
     private val client = BudgetLlmClient(delegate) {
         gateChecks++
-        allowed
+        decision
     }
 
     @Test
@@ -34,12 +36,12 @@ class BudgetLlmClientTest {
     }
 
     @Test
-    fun `over budget blocks before any request is sent`() = runTest {
-        allowed = false
+    fun `over daily budget blocks before any request is sent`() = runTest {
+        decision = LlmBudgetDecision.DAILY_EXCEEDED
 
-        expectFailure(LlmFailure.BUDGET_EXCEEDED) { client.streamChat(chatRequest()).toList() }
-        expectFailure(LlmFailure.BUDGET_EXCEEDED) { client.classifyComment(comment) }
-        expectFailure(LlmFailure.BUDGET_EXCEEDED) { client.draftReply(comment, "post") }
+        expectFailure(LlmFailure.BUDGET_DAILY_EXCEEDED) { client.streamChat(chatRequest()).toList() }
+        expectFailure(LlmFailure.BUDGET_DAILY_EXCEEDED) { client.classifyComment(comment) }
+        expectFailure(LlmFailure.BUDGET_DAILY_EXCEEDED) { client.draftReply(comment, "post") }
 
         assertEquals(0, delegate.streams)
         assertEquals(0, delegate.classifies)
@@ -47,11 +49,22 @@ class BudgetLlmClientTest {
     }
 
     @Test
+    fun `over monthly budget and unavailable budget map to distinct failures`() = runTest {
+        decision = LlmBudgetDecision.MONTHLY_EXCEEDED
+        expectFailure(LlmFailure.BUDGET_MONTHLY_EXCEEDED) { client.streamChat(chatRequest()).toList() }
+
+        decision = LlmBudgetDecision.UNAVAILABLE
+        expectFailure(LlmFailure.BUDGET_UNAVAILABLE) { client.streamChat(chatRequest()).toList() }
+
+        assertEquals(0, delegate.streams)
+    }
+
+    @Test
     fun `stream already running is not cut off when the cap is reached mid-stream`() = runTest {
         val received = mutableListOf<String>()
         client.streamChat(chatRequest()).collect {
             received += it.delta
-            allowed = false
+            decision = LlmBudgetDecision.DAILY_EXCEEDED
         }
 
         assertEquals(listOf("a", "b"), received)
@@ -61,24 +74,39 @@ class BudgetLlmClientTest {
     @Test
     fun `stream is checked when collected, not when created`() = runTest {
         val stream = client.streamChat(chatRequest())
-        allowed = false
+        decision = LlmBudgetDecision.MONTHLY_EXCEEDED
 
-        expectFailure(LlmFailure.BUDGET_EXCEEDED) { stream.toList() }
+        expectFailure(LlmFailure.BUDGET_MONTHLY_EXCEEDED) { stream.toList() }
         assertEquals(0, delegate.streams)
     }
 
     @Test
     fun `blocked call is not retried`() = runTest {
-        allowed = false
+        decision = LlmBudgetDecision.DAILY_EXCEEDED
 
-        expectFailure(LlmFailure.BUDGET_EXCEEDED) { client.classifyComment(comment) }
+        expectFailure(LlmFailure.BUDGET_DAILY_EXCEEDED) { client.classifyComment(comment) }
 
         assertEquals(1, gateChecks)
     }
 
     @Test
-    fun `agent failure code matches what the screens expect`() {
-        assertEquals("LLM_BUDGET_EXCEEDED", ChannelFailureReason.fromLlm(LlmFailure.BUDGET_EXCEEDED))
+    fun `agent failure codes map to dedicated budget messages`() {
+        assertEquals(
+            R.string.agent_error_budget_daily_exceeded,
+            AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.BUDGET_DAILY_EXCEEDED)),
+        )
+        assertEquals(
+            R.string.agent_error_budget_monthly_exceeded,
+            AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.BUDGET_MONTHLY_EXCEEDED)),
+        )
+        assertEquals(
+            R.string.agent_error_budget_unavailable,
+            AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.BUDGET_UNAVAILABLE)),
+        )
+        assertEquals(
+            R.string.agent_error_budget_exceeded,
+            AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.BUDGET_EXCEEDED)),
+        )
     }
 
     private val comment = Comment(

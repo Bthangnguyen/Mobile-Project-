@@ -18,10 +18,10 @@ data class BudgetStatus(
     val unknownCostCalls: Int,
 ) {
     companion object {
-        /** `null` khi kỳ đó không đặt trần. */
-        fun of(totals: UsageTotals, limitMicros: Long?): BudgetStatus? {
+        /** `null` khi kỳ đó không đặt trần. [extraUsedMicros] là phần chi cùng kỳ được giữ lại sau khi xóa thống kê. */
+        fun of(totals: UsageTotals, limitMicros: Long?, extraUsedMicros: Long = 0L): BudgetStatus? {
             if (limitMicros == null) return null
-            val used = totals.knownCostMicros
+            val used = totals.knownCostMicros + extraUsedMicros.coerceAtLeast(0L)
             val level = when {
                 used >= limitMicros -> BudgetLevel.REACHED
                 // So bằng phép nhân để không mất chính xác khi chia số nguyên.

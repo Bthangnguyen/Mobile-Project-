@@ -6,13 +6,21 @@ import com.lttbdd.socialagent.data.ai.LlmPricing
 import com.lttbdd.socialagent.data.usage.BudgetGuard
 import com.lttbdd.socialagent.data.usage.BudgetInput
 import com.lttbdd.socialagent.data.usage.BudgetLimits
+import com.lttbdd.socialagent.data.usage.BudgetState
 import com.lttbdd.socialagent.data.usage.BudgetStore
+import com.lttbdd.socialagent.data.usage.ClearedBudgetSpend
+import com.lttbdd.socialagent.data.usage.SystemUsageTimeSource
 import com.lttbdd.socialagent.data.usage.UsageDashboard
+import com.lttbdd.socialagent.data.usage.UsagePeriod
 import com.lttbdd.socialagent.data.usage.UsageRepository
+import com.lttbdd.socialagent.data.usage.UsageTimeSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +41,15 @@ data class UsageUiState(
     val dashboard: UsageDashboard? = null,
     val mode: UsageHistoryMode = UsageHistoryMode.DAY,
     val clearing: Boolean = false,
-    /** Trần đã lưu (#71); `null` khi chưa đọc xong. */
+    /** Trần đã lưu (#71); `null` khi chưa đọc xong hoặc đọc lỗi. */
     val budget: BudgetLimits? = null,
+    /** Đọc cài đặt trần bị lỗi/tệp hỏng: báo trên màn hình và tạm dừng lượt gọi tốn phí. */
+    val budgetReadFailed: Boolean = false,
+    /** Phần chi phí cùng kỳ được giữ lại khi xóa lịch sử hiển thị. */
+    val clearedSpend: ClearedBudgetSpend = ClearedBudgetSpend(),
+    /** Mốc thời gian của kỳ đang hiển thị trên dashboard (cập nhật lại mỗi lần refresh hoặc qua nửa đêm). */
+    val periodNowMillis: Long = 0L,
+    val periodZone: ZoneId = ZoneId.systemDefault(),
     val savingBudget: Boolean = false,
     /** Ô trần ngày / tháng có giá trị không hợp lệ ở lần lưu gần nhất. */
     val dailyInputInvalid: Boolean = false,
@@ -44,11 +59,23 @@ data class UsageUiState(
 ) {
     /** Mức dùng hôm nay so với trần ngày; `null` khi không đặt trần hoặc chưa có thống kê. */
     val todayBudget: BudgetStatus?
-        get() = dashboard?.let { BudgetStatus.of(it.today, budget?.dailyMicros) }
+        get() = dashboard?.let {
+            BudgetStatus.of(
+                it.today,
+                budget?.dailyMicros,
+                clearedSpend.microsFor(UsagePeriod.TODAY, periodNowMillis, periodZone),
+            )
+        }
 
     /** Mức dùng tháng này so với trần tháng; `null` khi không đặt trần hoặc chưa có thống kê. */
     val monthBudget: BudgetStatus?
-        get() = dashboard?.let { BudgetStatus.of(it.thisMonth, budget?.monthlyMicros) }
+        get() = dashboard?.let {
+            BudgetStatus.of(
+                it.thisMonth,
+                budget?.monthlyMicros,
+                clearedSpend.microsFor(UsagePeriod.THIS_MONTH, periodNowMillis, periodZone),
+            )
+        }
 }
 
 /**
@@ -59,34 +86,80 @@ data class UsageUiState(
 class UsageViewModel @Inject constructor(
     private val repository: UsageRepository,
     private val budgetStore: BudgetStore,
+    private val time: UsageTimeSource = SystemUsageTimeSource,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(UsageUiState())
+    private val _uiState = MutableStateFlow(
+        UsageUiState(periodNowMillis = time.nowMillis(), periodZone = time.zone()),
+    )
     val uiState: StateFlow<UsageUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var midnightJob: Job? = null
 
     init {
         viewModelScope.launch {
-            budgetStore.observe()
-                // Store đã tự coi lỗi đọc tệp là không giới hạn; lỗi khác thì giữ trạng thái không giới hạn trên màn.
-                .catch { emit(BudgetLimits()) }
-                .collect { limits -> _uiState.update { it.copy(budget = limits) } }
+            budgetStore.observeState()
+                .catch { emit(BudgetState.ReadError) }
+                .collect { state ->
+                    _uiState.update { current ->
+                        when (state) {
+                            is BudgetState.Loaded -> current.copy(
+                                budget = state.limits,
+                                clearedSpend = state.clearedSpend,
+                                budgetReadFailed = false,
+                            )
+                            BudgetState.ReadError -> current.copy(
+                                budget = null,
+                                budgetReadFailed = true,
+                            )
+                        }
+                    }
+                }
         }
     }
 
     /**
-     * Gọi mỗi lần màn hình hiện lại. Collect lại từ đầu để "hôm nay"/"tháng này" được tính lại
-     * nếu đã qua nửa đêm; dữ liệu cũ vẫn hiển thị trong lúc chờ.
+     * Gọi mỗi lần màn hình hiện lại và tự động lúc nửa đêm. Collect lại từ đầu để "hôm nay"/"tháng này"
+     * được tính lại khi sang kỳ mới; dữ liệu cũ vẫn hiển thị trong lúc chờ.
      */
     fun refresh() {
+        val now = time.nowMillis()
+        val zone = time.zone()
         loadJob?.cancel()
-        _uiState.update { it.copy(loading = it.dashboard == null, loadFailed = false) }
+        _uiState.update {
+            it.copy(
+                loading = it.dashboard == null,
+                loadFailed = false,
+                periodNowMillis = now,
+                periodZone = zone,
+            )
+        }
         loadJob = viewModelScope.launch {
             repository.dashboard()
                 .catch { _uiState.update { it.copy(loading = false, loadFailed = true) } }
                 .collect { dashboard ->
                     _uiState.update { it.copy(loading = false, loadFailed = false, dashboard = dashboard) }
                 }
+        }
+        scheduleMidnightRefresh(now, zone)
+    }
+
+    /** Hẹn tự làm mới đúng lúc sang ngày mới để cảnh báo/trạng thái trần kỳ cũ tự cập nhật dù màn hình vẫn mở. */
+    private fun scheduleMidnightRefresh(nowMillis: Long, zone: ZoneId) {
+        midnightJob?.cancel()
+        val nextMidnightMillis = Instant.ofEpochMilli(nowMillis)
+            .atZone(zone)
+            .toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+        val delayMillis = (nextMidnightMillis - nowMillis).coerceAtLeast(1L)
+        midnightJob = viewModelScope.launch {
+            delay(delayMillis)
+            if (time.nowMillis() >= nextMidnightMillis) {
+                refresh()
+            }
         }
     }
 

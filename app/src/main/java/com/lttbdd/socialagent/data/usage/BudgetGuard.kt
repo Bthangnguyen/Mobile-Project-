@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.data.usage
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 /** Kết quả kiểm tra trần trước một lệnh gọi LLM tốn phí. */
@@ -10,26 +11,43 @@ sealed interface BudgetCheck {
 
     /** Chi phí đã biết giá của [period] đã chạm hoặc vượt trần. */
     data class Exceeded(val period: UsagePeriod) : BudgetCheck
+
+    /** Không đọc được cài đặt trần (IOException/tệp hỏng): tạm dừng lượt gọi tốn phí để không vượt trần ngầm. */
+    data object Unavailable : BudgetCheck
 }
 
 /**
  * Kiểm tra trần ngân sách (#71) từ thống kê của #74.
  *
- * - Chỉ so phần chi phí **đã biết giá** ([UsageTotals.knownCostMicros]). Lượt chưa rõ giá không được tính là 0 USD,
- *   nên UI nói rõ trần chỉ áp dụng cho phần đã biết giá.
+ * - Chỉ so phần chi phí **đã biết giá** ([UsageTotals.knownCostMicros]) cộng phần chi cùng kỳ được giữ lại
+ *   khi người dùng xóa lịch sử hiển thị ([ClearedBudgetSpend]).
  * - Ranh giới ngày/tháng do [UsageRepository.summary] tính theo múi giờ thiết bị ở mỗi lần đọc,
  *   nên sang ngày hoặc tháng mới là tự mở khóa.
+ * - Đọc cài đặt lỗi thì trả [BudgetCheck.Unavailable] (fail-closed) thay vì coi là không giới hạn.
  * - Kiểm tra trần ngày trước, rồi đến trần tháng.
  */
 class BudgetGuard(
     private val usage: UsageRepository,
     private val store: BudgetStore,
+    private val time: UsageTimeSource = SystemUsageTimeSource,
 ) {
     suspend fun check(): BudgetCheck {
-        val limits = store.current()
+        val state = try {
+            store.currentState()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            BudgetState.ReadError
+        }
+        if (state !is BudgetState.Loaded) return BudgetCheck.Unavailable
+
+        val now = time.nowMillis()
+        val zone = time.zone()
         for (period in UsagePeriod.entries) {
-            val limit = limits.limitFor(period) ?: continue
-            if (usage.summary(period).first().knownCostMicros >= limit) return BudgetCheck.Exceeded(period)
+            val limit = state.limits.limitFor(period) ?: continue
+            val spent = usage.summary(period).first().knownCostMicros +
+                state.clearedSpend.microsFor(period, now, zone)
+            if (spent >= limit) return BudgetCheck.Exceeded(period)
         }
         return BudgetCheck.Allowed
     }

@@ -1,12 +1,15 @@
 package com.lttbdd.socialagent.feature.usage
 
 import com.lttbdd.socialagent.data.usage.BudgetLimits
+import com.lttbdd.socialagent.data.usage.ClearedBudgetSpend
 import com.lttbdd.socialagent.data.usage.FakeBudgetStore
+import com.lttbdd.socialagent.data.usage.FixedTimeSource
 import com.lttbdd.socialagent.data.usage.MonthlyUsage
 import com.lttbdd.socialagent.data.usage.UsageDashboard
 import com.lttbdd.socialagent.data.usage.UsagePeriod
 import com.lttbdd.socialagent.data.usage.UsageRepository
 import com.lttbdd.socialagent.data.usage.UsageTotals
+import com.lttbdd.socialagent.data.usage.millisAt
 import java.io.IOException
 import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
@@ -18,8 +21,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -275,6 +280,56 @@ class UsageViewModelTest {
         assertEquals(UsageMessage.BUDGET_SAVE_FAILED, state.message)
         assertFalse(state.savingBudget)
         assertEquals(BudgetLimits(dailyMicros = 1_000), state.budget)
+    }
+
+    @Test
+    fun `read error from budget store sets budgetReadFailed and clears budget`() = runTest(dispatcher) {
+        budgetStore.readFailed.value = true
+        val viewModel = UsageViewModel(repository, budgetStore)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.budgetReadFailed)
+        assertNull(state.budget)
+    }
+
+    @Test
+    fun `cleared spend keeps today budget status reached after clearing statistics`() = runTest(dispatcher) {
+        val time = FixedTimeSource(now = millisAt("2026-11-30T14:00:00"))
+        budgetStore.limits.value = BudgetLimits(dailyMicros = 1_000)
+        budgetStore.clearedSpend.value = ClearedBudgetSpend(dayKey = "2026-11-30", dailyMicros = 1_000)
+        repository.dashboards.value = dashboard(calls = 0, costMicros = 0)
+        val viewModel = UsageViewModel(repository, budgetStore, time)
+        viewModel.refresh()
+        runCurrent()
+
+        val status = viewModel.uiState.value.todayBudget
+        assertEquals(BudgetLevel.REACHED, status?.level)
+        assertEquals(1_000L, status?.usedMicros)
+    }
+
+    @Test
+    fun `midnight boundary automatically refreshes dashboard and budget status while screen stays open`() = runTest(dispatcher) {
+        // 23:59:59 ngày 30/11 — còn đúng 1 giây là sang 00:00:00 ngày 01/12.
+        val time = FixedTimeSource(now = millisAt("2026-11-30T23:59:59"))
+        budgetStore.limits.value = BudgetLimits(dailyMicros = 1_000)
+        budgetStore.clearedSpend.value = ClearedBudgetSpend(dayKey = "2026-11-30", dailyMicros = 1_000)
+        repository.dashboards.value = dashboard(calls = 0, costMicros = 0)
+        val viewModel = UsageViewModel(repository, budgetStore, time)
+        viewModel.refresh()
+        runCurrent()
+
+        assertEquals(1, repository.dashboardCollections)
+        assertEquals(BudgetLevel.REACHED, viewModel.uiState.value.todayBudget?.level)
+
+        // Qua nửa đêm mà màn hình vẫn mở: ViewModel phải tự gọi refresh() và cập nhật trạng thái ngày mới.
+        time.now = millisAt("2026-12-01T00:00:00")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(2, repository.dashboardCollections)
+        assertEquals(BudgetLevel.UNDER, viewModel.uiState.value.todayBudget?.level)
+        assertEquals(0L, viewModel.uiState.value.todayBudget?.usedMicros)
     }
 
     private class FakeUsageRepository : UsageRepository {

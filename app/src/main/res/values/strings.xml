@@ -492,6 +492,7 @@
     <string name="usage_budget_reached_today">Daily cap reached: paid AI calls are paused until tomorrow or until you raise the cap.</string>
     <string name="usage_budget_reached_month">Monthly cap reached: paid AI calls are paused until next month or until you raise the cap.</string>
     <string name="usage_budget_unknown_note">Some calls have no known price. Caps only count calls with a known price.</string>
+    <string name="usage_budget_read_failed">Could not read the budget cap setting, so paid calls are paused. Save new caps or reopen this screen.</string>
 
     <!-- #73: chế độ Demo -->
     <string name="settings_demo_title">Demo mode</string>
@@ -583,5 +584,9 @@
     <string name="agent_error_network">Network error while contacting the LLM provider.</string>
     <string name="agent_error_content_blocked">The LLM provider blocked this content by safety policy.</string>
     <string name="agent_error_provider">The LLM provider returned a temporary server error.</string>
+    <string name="agent_error_budget_daily_exceeded">Today\'s LLM budget cap has been reached. Open Settings → Tokens &amp; cost to raise the cap or wait for tomorrow.</string>
+    <string name="agent_error_budget_monthly_exceeded">This month\'s LLM budget cap has been reached. Open Settings → Tokens &amp; cost to raise the cap or wait for next month.</string>
+    <string name="agent_error_budget_unavailable">Could not verify the LLM budget cap, so paid calls are paused. Open Settings → Tokens &amp; cost to check your settings.</string>
+    <string name="agent_error_budget_exceeded">The LLM budget cap has been reached. Open Settings → Tokens &amp; cost to raise the cap.</string>
     <string name="agent_error_unknown">An unexpected error occurred while generating content.</string>
 </resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import com.lttbdd.socialagent.core.ai.LlmClient
 import com.lttbdd.socialagent.data.ai.ApiKeySource
 import com.lttbdd.socialagent.data.ai.BudgetLlmClient
+import com.lttbdd.socialagent.data.ai.LlmBudgetDecision
 import com.lttbdd.socialagent.data.ai.LlmBudgetGate
 import com.lttbdd.socialagent.data.ai.GeminiClient
 import com.lttbdd.socialagent.data.ai.DataStoreTaskModelSelectionStore
@@ -22,6 +23,7 @@ import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.fake.FakeLlmClient
 import com.lttbdd.socialagent.data.usage.BudgetCheck
 import com.lttbdd.socialagent.data.usage.BudgetGuard
+import com.lttbdd.socialagent.data.usage.UsagePeriod
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -83,8 +85,21 @@ object LlmModule {
             setOf(OpenAiClient(transport), GeminiClient(transport)),
             usageRecorder,
         )
-        // Trần ngân sách (#71): kiểm tra trước mỗi lệnh gọi thật. Đặt bên trong DemoAwareLlmClient nên Demo không bị chặn.
-        val budgeted = BudgetLlmClient(router, LlmBudgetGate { budgetGuard.check() is BudgetCheck.Allowed })
+        // Trần ngân sách (#71): kiểm tra trước mỗi lệnh gọi thật, giữ nguyên lý do chặn (ngày/tháng/lỗi đọc).
+        // Đặt bên trong DemoAwareLlmClient nên Demo không bị chặn.
+        val budgeted = BudgetLlmClient(
+            router,
+            LlmBudgetGate {
+                when (val check = budgetGuard.check()) {
+                    BudgetCheck.Allowed -> LlmBudgetDecision.ALLOWED
+                    is BudgetCheck.Exceeded -> when (check.period) {
+                        UsagePeriod.TODAY -> LlmBudgetDecision.DAILY_EXCEEDED
+                        UsagePeriod.THIS_MONTH -> LlmBudgetDecision.MONTHLY_EXCEEDED
+                    }
+                    BudgetCheck.Unavailable -> LlmBudgetDecision.UNAVAILABLE
+                }
+            },
+        )
         // Chế độ Demo (#73): bật thì dùng LLM giả, không cần key và không gọi nhà cung cấp.
         // Lượt gọi Demo không đi qua router nên không được ghi vào thống kê token/chi phí.
         return DemoAwareLlmClient(real = budgeted, demo = FakeLlmClient(), demoMode = demoMode)

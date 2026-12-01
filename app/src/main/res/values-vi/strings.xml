@@ -486,6 +486,7 @@
     <string name="usage_budget_reached_today">Đã chạm trần ngày: tạm dừng gọi AI tốn phí đến ngày mai hoặc khi bạn nâng trần.</string>
     <string name="usage_budget_reached_month">Đã chạm trần tháng: tạm dừng gọi AI tốn phí đến tháng sau hoặc khi bạn nâng trần.</string>
     <string name="usage_budget_unknown_note">Có lượt gọi chưa rõ giá. Trần chỉ tính các lượt đã biết giá.</string>
+    <string name="usage_budget_read_failed">Không đọc được cài đặt trần ngân sách nên tạm dừng lượt gọi tốn phí. Hãy lưu lại trần mới hoặc mở lại màn hình.</string>
 
     <!-- #73: chế độ Demo -->
     <string name="settings_demo_title">Chế độ Demo</string>
@@ -577,5 +578,9 @@
     <string name="agent_error_network">Lỗi mạng khi kết nối tới nhà cung cấp LLM.</string>
     <string name="agent_error_content_blocked">Nhà cung cấp LLM đã chặn nội dung theo chính sách an toàn.</string>
     <string name="agent_error_provider">Nhà cung cấp LLM đang gặp sự cố tạm thời.</string>
+    <string name="agent_error_budget_daily_exceeded">Đã chạm trần ngân sách LLM hôm nay. Mở Cài đặt → Token &amp; chi phí để nâng trần hoặc chờ sang ngày mới.</string>
+    <string name="agent_error_budget_monthly_exceeded">Đã chạm trần ngân sách LLM tháng này. Mở Cài đặt → Token &amp; chi phí để nâng trần hoặc chờ sang tháng mới.</string>
+    <string name="agent_error_budget_unavailable">Chưa đọc được trần ngân sách LLM nên tạm dừng lượt gọi tốn phí. Mở Cài đặt → Token &amp; chi phí để kiểm tra.</string>
+    <string name="agent_error_budget_exceeded">Đã chạm trần ngân sách LLM. Mở Cài đặt → Token &amp; chi phí để nâng trần.</string>
     <string name="agent_error_unknown">Đã xảy ra lỗi không mong muốn khi sinh nội dung.</string>
 </resources>

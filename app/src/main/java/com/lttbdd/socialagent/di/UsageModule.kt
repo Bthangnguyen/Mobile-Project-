@@ -32,9 +32,17 @@ object UsageModule {
 
     @Provides
     @Singleton
-    fun usageRepository(dao: LlmUsageDao, time: UsageTimeSource): UsageRepository = RoomUsageRepository(dao, time)
+    fun usageRepository(
+        dao: LlmUsageDao,
+        time: UsageTimeSource,
+        budgetStore: BudgetStore,
+    ): UsageRepository = RoomUsageRepository(
+        dao = dao,
+        time = time,
+        onBeforeClear = budgetStore::recordClearedSpend,
+    )
 
-    /** Trần chi phí ngày/tháng (#71); chỉ lưu hai con số trong DataStore. */
+    /** Trần chi phí ngày/tháng (#71); chỉ lưu trần và phần chi giữ lại theo kỳ trong DataStore. */
     @Provides
     @Singleton
     fun budgetStore(@ApplicationContext context: Context): BudgetStore = DataStoreBudgetStore(context)
@@ -42,5 +50,9 @@ object UsageModule {
     /** Client LLM (`LlmModule`) và bước sinh ảnh (`ContentAgentModule`) đọc trần qua đây trước mỗi lệnh gọi tốn phí. */
     @Provides
     @Singleton
-    fun budgetGuard(usage: UsageRepository, store: BudgetStore): BudgetGuard = BudgetGuard(usage, store)
+    fun budgetGuard(
+        usage: UsageRepository,
+        store: BudgetStore,
+        time: UsageTimeSource,
+    ): BudgetGuard = BudgetGuard(usage, store, time)
 }

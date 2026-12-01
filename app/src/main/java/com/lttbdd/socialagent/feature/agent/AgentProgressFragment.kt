@@ -58,8 +58,11 @@ class AgentProgressFragment : Fragment() {
     private fun setupRecyclerView() {
         channelAdapter = AgentChannelProgressAdapter(
             onReviewDraftClicked = { draftId ->
-                val args = Bundle().apply { putString(ARG_DRAFT_ID, draftId) }
-                findNavController().navigate(R.id.action_agent_progress_to_draft_preview, args)
+                val navController = findNavController()
+                if (navController.currentDestination?.id == R.id.agentProgressFragment) {
+                    val args = Bundle().apply { putString(ARG_DRAFT_ID, draftId) }
+                    navController.navigate(R.id.action_agent_progress_to_draft_preview, args)
+                }
             },
         )
         binding.rvChannelProgress.apply {
@@ -81,7 +84,10 @@ class AgentProgressFragment : Fragment() {
             findNavController().navigateUp()
         }
         binding.btnOpenPosts.setOnClickListener {
-            findNavController().navigate(R.id.action_agent_progress_to_posts)
+            val navController = findNavController()
+            if (navController.currentDestination?.id == R.id.agentProgressFragment) {
+                navController.navigate(R.id.action_agent_progress_to_posts)
+            }
         }
     }
 

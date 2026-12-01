@@ -97,7 +97,6 @@ class AgentProgressViewModelTest {
 
         val fbAfterOutline = viewModel.uiState.value.channels.first { it.channel == ChannelType.FACEBOOK }
         assertEquals(AgentStepStatus.COMPLETED, fbAfterOutline.stepStatuses[AgentStep.OUTLINE])
-        assertEquals(30, fbAfterOutline.totalTokens)
     }
 
     @Test
@@ -166,7 +165,6 @@ class AgentProgressViewModelTest {
             assertEquals("A clean modern workspace.", fb.imageDescriptionPreview)
             assertEquals("brief-1-facebook", fb.savedDraftId)
             assertFalse(fb.draftSaveError)
-            assertEquals(80, fb.totalTokens)
             AgentStep.entries.forEach { step ->
                 assertEquals(AgentStepStatus.COMPLETED, fb.stepStatuses[step])
             }

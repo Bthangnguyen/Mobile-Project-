@@ -43,7 +43,6 @@ data class ChannelProgressUiState(
     val historySaveWarning: Boolean = false,
     val failureReasonCode: String? = null,
     val failedStep: AgentStep? = null,
-    val totalTokens: Int = 0,
 )
 
 /**

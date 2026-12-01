@@ -54,7 +54,7 @@ class AgentProgressViewModel internal constructor(
         draftReviewRepository = draftReviewRepository,
         savedStateHandle = savedStateHandle,
         streamThrottleMillis = DEFAULT_STREAM_THROTTLE_MILLIS,
-        clockMillis = System::currentTimeMillis,
+        clockMillis = { System.nanoTime() / NANOS_PER_MILLI },
     )
 
     private val _uiState = MutableStateFlow(AgentProgressUiState())
@@ -243,15 +243,11 @@ class AgentProgressViewModel internal constructor(
 
             is AgentEvent.StepFinished -> {
                 flushPendingDeltas()
-                val stepTokens = event.usage.inputTokens + event.usage.outputTokens
                 updateChannel(event.channel) { channelState ->
                     val updatedSteps = channelState.stepStatuses.toMutableMap().apply {
                         put(event.step, AgentStepStatus.COMPLETED)
                     }
-                    channelState.copy(
-                        stepStatuses = updatedSteps,
-                        totalTokens = channelState.totalTokens + stepTokens,
-                    )
+                    channelState.copy(stepStatuses = updatedSteps)
                 }
             }
 
@@ -458,6 +454,7 @@ class AgentProgressViewModel internal constructor(
 
     internal companion object {
         const val DEFAULT_STREAM_THROTTLE_MILLIS = 80L
+        private const val NANOS_PER_MILLI = 1_000_000L
         const val KEY_STARTED_BRIEF_ID = "agent_progress_started_brief_id"
         const val KEY_BRIEF_SUMMARY = "agent_progress_brief_summary"
     }

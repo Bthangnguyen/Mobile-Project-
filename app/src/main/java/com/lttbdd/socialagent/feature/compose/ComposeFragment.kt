@@ -47,6 +47,11 @@ class ComposeFragment : Fragment() {
         observeUiState()
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.onSubmitReady()
+    }
+
     private fun setupToneDropdown() {
         val toneLabels = ToneOption.ALL.map { getString(it.labelRes) }
         val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, toneLabels)
@@ -113,10 +118,13 @@ class ComposeFragment : Fragment() {
                     viewModel.events.collect { event ->
                         when (event) {
                             is ComposeEvent.BriefSubmitted -> {
-                                findNavController().navigate(
-                                    R.id.action_compose_to_agent_progress,
-                                    AgentBriefArgs.toBundle(event.brief),
-                                )
+                                val navController = findNavController()
+                                if (navController.currentDestination?.id == R.id.composeFragment) {
+                                    navController.navigate(
+                                        R.id.action_compose_to_agent_progress,
+                                        AgentBriefArgs.toBundle(event.brief),
+                                    )
+                                }
                             }
                         }
                     }
@@ -178,7 +186,7 @@ class ComposeFragment : Fragment() {
         }
 
         // Cập nhật nút Tiếp tục
-        binding.btnContinue.isEnabled = form.isFormValid
+        binding.btnContinue.isEnabled = form.isFormValid && !state.isSubmitting
     }
 
     override fun onDestroyView() {

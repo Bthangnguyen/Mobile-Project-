@@ -14,9 +14,13 @@ object AgentErrorMapper {
     /** Mã an toàn khi hệ điều hành thu hồi tiến trình lúc phiên sinh bài chưa hoàn tất. */
     const val INTERRUPTED_BY_SYSTEM = "INTERRUPTED_BY_SYSTEM"
 
+    /** Mã an toàn khi pipeline lưu bản nháp vào Room thất bại (đồng bộ với #121). */
+    const val DRAFT_SAVE_FAILED = "DRAFT_SAVE_FAILED"
+
     @StringRes
     fun toMessageRes(reasonCode: String?): Int = when (reasonCode) {
         INTERRUPTED_BY_SYSTEM -> R.string.agent_error_interrupted
+        DRAFT_SAVE_FAILED -> R.string.agent_error_save_draft_failed
 
         ChannelFailureReason.TIMEOUT,
         ChannelFailureReason.fromLlm(LlmFailure.TIMEOUT),

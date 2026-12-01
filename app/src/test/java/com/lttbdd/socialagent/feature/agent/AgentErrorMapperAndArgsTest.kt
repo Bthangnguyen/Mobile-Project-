@@ -24,6 +24,10 @@ class AgentErrorMapperAndArgsTest {
             AgentErrorMapper.toMessageRes(AgentErrorMapper.INTERRUPTED_BY_SYSTEM),
         )
         assertEquals(
+            R.string.agent_error_save_draft_failed,
+            AgentErrorMapper.toMessageRes(AgentErrorMapper.DRAFT_SAVE_FAILED),
+        )
+        assertEquals(
             R.string.agent_error_timeout,
             AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.TIMEOUT)),
         )

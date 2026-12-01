@@ -138,6 +138,45 @@ class ImageAltTextTest {
         assertEquals("ệ".repeat(ImageAltText.MAX_CHARS), ImageAltText.validate(decomposed))
     }
 
+    // ---- Alt text của ảnh template ----
+
+    @Test
+    fun `anh template dung nguyen van tieu de gop thanh mot dong`() {
+        assertEquals("AI agents", ImageAltText.fromTemplateTitle("AI agents"))
+        assertEquals(
+            "AI agents trong doanh nghiệp",
+            ImageAltText.fromTemplateTitle("  AI agents\n trong\tdoanh   nghiệp "),
+        )
+        assertEquals("ệ", ImageAltText.fromTemplateTitle(Normalizer.normalize("ệ", Normalizer.Form.NFD)))
+    }
+
+    @Test
+    fun `anh template co tieu de trong thi tra null`() {
+        assertNull(ImageAltText.fromTemplateTitle(""))
+        assertNull(ImageAltText.fromTemplateTitle(" \n\t "))
+    }
+
+    @Test
+    fun `tieu de dai qua gioi han thi cat o ranh gioi tu va them dau ba cham`() {
+        val title = "Cà phê sáng ".repeat(40).trim()
+
+        val altText = ImageAltText.fromTemplateTitle(title)!!
+
+        // Kết thúc bằng một từ trọn vẹn rồi mới tới "…", không có khoảng trắng trước "…".
+        assertTrue(Regex("""(?:Cà|phê|sáng)…$""").containsMatchIn(altText))
+        assertTrue(altText.codePointCount(0, altText.length) <= ImageAltText.MAX_CHARS)
+        assertTrue(title.startsWith(altText.removeSuffix("…")))
+    }
+
+    @Test
+    fun `tieu de dung gioi han thi giu nguyen, mot tu qua dai thi cat cung`() {
+        val atLimit = "a".repeat(ImageAltText.MAX_CHARS)
+        val oneLongWord = "a".repeat(ImageAltText.MAX_CHARS + 10)
+
+        assertEquals(atLimit, ImageAltText.fromTemplateTitle(atLimit))
+        assertEquals("a".repeat(ImageAltText.MAX_CHARS - 1) + "…", ImageAltText.fromTemplateTitle(oneLongWord))
+    }
+
     @Test
     fun `qua dai thi khong cat chu giua chung`() {
         val tooLong = "Robot đang viết bên bàn gỗ cạnh cửa sổ. ".repeat(10).trim()

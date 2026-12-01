@@ -494,6 +494,42 @@ class LlmChannelSubAgentTest {
         assertTrue(events.none { it is AgentEvent.ChannelDone || it is AgentEvent.ChannelFailed })
     }
 
+    @Test
+    fun `anh template kem san alt text thi dung luon va khong goi LLM`() = runTest {
+        val llm = ScriptedLlm()
+        val image = RecordingImageGenerator(
+            GeneratedImage(
+                uri = "content://template/1",
+                altText = "AI agents\ntrong doanh nghiệp ",
+                fromDescription = false,
+            ),
+        )
+
+        val events = LlmChannelSubAgent(llm, ChannelWritingRules.of(li), image).runCollecting(context())
+
+        assertEquals(llmSteps, llm.requests.map { stepOf(it) })
+        val draft = (events.last() as AgentEvent.ChannelDone).draft
+        assertEquals("content://template/1", draft.imageUri)
+        // Alt text có sẵn vẫn được chuẩn hoá như alt text người dùng nhập: một dòng, bỏ khoảng trắng thừa.
+        assertEquals("AI agents trong doanh nghiệp", draft.imageAltText)
+        val packageFinished = events.filterIsInstance<AgentEvent.StepFinished>().single { it.step == AgentStep.PACKAGE }
+        assertEquals(TokenUsage.ZERO, packageFinished.usage)
+    }
+
+    @Test
+    fun `anh khong ve theo mo ta va khong kem alt text thi de trong, khong sinh tu mo ta`() = runTest {
+        val llm = ScriptedLlm()
+        val image = RecordingImageGenerator(GeneratedImage("content://template/1", fromDescription = false))
+
+        val events = LlmChannelSubAgent(llm, ChannelWritingRules.of(li), image).runCollecting(context())
+
+        assertEquals(llmSteps, llm.requests.map { stepOf(it) })
+        val draft = (events.last() as AgentEvent.ChannelDone).draft
+        assertEquals("content://template/1", draft.imageUri)
+        assertNull(draft.imageAltText)
+        assertTrue(events.none { it is AgentEvent.ChannelFailed })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `anh co URI rong bi tu choi`() {
         GeneratedImage(" ")

@@ -11,6 +11,7 @@ import com.lttbdd.socialagent.core.model.ContentLanguage
 import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.LlmTask
 import com.lttbdd.socialagent.core.model.TokenUsage
+import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -32,9 +33,10 @@ import kotlinx.serialization.json.put
  *   Vi phạm tìm thấy ở bản nháp được giao cho LLM sửa; bài đã rà vẫn vi phạm thì kênh lỗi với
  *   [ChannelFailureReason.CHANNEL_RULES_VIOLATED] (người dùng chạy lại riêng kênh này).
  * - Sinh ảnh giao cho [imageGenerator] (#28); mặc định không sinh ảnh và bản nháp không kèm ảnh.
- * - Đóng gói: có ảnh thì gọi LLM thêm một lần để viết alt text từ mô tả ảnh, theo ngôn ngữ của bài (#64).
- *   Token của lần gọi này nằm trong StepFinished của bước Đóng gói. Alt text lỗi hoặc không hợp lệ thì
- *   `imageAltText = null` và kênh vẫn xong; không có ảnh thì không gọi LLM.
+ * - Đóng gói: có ảnh vẽ theo mô tả thì gọi LLM thêm một lần để viết alt text từ mô tả ảnh, theo ngôn ngữ của bài
+ *   (#64). Token của lần gọi này nằm trong StepFinished của bước Đóng gói. Alt text lỗi hoặc không hợp lệ thì
+ *   `imageAltText = null` và kênh vẫn xong. Không có ảnh thì không gọi LLM; ảnh template đã kèm sẵn alt text
+ *   ([GeneratedImage.altText]) nên cũng không gọi LLM.
  * - Kết thúc bằng [AgentEvent.ChannelDone] với bản nháp CHƯA duyệt: không bao giờ tự đăng (F4).
  * - Lỗi được ném cho orchestrator ([ContentAgentImpl]) đổi thành mã an toàn; không bắt CancellationException
  *   nên huỷ collect sẽ huỷ cả request LLM đang chạy.
@@ -76,7 +78,14 @@ class LlmChannelSubAgent(
         emit(AgentEvent.StepFinished(channel, AgentStep.IMAGE, image?.usage ?: TokenUsage.ZERO))
 
         emit(AgentEvent.StepStarted(channel, AgentStep.PACKAGE))
-        val altText = if (image != null) altText(imageDescription, context.brief.language) else AltTextResult.NONE
+        val altText = when {
+            image == null -> AltTextResult.NONE
+            // Nơi dựng ảnh đã biết chính xác nội dung ảnh (ảnh template): dùng luôn, không gọi LLM.
+            image.altText != null -> AltTextResult(ImageAltTextRules.normalize(image.altText), TokenUsage.ZERO)
+            // Ảnh không vẽ theo mô tả thì alt text sinh từ mô tả sẽ sai; để người dùng tự nhập.
+            !image.fromDescription -> AltTextResult.NONE
+            else -> altText(imageDescription, context.brief.language)
+        }
         val result = Draft(
             id = draftId(context.brief.id, channel),
             topicId = context.brief.id,

@@ -241,6 +241,10 @@ class DraftPreviewFragment : Fragment() {
 
     /** Phần alt text của ảnh (Issue #64): chỉ hiện khi bản nháp có ảnh. */
     private fun renderImageAltText(state: DraftPreviewUiState) {
+        // TalkBack đọc alt text ĐÃ LƯU (nội dung sẽ đăng kèm ảnh), không đọc bản đang gõ dở.
+        // Chưa có alt text thì đọc mô tả chung.
+        binding.ivDraftImage.contentDescription =
+            state.draft?.imageAltText ?: getString(R.string.preview_draft_image)
         binding.cardImageAltText.isVisible = state.hasImage
         if (!state.hasImage) return
 

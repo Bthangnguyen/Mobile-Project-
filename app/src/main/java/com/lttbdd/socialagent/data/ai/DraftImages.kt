@@ -64,20 +64,35 @@ internal class DraftImages(
     private val timeoutMillis: Long = 90_000,
     private val remoteAllowed: suspend () -> Boolean = { true },
 ) : ChannelImageGenerator {
-    override suspend fun generate(request: ChannelImageRequest): GeneratedImage? =
-        create(request)?.let { GeneratedImage(it) }
+    /**
+     * Ảnh từ API được vẽ theo mô tả ảnh nên sub-agent sinh alt text từ mô tả. Ảnh template chỉ có chữ, nên kèm
+     * sẵn alt text là tiêu đề trên ảnh và đánh dấu không khớp mô tả (#64).
+     */
+    override suspend fun generate(request: ChannelImageRequest): GeneratedImage? {
+        val remote = optionalImage { remoteImage(request) }
+        val image = if (remote != null) {
+            GeneratedImage(remote)
+        } else {
+            optionalImage { template.render(request) }?.let { uri ->
+                GeneratedImage(
+                    uri = uri,
+                    altText = ImageAltText.fromTemplateTitle(request.templateTitle()),
+                    fromDescription = false,
+                )
+            }
+        }
+        currentCoroutineContext()[PendingDraftImages]?.track(image?.uri)
+        return image
+    }
 
-    suspend fun create(request: ChannelImageRequest): String? {
-        val uri = optionalImage {
-            if (!remoteAllowed()) return@optionalImage null
-            val configuration = configurations.configurationFor(LlmTask.GENERATE_IMAGE) ?: return@optionalImage null
-            val key = keys.keyFor(configuration.provider)?.takeIf { it.isNotBlank() } ?: return@optionalImage null
-            val bytes = withTimeoutOrNull(timeoutMillis) { api.generate(configuration, key, request) }
-                ?: return@optionalImage null
-            generated.save(bytes, request)
-        } ?: optionalImage { template.render(request) }
-        currentCoroutineContext()[PendingDraftImages]?.track(uri)
-        return uri
+    suspend fun create(request: ChannelImageRequest): String? = generate(request)?.uri
+
+    private suspend fun remoteImage(request: ChannelImageRequest): String? {
+        if (!remoteAllowed()) return null
+        val configuration = configurations.configurationFor(LlmTask.GENERATE_IMAGE) ?: return null
+        val key = keys.keyFor(configuration.provider)?.takeIf { it.isNotBlank() } ?: return null
+        val bytes = withTimeoutOrNull(timeoutMillis) { api.generate(configuration, key, request) } ?: return null
+        return generated.save(bytes, request)
     }
 
     private suspend fun optionalImage(block: suspend () -> String?): String? = try {

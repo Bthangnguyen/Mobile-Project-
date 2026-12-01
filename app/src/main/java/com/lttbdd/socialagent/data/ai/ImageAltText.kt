@@ -73,6 +73,27 @@ internal object ImageAltText {
         return text
     }
 
+    /**
+     * Alt text xác định (không gọi LLM) cho ảnh template offline của #28: chính là tiêu đề vẽ trên ảnh, vì ảnh chỉ
+     * có chữ trên nền màu. Không theo ngôn ngữ của bài vì đó là nguyên văn chữ trên ảnh.
+     *
+     * Gộp khoảng trắng và xuống dòng thành một dòng. Dài quá [MAX_CHARS] thì cắt ở ranh giới từ và thêm "…",
+     * giống ảnh template cũng cắt tiêu đề dài bằng dấu "…". Tiêu đề trống thì trả `null`.
+     */
+    fun fromTemplateTitle(title: String): String? {
+        val text = ImageAltTextRules.normalize(title)?.replace(whitespace, " ") ?: return null
+        if (text.codePointCount(0, text.length) <= MAX_CHARS) return text
+        // Chừa 1 ký tự cho dấu "…".
+        val limit = text.offsetByCodePoints(0, MAX_CHARS - 1)
+        val lastSpace = text.lastIndexOf(' ', startIndex = limit)
+        val cut = if (lastSpace > 0) text.substring(0, lastSpace) else text.substring(0, limit)
+        return cut.trimEnd() + ELLIPSIS
+    }
+
+    private const val ELLIPSIS = "…"
+
+    private val whitespace = Regex("""\s+""")
+
     private fun unquote(text: String): String {
         val pair = quotePairs.firstOrNull { (open, close) ->
             text.length >= 2 && text.startsWith(open) && text.endsWith(close)

@@ -64,7 +64,7 @@ class RoomDraftEditorRepositoryAltTextTest {
         repository = RoomDraftEditorRepository(
             draftDao = db.draftDao(),
             postDao = db.postDao(),
-            draftReviewRepository = RoomDraftReviewRepository(db.draftDao(), versionStore),
+            draftReviewRepository = RoomDraftReviewRepository(db, db.draftDao(), versionStore),
         )
     }
 

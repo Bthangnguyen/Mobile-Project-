@@ -174,12 +174,19 @@ internal fun drawChannelTemplate(canvas: Canvas, request: ChannelImageRequest) {
 internal const val TEMPLATE_BLOCK_GAP = 28f
 
 /**
+ * Tiêu đề vẽ bằng chữ lớn trên ảnh template: [ChannelImageRequest.title], trống thì lấy dòng đầu không rỗng của bài.
+ * Alt text của ảnh template (#64) dùng chung hàm này để luôn khớp với chữ trên ảnh.
+ */
+internal fun ChannelImageRequest.templateTitle(): String =
+    title.ifBlank { postText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
+
+/**
  * Tiêu đề và đoạn tóm tắt của template, mỗi khối tối đa 3 dòng nên chiều cao có giới hạn với mọi nội dung.
  * Tách riêng để test kiểm tra tổng chiều cao không vượt vùng an toàn (clipRect sẽ cắt mất chữ nếu vượt).
  */
 internal fun templateBlocks(request: ChannelImageRequest, width: Int): Pair<StaticLayout, StaticLayout> {
     val wide = request.layout == ChannelImage.FACEBOOK
-    val title = request.title.ifBlank { request.postText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
+    val title = request.templateTitle()
     val heading = templateText(title, width, if (wide) 64f else 92f, 3, true)
     val excerpt = request.postText.removePrefix(title).trim()
     val summary = templateText(excerpt, width, if (wide) 34f else 46f, 3, false)

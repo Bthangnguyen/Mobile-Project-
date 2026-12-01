@@ -61,7 +61,7 @@ class RoomDraftReviewRepositoryAltTextTest {
             baseDir = tempFolder.newFolder("draft_versions"),
             ioDispatcher = Dispatchers.Unconfined,
         )
-        repository = RoomDraftReviewRepository(db.draftDao(), versionStore)
+        repository = RoomDraftReviewRepository(db, db.draftDao(), versionStore)
     }
 
     @After
@@ -149,7 +149,7 @@ class RoomDraftReviewRepositoryAltTextTest {
             ): DraftVersion = throw java.io.IOException("Simulated disk full")
         }
         db.draftDao().upsert(draft.copy(approved = true).toEntity(updatedAtMillis = 1_000L))
-        val repoWithFailingStore = RoomDraftReviewRepository(db.draftDao(), failingStore)
+        val repoWithFailingStore = RoomDraftReviewRepository(db, db.draftDao(), failingStore)
 
         val result = repoWithFailingStore.updateImageAltText(draft.id, "Alt text mới")
 
@@ -183,7 +183,8 @@ class RoomDraftReviewRepositoryAltTextTest {
             override suspend fun deleteByChannel(channel: ChannelType) {}
         }
 
-        val result = RoomDraftReviewRepository(failingDao, versionStore).updateImageAltText(draft.id, "Alt text mới")
+        val result = RoomDraftReviewRepository(db, failingDao, versionStore)
+            .updateImageAltText(draft.id, "Alt text mới")
 
         assertTrue((result as DraftContentUpdateResult.StorageError).cause is SQLiteException)
     }

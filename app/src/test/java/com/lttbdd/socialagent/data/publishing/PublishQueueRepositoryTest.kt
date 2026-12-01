@@ -954,6 +954,11 @@ class PublishQueueRepositoryTest {
 
         assertTrue("Vừa bị đánh dấu không rõ kết quả: chưa đủ thời gian chờ feed", post("stale").outcomeUnknown)
         assertEquals(0, facebook.calls)
+        assertEquals(
+            "Phải hẹn lượt đối soát đúng lúc hết thời gian chờ, nếu không bài kẹt chờ người dùng mãi",
+            listOf(nowMillis + PublishQueueRepository.RECONCILE_DELAY_MILLIS),
+            scheduler.retryAtMillis,
+        )
 
         nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
         repository().processQueue()

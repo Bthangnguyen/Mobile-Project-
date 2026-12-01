@@ -54,8 +54,9 @@ data class QueueRunResult(
  *   (ghi `attemptStartedAtMillis` trước khi gọi API), chỉ tự thử lại khi chắc chắn request chưa được gửi,
  *   còn lỗi không rõ kết quả thì đánh dấu `outcomeUnknown` và chờ người dùng xác nhận — không tự đăng lại.
  * - Bài không rõ kết quả được đối soát tự động (#94) qua [SocialChannelClient.findPublishedPost] ở đầu mỗi lượt:
- *   tìm thấy thì đánh dấu đã đăng, chắc chắn chưa có thì đăng lại với cùng idempotencyKey, còn kênh không kiểm tra
- *   được thì người dùng xác nhận qua [confirmPublishedManually] hoặc [requeueAfterUserCheck].
+ *   tìm thấy thì đánh dấu đã đăng; chắc chắn chưa có (và đã qua [RECONCILE_DELAY_MILLIS] kể từ lúc bài thành "không
+ *   rõ kết quả") thì đăng lại đúng một lần với cùng idempotencyKey; còn kênh không kiểm tra được thì người dùng xác
+ *   nhận qua [confirmPublishedManually] hoặc [requeueAfterUserCheck].
  */
 @Singleton
 class PublishQueueRepository @Inject constructor(
@@ -119,7 +120,7 @@ class PublishQueueRepository @Inject constructor(
         val now = clock.nowMillis()
         postDao.markStalePublishingAsUnknown(startedBeforeMillis = now - STALE_PUBLISHING_MILLIS, nowMillis = now)
         // Đối soát trước khi xử lý hàng đợi, để bài vừa được đưa lại hàng đợi được đăng ngay trong lượt này.
-        reconcileUnknownPosts()
+        val reconcileRetryAt = reconcileUnknownPosts()
 
         var result = QueueRunResult()
         for (post in postDao.getByStatus(listOf(PostStatus.QUEUED))) {
@@ -138,6 +139,11 @@ class PublishQueueRepository @Inject constructor(
         // Dùng work riêng theo mốc tuyệt đối để không bị nối sau lượt kiểm tra bài kẹt (review #118).
         if (result.needsConfirmation > 0) {
             scheduler.scheduleRetryAt(clock.nowMillis() + RECONCILE_DELAY_MILLIS, RECONCILE_DELAY_MILLIS)
+        }
+        // Bài không rõ kết quả có từ trước (ví dụ bài kẹt vừa bị đánh dấu ở đầu lượt) mà NotFound đang bị giữ vì chưa đủ
+        // thời gian chờ feed: hẹn đúng lúc hết chờ, nếu không sẽ không còn lượt nào đối soát lại và bài chờ người dùng mãi.
+        if (reconcileRetryAt != null) {
+            scheduler.scheduleRetryAt(reconcileRetryAt, (reconcileRetryAt - clock.nowMillis()).coerceAtLeast(0))
         }
         // Bài kẹt PUBLISHING chưa quá hạn (worker trước bị dừng giữa chừng) sẽ không còn ai xử lý nếu không hẹn
         // lượt sau: hẹn kiểm tra lại khi đã quá STALE_PUBLISHING_MILLIS để chuyển nó sang "chờ xác nhận".
@@ -188,8 +194,12 @@ class PublishQueueRepository @Inject constructor(
     /**
      * Đối soát mọi bài không rõ kết quả (#94). Lỗi đối soát của một bài không chặn bài khác và không đổi trạng thái:
      * bài vẫn chờ người dùng xác nhận. Cập nhật đều có điều kiện nên không ghi đè thao tác người dùng bấm cùng lúc.
+     *
+     * @return mốc sớm nhất mà `NotFound` của một bài sẽ được tin (bài đang bị giữ vì chưa đủ thời gian chờ feed),
+     * hoặc null nếu không có bài nào cần hẹn đối soát lại.
      */
-    private suspend fun reconcileUnknownPosts() {
+    private suspend fun reconcileUnknownPosts(): Long? {
+        var earliestRetryAt: Long? = null
         for (post in postDao.getUnknownOutcome()) {
             val draft = post.draftId?.let { draftDao.getById(it) } ?: continue
             val client = clients.firstOrNull { it.type == post.channel } ?: continue
@@ -214,14 +224,18 @@ class PublishQueueRepository @Inject constructor(
                     // quả" (updatedAtMillis): lượt chạy đến sớm (enqueue bài khác, retry 30s) có thể chưa thấy bài vừa
                     // lên và gây đăng trùng. Không tính từ attemptStartedAtMillis vì request có thể treo rất lâu rồi
                     // mới timeout, khi đó bài vừa lên server nhưng feed chưa kịp hiện (review #118).
-                    if (now - post.updatedAtMillis >= RECONCILE_DELAY_MILLIS) {
+                    val trustedAt = post.updatedAtMillis + RECONCILE_DELAY_MILLIS
+                    if (now >= trustedAt) {
                         // Chỉ tự đăng lại đúng MAX_RECONCILE_REQUEUES lần; sau đó chờ người dùng xác nhận.
                         postDao.requeueUnknownAfterReconcile(post.id, now, MAX_RECONCILE_REQUEUES)
+                    } else {
+                        earliestRetryAt = minOf(earliestRetryAt ?: trustedAt, trustedAt)
                     }
                 }
                 is ReconcileResult.Unavailable -> Unit
             }
         }
+        return earliestRetryAt
     }
 
     private suspend fun publishOne(postId: String): Outcome {

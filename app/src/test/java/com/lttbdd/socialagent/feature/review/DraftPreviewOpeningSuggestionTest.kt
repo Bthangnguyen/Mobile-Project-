@@ -309,5 +309,13 @@ class DraftPreviewOpeningSuggestionTest {
             store[draftId] = updated
             return DraftSaveResult.Saved(updated)
         }
+
+        override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {
+            saveCount++
+            val current = store[draftId] ?: return DraftSaveResult.NotFound
+            val updated = current.copy(imageAltText = altText, approved = false)
+            store[draftId] = updated
+            return DraftSaveResult.Saved(updated)
+        }
     }
 }

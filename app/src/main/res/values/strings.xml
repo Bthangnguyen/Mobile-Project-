@@ -248,7 +248,7 @@
     <string name="compose_channel_facebook">Facebook Page</string>
     <string name="compose_channel_linkedin">LinkedIn</string>
     <string name="action_continue">Continue</string>
-    <string name="compose_submit_success">Brief created successfully</string>
+    <string name="compose_submit_success">Brief validated.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Professional</string>
@@ -293,6 +293,8 @@
     <string name="preview_linkedin_see_more">…see more</string>
     <string name="preview_linkedin_actions">Like · Comment · Repost · Send</string>
     <string name="preview_placeholder_body">Start typing to preview your post…</string>
+    <string name="preview_draft_image">Draft image</string>
+    <string name="preview_draft_image_unavailable">No image is available for this draft.</string>
     <string name="preview_editor_hint">Edit post content</string>
     <string name="preview_char_count_format">%1$d / %2$d characters</string>
     <string name="preview_char_excess_format">Exceeds limit by %1$d characters</string>
@@ -334,6 +336,16 @@
     <string name="preview_opening_undo">Undo</string>
 
     <string name="preview_action_history">Version history</string>
+    <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
+    <string name="preview_alt_text_title">Image alt text</string>
+    <string name="preview_alt_text_helper">Screen readers read this description aloud. It was written from the image description, not from the image itself, so check that it matches the picture.</string>
+    <string name="preview_alt_text_missing">No alt text yet. You can type one below.</string>
+    <string name="preview_alt_text_hint">Short description of the image (leave empty for none)</string>
+    <string name="preview_alt_text_error_over_limit">Alt text is too long. Shorten it to fit the limit.</string>
+    <string name="preview_alt_text_action_save">Save alt text</string>
+    <string name="preview_alt_text_save_success">Alt text saved. Re-approval is required before publishing.</string>
+    <string name="preview_alt_text_save_success_without_history">Alt text saved and approval revoked, but the version history entry could not be recorded.</string>
+    <string name="preview_alt_text_save_failed">Could not save alt text. Please try again.</string>
 
     <!-- Feature F4: Draft Version History (Issue #62) -->
     <string name="history_header_title">Version History</string>
@@ -358,6 +370,7 @@
     <string name="history_load_error_message">Something went wrong while loading this draft history. Please reopen and try again.</string>
     <string name="history_load_failed">Could not load draft version history. Please try again.</string>
     <string name="history_publishing_locked_warning">This draft has active publishing posts, so restoring versions is temporarily locked.</string>
+    <string name="history_alt_text_format">Alt text: %1$s</string>
 
     <!-- Feature F4: Pre-publish content warnings (Issue #65) -->
     <string name="warning_banner_title">Pre-publish warnings</string>
@@ -426,10 +439,113 @@
     <string name="publish_error_storage">Could not save to the device storage.</string>
     <string name="publish_error_unknown">The channel returned an error.</string>
     <string name="publish_status_action_failed">Could not update the publishing queue. Please try again.</string>
+
+    <!-- Hộp thư bình luận (F6, #41) -->
+    <string name="comment_inbox_filter_channel">Channel</string>
+    <string name="comment_inbox_filter_post">Post</string>
+    <string name="comment_inbox_filter_status">Status</string>
+    <string name="comment_inbox_all_channels">All channels</string>
+    <string name="comment_inbox_all_posts">All posts</string>
+    <string name="comment_inbox_all_statuses">All statuses</string>
+    <string name="comment_inbox_channel_post">%1$s · Post %2$s</string>
+    <string name="comment_inbox_channel_post_excerpt">%1$s · %2$s</string>
+    <string name="comment_inbox_status_new">New</string>
+    <string name="comment_inbox_status_replied">Replied</string>
+    <string name="comment_inbox_status_ignored">Ignored</string>
+    <string name="comment_inbox_unknown_author">Unknown author</string>
+    <string name="comment_inbox_clear_filters">Clear filters</string>
+    <string name="comment_inbox_previous_page">Previous page</string>
+    <string name="comment_inbox_next_page">Next page</string>
+    <string name="comment_inbox_retry">Retry</string>
+    <string name="comment_inbox_empty">No comments yet.</string>
+    <string name="comment_inbox_no_results">No comments match these filters.</string>
+    <string name="comment_inbox_load_failed">Could not load comments.</string>
+
+    <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) -->
+    <string name="usage_title">Tokens &amp; cost</string>
+    <string name="usage_settings_description">See how many LLM tokens you used and the estimated cost by day and month.</string>
+    <string name="usage_settings_manage">View usage</string>
+    <string name="usage_description">Counts every completed LLM call made with your API keys on this device. Cost is an estimate based on the price list checked on %1$s and may differ from your provider\'s invoice. Prompts and replies are not stored here.</string>
+    <string name="usage_loading">Loading usage</string>
+    <string name="usage_load_failed">Could not load usage statistics. Please try again.</string>
+    <string name="usage_empty">No LLM calls recorded yet. Usage appears here after the agent writes a post or classifies a comment.</string>
+    <string name="usage_today">Today</string>
+    <string name="usage_this_month">This month</string>
+    <string name="usage_tokens_detail">%1$s tokens (input %2$s · output %3$s)</string>
+    <string name="usage_tokens_short">%1$s tokens</string>
+    <plurals name="usage_calls">
+        <item quantity="one">%1$s call</item>
+        <item quantity="other">%1$s calls</item>
+    </plurals>
+    <string name="usage_cost_label">Estimated cost: %1$s</string>
+    <string name="usage_cost_unknown">unknown (model not in the price list)</string>
+    <plurals name="usage_cost_partial">
+        <item quantity="one">%1$s, excluding %2$s call with unknown price</item>
+        <item quantity="other">%1$s, excluding %2$s calls with unknown price</item>
+    </plurals>
+    <string name="usage_row_detail">%1$s · %2$s · %3$s</string>
+    <string name="usage_history_title">History</string>
+    <string name="usage_by_day">By day</string>
+    <string name="usage_by_month">By month</string>
+    <string name="usage_history_empty">No usage in this period.</string>
+    <string name="usage_breakdown_title">This month by provider, model and task</string>
+    <string name="usage_breakdown_row_title">%1$s · %2$s</string>
+    <string name="usage_breakdown_row_detail">%1$s · %2$s</string>
+    <string name="usage_provider_anthropic">Anthropic</string>
+    <string name="usage_provider_openrouter">OpenRouter</string>
+    <string name="usage_clear">Clear statistics</string>
+    <string name="usage_clear_confirm_title">Clear all usage statistics?</string>
+    <string name="usage_clear_confirm_message">This deletes the token and cost history stored on this device. It cannot be undone and does not change your provider\'s billing.</string>
+    <string name="usage_clear_confirm">Clear</string>
+    <string name="usage_cleared">Usage statistics cleared.</string>
+    <string name="usage_clear_failed">Could not clear usage statistics. Please try again.</string>
+
     <!-- #73: chế độ Demo -->
     <string name="settings_demo_title">Demo mode</string>
     <string name="settings_demo_switch">Use demo mode</string>
     <string name="settings_demo_description">Try the app with sample content. No API key is needed, no LLM provider is called and nothing is charged. Drafts still need your approval before publishing.</string>
     <string name="settings_demo_active">Demo mode is on: AI content is sample text, not written by a real model.</string>
     <string name="settings_demo_save_failed">Could not save the demo mode setting. Please try again.</string>
+
+    <!-- Feature F2: Agent execution logs (Issue #31) -->
+    <string name="agent_log_title">Agent logs</string>
+    <string name="agent_log_subtitle">Inspect each sub-agent step, prompt, output, token count, and estimated cost.</string>
+    <string name="agent_log_settings_description">View recorded agent steps, prompts, outputs, tokens, and estimated costs stored on this device.</string>
+    <string name="agent_log_settings_manage">View agent logs</string>
+    <string name="agent_log_filter_all">All</string>
+    <string name="agent_log_action_clear">Clear logs</string>
+    <string name="agent_log_empty_title">No agent logs yet</string>
+    <string name="agent_log_empty_message">Runs from the AI agent will appear here with per-step prompts, outputs, tokens, and estimated costs.</string>
+    <string name="agent_log_load_error_title">Could not load agent logs</string>
+    <string name="agent_log_load_error_message">Something went wrong while reading saved agent logs. Please reopen and try again.</string>
+    <string name="agent_log_load_failed">Could not load agent logs. Please try again.</string>
+    <string name="agent_log_clear_dialog_title">Clear all agent logs?</string>
+    <string name="agent_log_clear_dialog_message">This removes all saved agent run logs from this device. Your drafts and posts are not affected.</string>
+    <string name="agent_log_clear_confirm">Clear logs</string>
+    <string name="agent_log_cleared">Agent logs cleared.</string>
+    <string name="agent_log_clear_failed">Could not clear agent logs. Please try again.</string>
+    <string name="agent_log_untitled_topic">Untitled topic</string>
+    <string name="agent_log_status_success">Completed</string>
+    <string name="agent_log_status_failed">Failed</string>
+    <string name="agent_log_tokens_summary_format">%1$s tokens (%2$s in / %3$s out)</string>
+    <string name="agent_log_run_meta_format">%1$s · %2$s · %3$s</string>
+    <string name="agent_log_show_steps">Show steps</string>
+    <string name="agent_log_hide_steps">Hide steps</string>
+    <string name="agent_log_step_outline">1. Outline</string>
+    <string name="agent_log_step_draft">2. Draft</string>
+    <string name="agent_log_step_self_review">3. Self-review</string>
+    <string name="agent_log_step_image_prompt">4. Image description</string>
+    <string name="agent_log_step_image">5. Image generation</string>
+    <string name="agent_log_step_package">6. Package</string>
+    <string name="agent_log_step_status_running">Running</string>
+    <string name="agent_log_step_status_succeeded">Done</string>
+    <string name="agent_log_step_status_failed">Failed</string>
+    <string name="agent_log_step_status_cancelled">Cancelled</string>
+    <string name="agent_log_step_metrics_format">Tokens: %1$s in / %2$s out · Cost: %3$s</string>
+    <string name="agent_log_label_prompt">Prompt / Brief</string>
+    <string name="agent_log_label_output">Output</string>
+    <string name="agent_log_empty_field">(None)</string>
+    <string name="agent_log_error_code_format">Error code: %1$s</string>
+    <string name="agent_log_cost_unknown">Unknown</string>
+    <string name="agent_log_cost_partial_format">%1$s + unknown</string>
 </resources>

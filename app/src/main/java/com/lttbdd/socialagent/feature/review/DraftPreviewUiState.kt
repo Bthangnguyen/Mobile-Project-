@@ -9,6 +9,11 @@ import com.lttbdd.socialagent.data.review.PrePublishWarning
  * Trạng thái UI cho màn hình xem trước theo kênh, sửa tay và đếm ký tự (F4, Issue #34).
  * [selectedChannel] chỉ phục vụ xem trước giao diện và bộ đếm mô phỏng; việc kiểm tra giới hạn lưu
  * luôn dựa trên kênh thật của [draft] (`draft.channel`).
+ *
+ * Alt text của ảnh (Issue #64) được sửa và lưu riêng với nội dung bài:
+ * - [hasImage]: bản nháp có ảnh thì mới hiện phần alt text.
+ * - [isAltTextMissing]: có ảnh nhưng alt text đã lưu đang trống.
+ * - [editedAltText], [altTextCount], [hasUnsavedAltTextChanges], [canSaveAltText], [altTextErrorRes]: ô sửa alt text.
  */
 data class DraftPreviewUiState(
     val isLoading: Boolean = true,
@@ -24,6 +29,13 @@ data class DraftPreviewUiState(
     val prePublishWarnings: List<PrePublishWarning> = emptyList(),
     /** Bật nút Gợi ý câu mở đầu (#63): có bản nháp, không bị khoá vì đang đăng và nội dung không rỗng. */
     val canSuggestOpening: Boolean = false,
+    val hasImage: Boolean = false,
+    val isAltTextMissing: Boolean = false,
+    val editedAltText: String = "",
+    val altTextCount: CharacterCountStatus = ImageAltTextCounter.evaluate(""),
+    val hasUnsavedAltTextChanges: Boolean = false,
+    val canSaveAltText: Boolean = false,
+    @param:StringRes val altTextErrorRes: Int? = null,
 )
 
 /** Sự kiện dùng một lần phát từ [DraftPreviewViewModel] sang [DraftPreviewFragment]. */

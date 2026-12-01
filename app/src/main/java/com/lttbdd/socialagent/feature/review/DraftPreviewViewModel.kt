@@ -1,11 +1,13 @@
 package com.lttbdd.socialagent.feature.review
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import com.lttbdd.socialagent.data.review.PrePublishWarning
 import com.lttbdd.socialagent.data.review.PrePublishWarningAnalyzer
 import com.lttbdd.socialagent.feature.review.hook.OpeningLine
@@ -28,7 +30,8 @@ import javax.inject.Inject
 
 /**
  * ViewModel quản lý xem trước theo giao diện từng kênh, chỉnh sửa thủ công và đếm ký tự
- * theo giới hạn [ChannelType.maxChars] (F4, Issue #34), và gợi ý 3 phương án câu mở đầu (F4, Issue #63).
+ * theo giới hạn [ChannelType.maxChars] (F4, Issue #34), cùng xem và sửa alt text của ảnh (Issue #64)
+ * và gợi ý 3 phương án câu mở đầu (Issue #63).
  */
 @HiltViewModel
 class DraftPreviewViewModel @Inject constructor(
@@ -47,6 +50,9 @@ class DraftPreviewViewModel @Inject constructor(
 
     private val _events = Channel<DraftPreviewEvent>(Channel.BUFFERED)
     val events: Flow<DraftPreviewEvent> = _events.receiveAsFlow()
+
+    /** Lần lưu alt text đang chạy (#64), dùng để bỏ qua lần bấm "Lưu alt text" thứ hai khi lần đầu chưa xong. */
+    private var altTextSaveJob: Job? = null
 
     private var openingJob: Job? = null
 
@@ -81,11 +87,14 @@ class DraftPreviewViewModel @Inject constructor(
 
             val isLocked = repository.hasActivePublishingPosts(draft.id)
             val restoredText = savedStateHandle.get<String>(KEY_EDITED_TEXT)
+            val restoredAltText = savedStateHandle.get<String>(KEY_EDITED_ALT_TEXT)
             val restoredChannel = savedStateHandle.get<String>(KEY_SELECTED_CHANNEL)
                 ?.let { name -> ChannelType.entries.firstOrNull { it.name == name } }
 
             val activeChannel = restoredChannel ?: draft.channel
             val activeText = if (isLocked) draft.text else (restoredText ?: draft.text)
+            val savedAltText = draft.imageAltText.orEmpty()
+            val activeAltText = if (isLocked) savedAltText else (restoredAltText ?: savedAltText)
 
             _uiState.value = buildState(
                 isLoading = false,
@@ -93,6 +102,7 @@ class DraftPreviewViewModel @Inject constructor(
                 draft = draft,
                 selectedChannel = activeChannel,
                 editedText = activeText,
+                editedAltText = activeAltText,
                 showBlankError = false,
             )
         }
@@ -101,6 +111,7 @@ class DraftPreviewViewModel @Inject constructor(
     /** Tải lại bản nháp mới nhất từ DB sau khi người dùng khôi phục phiên bản ở màn Lịch sử (#62). */
     fun reloadDraftFromStorage() {
         savedStateHandle.remove<String>(KEY_EDITED_TEXT)
+        savedStateHandle.remove<String>(KEY_EDITED_ALT_TEXT)
         loadDraft()
     }
 
@@ -118,11 +129,36 @@ class DraftPreviewViewModel @Inject constructor(
                 draft = current.draft,
                 selectedChannel = current.selectedChannel,
                 editedText = newText,
+                editedAltText = current.editedAltText,
                 showBlankError = true,
             )
         }
         if (didUpdate) {
             persistEditedTextSafely(newText)
+        }
+    }
+
+    /** Cập nhật alt text người dùng đang sửa (Issue #64) và tính lại bộ đếm ký tự. */
+    fun onAltTextChanged(newAltText: String) {
+        var didUpdate = false
+        _uiState.update { current ->
+            if (current.isEditingLockedByPublishing || newAltText == current.editedAltText) {
+                return@update current
+            }
+            didUpdate = true
+            buildState(
+                isLoading = current.isLoading,
+                isEditingLockedByPublishing = current.isEditingLockedByPublishing,
+                draft = current.draft,
+                selectedChannel = current.selectedChannel,
+                editedText = current.editedText,
+                editedAltText = newAltText,
+                showBlankError = current.textErrorRes == R.string.preview_error_empty,
+                cachedWarnings = current.prePublishWarnings,
+            )
+        }
+        if (didUpdate) {
+            persistEditedAltTextSafely(newAltText)
         }
     }
 
@@ -141,6 +177,7 @@ class DraftPreviewViewModel @Inject constructor(
                 draft = current.draft,
                 selectedChannel = channel,
                 editedText = current.editedText,
+                editedAltText = current.editedAltText,
                 showBlankError = current.textErrorRes == R.string.preview_error_empty,
                 cachedWarnings = current.prePublishWarnings,
             )
@@ -163,6 +200,7 @@ class DraftPreviewViewModel @Inject constructor(
                 draft = current.draft,
                 selectedChannel = current.selectedChannel,
                 editedText = originalText,
+                editedAltText = current.editedAltText,
                 showBlankError = false,
             )
         }
@@ -200,6 +238,7 @@ class DraftPreviewViewModel @Inject constructor(
                         draft = saved,
                         selectedChannel = current.selectedChannel,
                         editedText = saved.text,
+                        editedAltText = _uiState.value.editedAltText,
                         showBlankError = false,
                     )
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_success))
@@ -213,23 +252,12 @@ class DraftPreviewViewModel @Inject constructor(
                         draft = saved,
                         selectedChannel = current.selectedChannel,
                         editedText = saved.text,
+                        editedAltText = _uiState.value.editedAltText,
                         showBlankError = false,
                     )
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_success_without_history))
                 }
-                DraftSaveResult.BlockedByActivePublish -> {
-                    _uiState.update {
-                        buildState(
-                            isLoading = false,
-                            isEditingLockedByPublishing = true,
-                            draft = it.draft,
-                            selectedChannel = it.selectedChannel,
-                            editedText = it.editedText,
-                            showBlankError = false,
-                        )
-                    }
-                    _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
-                }
+                DraftSaveResult.BlockedByActivePublish -> lockEditingByActivePublish()
                 DraftSaveResult.BlockedBlankContent -> {
                     _uiState.update { it.copy(textErrorRes = R.string.preview_error_empty, canSave = false) }
                 }
@@ -239,7 +267,8 @@ class DraftPreviewViewModel @Inject constructor(
                 DraftSaveResult.NotFound -> {
                     _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
                 }
-                is DraftSaveResult.StorageError -> {
+                // BlockedNoImage chỉ xảy ra khi lưu alt text; xử lý như lỗi lưu để `when` đủ nhánh.
+                DraftSaveResult.BlockedNoImage, is DraftSaveResult.StorageError -> {
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_failed))
                 }
             }
@@ -275,6 +304,46 @@ class DraftPreviewViewModel @Inject constructor(
             } catch (e: Exception) {
                 // Không hiển thị chi tiết lỗi: thông điệp có thể chứa dữ liệu nhà cung cấp.
                 OpeningSuggestionUiState.Error(currentOpening)
+            }
+        }
+    }
+
+    /**
+     * Lưu alt text của ảnh (Issue #64), tách khỏi nút lưu nội dung bài. Alt text trống được lưu thành `null`.
+     * Lưu thành công thì bản nháp bị thu hồi duyệt; nội dung bài đang sửa dở (nếu có) được giữ nguyên.
+     */
+    fun onSaveAltTextClicked() {
+        val current = _uiState.value
+        val draft = current.draft ?: return
+        if (current.isEditingLockedByPublishing) {
+            _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
+            return
+        }
+        if (!current.canSaveAltText) return
+        // Chống bấm đúp: lần lưu trước chưa xong thì bỏ qua, tránh hai lần ghi và hai Snackbar.
+        if (altTextSaveJob?.isActive == true) return
+
+        altTextSaveJob = viewModelScope.launch {
+            val altText = ImageAltTextRules.normalize(current.editedAltText)
+            when (val result = repository.saveImageAltText(draft.id, altText)) {
+                is DraftSaveResult.Saved -> onAltTextSaved(result.draft, R.string.preview_alt_text_save_success)
+                is DraftSaveResult.SavedWithoutHistory ->
+                    onAltTextSaved(result.draft, R.string.preview_alt_text_save_success_without_history)
+                DraftSaveResult.BlockedByActivePublish -> lockEditingByActivePublish()
+                DraftSaveResult.BlockedOverLimit -> {
+                    _uiState.update {
+                        it.copy(altTextErrorRes = R.string.preview_alt_text_error_over_limit, canSaveAltText = false)
+                    }
+                }
+                DraftSaveResult.NotFound -> {
+                    _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
+                }
+                DraftSaveResult.BlockedBlankContent,
+                DraftSaveResult.BlockedNoImage,
+                is DraftSaveResult.StorageError,
+                -> {
+                    _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_alt_text_save_failed))
+                }
             }
         }
     }
@@ -331,6 +400,39 @@ class DraftPreviewViewModel @Inject constructor(
                 .isOverLimit,
         )
 
+    private fun onAltTextSaved(saved: Draft, @StringRes messageRes: Int) {
+        val savedAltText = saved.imageAltText.orEmpty()
+        persistEditedAltTextSafely(savedAltText)
+        _uiState.update { current ->
+            buildState(
+                isLoading = false,
+                isEditingLockedByPublishing = false,
+                draft = saved,
+                selectedChannel = current.selectedChannel,
+                editedText = current.editedText,
+                editedAltText = savedAltText,
+                showBlankError = current.textErrorRes == R.string.preview_error_empty,
+            )
+        }
+        _events.trySend(DraftPreviewEvent.ShowMessage(messageRes))
+    }
+
+    /** Bản nháp vừa có bài chờ đăng/đang đăng: khoá sửa cả nội dung lẫn alt text và báo cho người dùng. */
+    private fun lockEditingByActivePublish() {
+        _uiState.update {
+            buildState(
+                isLoading = false,
+                isEditingLockedByPublishing = true,
+                draft = it.draft,
+                selectedChannel = it.selectedChannel,
+                editedText = it.editedText,
+                editedAltText = it.editedAltText,
+                showBlankError = false,
+            )
+        }
+        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
+    }
+
     /**
      * Giới hạn dung lượng lưu vào [SavedStateHandle] để tránh `TransactionTooLargeException`
      * khi người dùng soạn bài Facebook rất dài (tới 63.206 ký tự).
@@ -343,12 +445,21 @@ class DraftPreviewViewModel @Inject constructor(
         }
     }
 
+    private fun persistEditedAltTextSafely(altText: String) {
+        if (altText.length <= MAX_SAVED_STATE_CHARS) {
+            savedStateHandle[KEY_EDITED_ALT_TEXT] = altText
+        } else {
+            savedStateHandle.remove<String>(KEY_EDITED_ALT_TEXT)
+        }
+    }
+
     private fun buildState(
         isLoading: Boolean,
         isEditingLockedByPublishing: Boolean,
         draft: Draft?,
         selectedChannel: ChannelType,
         editedText: String,
+        editedAltText: String,
         showBlankError: Boolean,
         cachedWarnings: List<PrePublishWarning>? = null,
     ): DraftPreviewUiState {
@@ -365,6 +476,14 @@ class DraftPreviewViewModel @Inject constructor(
             !isEditingLockedByPublishing &&
             DraftCharacterCounter.canSave(editedText, draft.channel)
 
+        // Alt text (Issue #64): chỉ có ý nghĩa khi bản nháp có ảnh; so sánh sau chuẩn hoá để khoảng trắng thừa
+        // không bị coi là thay đổi.
+        val hasImage = draft?.imageUri != null
+        val altTextCount = ImageAltTextCounter.evaluate(editedAltText)
+        val hasUnsavedAltTextChanges = hasImage &&
+            !isEditingLockedByPublishing &&
+            ImageAltTextRules.normalize(editedAltText) != draft?.imageAltText
+
         return DraftPreviewUiState(
             isLoading = isLoading,
             isDraftNotFound = draft == null && !isLoading,
@@ -378,6 +497,13 @@ class DraftPreviewViewModel @Inject constructor(
             textErrorRes = errorRes,
             prePublishWarnings = cachedWarnings ?: PrePublishWarningAnalyzer.analyze(editedText),
             canSuggestOpening = draft != null && !isEditingLockedByPublishing && editedText.isNotBlank(),
+            hasImage = hasImage,
+            isAltTextMissing = hasImage && draft?.imageAltText == null,
+            editedAltText = editedAltText,
+            altTextCount = altTextCount,
+            hasUnsavedAltTextChanges = hasUnsavedAltTextChanges,
+            canSaveAltText = hasUnsavedAltTextChanges && !altTextCount.isOverLimit,
+            altTextErrorRes = if (altTextCount.isOverLimit) R.string.preview_alt_text_error_over_limit else null,
         )
     }
 
@@ -385,6 +511,7 @@ class DraftPreviewViewModel @Inject constructor(
         const val ARG_DRAFT_ID = "draftId"
         const val MAX_SAVED_STATE_CHARS = 8_000
         private const val KEY_EDITED_TEXT = "preview_edited_text"
+        private const val KEY_EDITED_ALT_TEXT = "preview_edited_alt_text"
         private const val KEY_SELECTED_CHANNEL = "preview_selected_channel"
     }
 }

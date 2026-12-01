@@ -314,6 +314,16 @@
     <string name="preview_discard_action">Discard</string>
     <string name="preview_stay_action">Stay</string>
     <string name="preview_action_history">Version history</string>
+    <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
+    <string name="preview_alt_text_title">Image alt text</string>
+    <string name="preview_alt_text_helper">Screen readers read this description aloud. It was written from the image description, not from the image itself, so check that it matches the picture.</string>
+    <string name="preview_alt_text_missing">No alt text yet. You can type one below.</string>
+    <string name="preview_alt_text_hint">Short description of the image (leave empty for none)</string>
+    <string name="preview_alt_text_error_over_limit">Alt text is too long. Shorten it to fit the limit.</string>
+    <string name="preview_alt_text_action_save">Save alt text</string>
+    <string name="preview_alt_text_save_success">Alt text saved. Re-approval is required before publishing.</string>
+    <string name="preview_alt_text_save_success_without_history">Alt text saved and approval revoked, but the version history entry could not be recorded.</string>
+    <string name="preview_alt_text_save_failed">Could not save alt text. Please try again.</string>
 
     <!-- Feature F4: Draft Version History (Issue #62) -->
     <string name="history_header_title">Version History</string>
@@ -338,6 +348,7 @@
     <string name="history_load_error_message">Something went wrong while loading this draft history. Please reopen and try again.</string>
     <string name="history_load_failed">Could not load draft version history. Please try again.</string>
     <string name="history_publishing_locked_warning">This draft has active publishing posts, so restoring versions is temporarily locked.</string>
+    <string name="history_alt_text_format">Alt text: %1$s</string>
 
     <!-- Feature F4: Pre-publish content warnings (Issue #65) -->
     <string name="warning_banner_title">Pre-publish warnings</string>

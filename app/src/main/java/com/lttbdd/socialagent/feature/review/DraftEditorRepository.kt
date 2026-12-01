@@ -22,6 +22,8 @@ sealed interface DraftSaveResult {
     data object BlockedBlankContent : DraftSaveResult
     data object BlockedOverLimit : DraftSaveResult
     data object BlockedByActivePublish : DraftSaveResult
+    /** Chỉ dùng khi lưu alt text (#64): bản nháp không có ảnh nên không có gì để mô tả. */
+    data object BlockedNoImage : DraftSaveResult
     data class StorageError(val cause: Throwable) : DraftSaveResult
 }
 
@@ -46,6 +48,7 @@ interface DraftEditorRepository {
      * Lưu alt text người dùng sửa cho ảnh của bản nháp (Issue #64). `null` hoặc chuỗi trắng nghĩa là không có alt
      * text. Kiểm tra như [saveEditedDraft] (chặn khi có bài đang đăng, vượt [ImageAltTextRules.MAX_CHARS]) rồi uỷ
      * quyền ghi, thu hồi duyệt và ghi lịch sử qua [DraftReviewRepository.updateImageAltText].
+     * Bản nháp không có ảnh thì trả [DraftSaveResult.BlockedNoImage], trừ khi xoá alt text (`null`).
      */
     suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult
 }
@@ -87,9 +90,13 @@ class RoomDraftEditorRepository @Inject constructor(
 
     override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {
         return try {
-            draftDao.getById(draftId) ?: return DraftSaveResult.NotFound
+            val freshEntity = draftDao.getById(draftId) ?: return DraftSaveResult.NotFound
             if (hasActivePublishingPosts(draftId)) {
                 return DraftSaveResult.BlockedByActivePublish
+            }
+            // Không có ảnh thì không lưu alt text mới; vẫn cho xoá (null) để dọn alt text cũ còn sót.
+            if (freshEntity.imageUri == null && ImageAltTextRules.normalize(altText) != null) {
+                return DraftSaveResult.BlockedNoImage
             }
             if (ImageAltTextRules.isOverLimit(altText)) {
                 return DraftSaveResult.BlockedOverLimit

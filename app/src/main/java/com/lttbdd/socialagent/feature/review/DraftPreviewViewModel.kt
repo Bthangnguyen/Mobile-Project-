@@ -11,6 +11,7 @@ import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import com.lttbdd.socialagent.data.review.PrePublishWarning
 import com.lttbdd.socialagent.data.review.PrePublishWarningAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,9 @@ class DraftPreviewViewModel @Inject constructor(
 
     private val _events = Channel<DraftPreviewEvent>(Channel.BUFFERED)
     val events: Flow<DraftPreviewEvent> = _events.receiveAsFlow()
+
+    /** Lần lưu alt text đang chạy (#64), dùng để bỏ qua lần bấm "Lưu alt text" thứ hai khi lần đầu chưa xong. */
+    private var altTextSaveJob: Job? = null
 
     init {
         loadDraft()
@@ -240,7 +244,8 @@ class DraftPreviewViewModel @Inject constructor(
                 DraftSaveResult.NotFound -> {
                     _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
                 }
-                is DraftSaveResult.StorageError -> {
+                // BlockedNoImage chỉ xảy ra khi lưu alt text; xử lý như lỗi lưu để `when` đủ nhánh.
+                DraftSaveResult.BlockedNoImage, is DraftSaveResult.StorageError -> {
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_failed))
                 }
             }
@@ -259,8 +264,10 @@ class DraftPreviewViewModel @Inject constructor(
             return
         }
         if (!current.canSaveAltText) return
+        // Chống bấm đúp: lần lưu trước chưa xong thì bỏ qua, tránh hai lần ghi và hai Snackbar.
+        if (altTextSaveJob?.isActive == true) return
 
-        viewModelScope.launch {
+        altTextSaveJob = viewModelScope.launch {
             val altText = ImageAltTextRules.normalize(current.editedAltText)
             when (val result = repository.saveImageAltText(draft.id, altText)) {
                 is DraftSaveResult.Saved -> onAltTextSaved(result.draft, R.string.preview_alt_text_save_success)
@@ -275,7 +282,10 @@ class DraftPreviewViewModel @Inject constructor(
                 DraftSaveResult.NotFound -> {
                     _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
                 }
-                DraftSaveResult.BlockedBlankContent, is DraftSaveResult.StorageError -> {
+                DraftSaveResult.BlockedBlankContent,
+                DraftSaveResult.BlockedNoImage,
+                is DraftSaveResult.StorageError,
+                -> {
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_alt_text_save_failed))
                 }
             }

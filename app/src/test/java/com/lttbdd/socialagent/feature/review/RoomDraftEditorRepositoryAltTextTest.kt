@@ -127,6 +127,30 @@ class RoomDraftEditorRepositoryAltTextTest {
     }
 
     @Test
+    fun `ban nhap khong co anh thi khong luu alt text moi va giu nguyen trang thai duyet`() = runTest {
+        val noImage = draft.copy(imageUri = null, imageAltText = null)
+        db.draftDao().upsert(noImage.toEntity(updatedAtMillis = 1_000L))
+
+        assertEquals(DraftSaveResult.BlockedNoImage, repository.saveImageAltText(noImage.id, "Alt text mới"))
+
+        val stored = repository.getDraft(noImage.id)
+        assertNull(stored?.imageAltText)
+        assertTrue(stored?.approved == true)
+        assertTrue(versionStore.getVersions(noImage.id).isEmpty())
+    }
+
+    @Test
+    fun `ban nhap khong co anh van xoa duoc alt text cu con sot`() = runTest {
+        val staleAltText = draft.copy(imageUri = null, imageAltText = "Alt text của ảnh cũ")
+        db.draftDao().upsert(staleAltText.toEntity(updatedAtMillis = 1_000L))
+
+        val result = repository.saveImageAltText(staleAltText.id, "   ")
+
+        assertNull((result as DraftSaveResult.Saved).draft.imageAltText)
+        assertNull(repository.getDraft(staleAltText.id)?.imageAltText)
+    }
+
+    @Test
     fun `khong co ban nhap thi tra NotFound`() = runTest {
         assertEquals(DraftSaveResult.NotFound, repository.saveImageAltText("khong-co", "Alt"))
     }

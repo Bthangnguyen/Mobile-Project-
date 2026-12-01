@@ -6,6 +6,7 @@ import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import com.lttbdd.socialagent.data.review.PrePublishWarningType
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -414,6 +415,57 @@ class DraftPreviewViewModelTest {
     }
 
     @Test
+    fun `alt text save blocked because draft has no image shows failure and keeps the edit`() = runTest {
+        val viewModel = viewModelFor("draft-img")
+        advanceUntilIdle()
+
+        fakeRepository.blockNextAltTextSaveNoImage = true
+        viewModel.onAltTextChanged("Ảnh vừa bị gỡ")
+        viewModel.onSaveAltTextClicked()
+        advanceUntilIdle()
+
+        assertEquals(
+            DraftPreviewEvent.ShowMessage(R.string.preview_alt_text_save_failed),
+            viewModel.events.first(),
+        )
+        assertTrue(fakeRepository.savedAltTexts.isEmpty())
+        assertEquals("Ảnh vừa bị gỡ", viewModel.uiState.value.editedAltText)
+        assertTrue(viewModel.uiState.value.hasUnsavedAltTextChanges)
+    }
+
+    @Test
+    fun `tapping save alt text again while the first save is running saves only once`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        fakeRepository.altTextSaveGate = gate
+        val viewModel = viewModelFor("draft-img")
+        advanceUntilIdle()
+        viewModel.onAltTextChanged("Robot gõ phím")
+
+        viewModel.onSaveAltTextClicked()
+        advanceUntilIdle()
+        // Lần lưu đầu đang chờ: bấm thêm lần nữa thì bị bỏ qua.
+        viewModel.onSaveAltTextClicked()
+        advanceUntilIdle()
+        assertEquals(1, fakeRepository.altTextSaveCalls)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, fakeRepository.altTextSaveCalls)
+        assertEquals(listOf<String?>("Robot gõ phím"), fakeRepository.savedAltTexts)
+        assertEquals(
+            DraftPreviewEvent.ShowMessage(R.string.preview_alt_text_save_success),
+            viewModel.events.first(),
+        )
+
+        // Lưu xong thì lần sửa tiếp theo lưu được bình thường.
+        viewModel.onAltTextChanged("Robot gõ phím bên cửa sổ")
+        viewModel.onSaveAltTextClicked()
+        advanceUntilIdle()
+        assertEquals(2, fakeRepository.altTextSaveCalls)
+        assertEquals("Robot gõ phím bên cửa sổ", viewModel.uiState.value.draft?.imageAltText)
+    }
+
+    @Test
     fun `SavedStateHandle restores unsaved alt text`() = runTest {
         val handle = handleFor("draft-img")
         val firstVm = viewModelFor("draft-img", handle)
@@ -435,6 +487,13 @@ class DraftPreviewViewModelTest {
         var failNextSaveWithStorageError = false
         var failNextSaveHistoryOnly = false
         var failNextAltTextSaveWithStorageError = false
+        var blockNextAltTextSaveNoImage = false
+
+        /** Có giá trị thì lần lưu alt text sẽ chờ tới khi deferred hoàn tất (giả lập lưu chậm). */
+        var altTextSaveGate: CompletableDeferred<Unit>? = null
+
+        /** Số lần [saveImageAltText] được gọi, kể cả lần bị chặn. */
+        var altTextSaveCalls = 0
 
         /** Các giá trị alt text đã thật sự được lưu (sau khi qua kiểm tra). */
         val savedAltTexts = mutableListOf<String?>()
@@ -465,6 +524,12 @@ class DraftPreviewViewModelTest {
         }
 
         override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {
+            altTextSaveCalls++
+            altTextSaveGate?.await()
+            if (blockNextAltTextSaveNoImage) {
+                blockNextAltTextSaveNoImage = false
+                return DraftSaveResult.BlockedNoImage
+            }
             if (failNextAltTextSaveWithStorageError) {
                 failNextAltTextSaveWithStorageError = false
                 return DraftSaveResult.StorageError(IllegalStateException("Simulated DB failure"))

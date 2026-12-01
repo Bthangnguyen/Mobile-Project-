@@ -15,19 +15,30 @@ import com.lttbdd.socialagent.core.ui.components.ai.AgentStepStatus
 import com.lttbdd.socialagent.databinding.ItemAgentChannelProgressBinding
 
 /**
- * Adapter hiển thị card tiến độ từng bước và nội dung stream trực tiếp cho mỗi kênh (F2, Issue #29).
+ * Adapter hiển thị card tiến độ từng bước và nội dung stream trực tiếp cho mỗi kênh (F2, Issue #29),
+ * kèm nhãn Đã hủy và nút Chạy lại cho kênh lỗi hoặc đã hủy (Issue #30).
  */
 class AgentChannelProgressAdapter(
     private val onReviewDraftClicked: (String) -> Unit,
+    private val onRetryChannelClicked: (ChannelType) -> Unit,
 ) : ListAdapter<ChannelProgressUiState, AgentChannelProgressAdapter.ChannelViewHolder>(DiffCallback) {
 
     private var briefStatus: AgentStepStatus = AgentStepStatus.WAITING
+    private var retryEnabled: Boolean = true
 
-    fun submitProgress(briefStatus: AgentStepStatus, items: List<ChannelProgressUiState>) {
-        val briefChanged = this.briefStatus != briefStatus
+    /**
+     * @param retryEnabled `false` khi đang hủy lần chạy để ẩn nút Chạy lại cho tới khi hủy xong.
+     */
+    fun submitProgress(
+        briefStatus: AgentStepStatus,
+        items: List<ChannelProgressUiState>,
+        retryEnabled: Boolean = true,
+    ) {
+        val bindingInputsChanged = this.briefStatus != briefStatus || this.retryEnabled != retryEnabled
         this.briefStatus = briefStatus
+        this.retryEnabled = retryEnabled
         submitList(items) {
-            if (briefChanged && items.isNotEmpty()) {
+            if (bindingInputsChanged && items.isNotEmpty()) {
                 notifyItemRangeChanged(0, items.size)
             }
         }
@@ -39,19 +50,20 @@ class AgentChannelProgressAdapter(
             parent,
             false,
         )
-        return ChannelViewHolder(binding, onReviewDraftClicked)
+        return ChannelViewHolder(binding, onReviewDraftClicked, onRetryChannelClicked)
     }
 
     override fun onBindViewHolder(holder: ChannelViewHolder, position: Int) {
-        holder.bind(getItem(position), briefStatus)
+        holder.bind(getItem(position), briefStatus, retryEnabled)
     }
 
     class ChannelViewHolder(
         private val binding: ItemAgentChannelProgressBinding,
         private val onReviewDraftClicked: (String) -> Unit,
+        private val onRetryChannelClicked: (ChannelType) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(item: ChannelProgressUiState, briefStatus: AgentStepStatus) {
+        fun bind(item: ChannelProgressUiState, briefStatus: AgentStepStatus, retryEnabled: Boolean) {
             val context = binding.root.context
 
             binding.tvChannelName.setText(channelNameRes(item.channel))
@@ -109,6 +121,15 @@ class AgentChannelProgressAdapter(
                 binding.tvChannelError.visibility = View.GONE
             }
 
+            // Nút chạy lại riêng kênh này: chỉ cho kênh lỗi hoặc đã hủy (Issue #30)
+            if (retryEnabled && item.isRetryable) {
+                binding.btnRetryChannel.visibility = View.VISIBLE
+                binding.btnRetryChannel.setOnClickListener { onRetryChannelClicked(item.channel) }
+            } else {
+                binding.btnRetryChannel.visibility = View.GONE
+                binding.btnRetryChannel.setOnClickListener(null)
+            }
+
             // Nút mở màn hình xem trước & duyệt bản nháp
             val savedDraftId = item.savedDraftId
             if (item.status == ChannelRunStatus.DONE && savedDraftId != null) {
@@ -131,6 +152,7 @@ class AgentChannelProgressAdapter(
             ChannelRunStatus.RUNNING -> R.string.agent_progress_in_progress to R.color.brand_info
             ChannelRunStatus.DONE -> R.string.agent_progress_completed to R.color.brand_success
             ChannelRunStatus.FAILED -> R.string.agent_progress_failed to R.color.brand_error
+            ChannelRunStatus.CANCELLED -> R.string.agent_progress_cancelled to R.color.brand_warning
         }
 
         @StringRes
@@ -153,6 +175,7 @@ class AgentChannelProgressAdapter(
         fun streamLabelRes(item: ChannelProgressUiState): Int = when (item.status) {
             ChannelRunStatus.DONE -> R.string.agent_stream_final_content
             ChannelRunStatus.FAILED -> R.string.agent_stream_stopped_on_error
+            ChannelRunStatus.CANCELLED -> R.string.agent_stream_stopped_on_cancel
             ChannelRunStatus.WAITING -> R.string.agent_stream_waiting_output
             ChannelRunStatus.RUNNING -> when (item.activeStep ?: item.streamingStep) {
                 AgentStep.OUTLINE -> R.string.agent_stream_step_outline

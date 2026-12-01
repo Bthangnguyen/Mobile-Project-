@@ -313,6 +313,28 @@
     <string name="preview_discard_dialog_message">You have unsaved edits. Leaving now will discard them.</string>
     <string name="preview_discard_action">Discard</string>
     <string name="preview_stay_action">Stay</string>
+    <string name="preview_opening_suggest_action">Suggest opening lines</string>
+    <string name="preview_opening_sheet_title">Choose an opening line</string>
+    <string name="preview_opening_sheet_subtitle">AI suggests 3 options. Picking one only changes the editor; tap Save changes to keep it.</string>
+    <string name="preview_opening_current_label">Current opening line</string>
+    <string name="preview_opening_loading">Writing 3 options…</string>
+    <string name="preview_opening_error">Could not create suggestions. Check your connection and API key, then try again.</string>
+    <string name="preview_opening_retry">Try again</string>
+    <string name="preview_opening_regenerate">Suggest 3 more</string>
+    <string name="preview_opening_keep">Keep current</string>
+    <string name="preview_opening_option_label">Option %1$d</string>
+    <plurals name="preview_opening_option_char_count">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <string name="preview_opening_option_over_limit">Using this line would push the post over the channel limit</string>
+    <plurals name="preview_opening_option_description">
+        <item quantity="one">Option %1$d: %2$s. %3$d character.</item>
+        <item quantity="other">Option %1$d: %2$s. %3$d characters.</item>
+    </plurals>
+    <string name="preview_opening_replaced">Opening line replaced</string>
+    <string name="preview_opening_undo">Undo</string>
+
     <string name="preview_action_history">Version history</string>
     <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
     <string name="preview_alt_text_title">Image alt text</string>
@@ -560,6 +582,18 @@
     <string name="agent_stream_final_content">Final draft content</string>
     <string name="agent_stream_stopped_on_error">Stopped due to an error</string>
     <string name="agent_stream_image_prompt_label">Image description</string>
+
+    <!-- F2 Cancel run & retry per channel (Issue #30) -->
+    <string name="agent_progress_cancel_run">Cancel</string>
+    <string name="agent_progress_cancel_dialog_title">Cancel generation?</string>
+    <string name="agent_progress_cancel_dialog_message">Channels that are still running will stop and their unfinished content will not be saved. Drafts that already finished are kept.</string>
+    <string name="agent_progress_cancel_dialog_confirm">Cancel generation</string>
+    <string name="agent_progress_cancel_dialog_keep">Keep running</string>
+    <string name="agent_progress_status_cancelling">Cancelling…</string>
+    <string name="agent_progress_status_cancelled">Cancelled. Finished channels: %1$d/%2$d. You can open finished drafts or retry cancelled channels.</string>
+    <string name="agent_progress_cancelled">Cancelled</string>
+    <string name="agent_progress_retry_channel">Retry this channel</string>
+    <string name="agent_stream_stopped_on_cancel">Stopped because you cancelled. This unfinished content was not saved.</string>
     <string name="agent_error_with_step">Failed at %1$s: %2$s</string>
     <string name="agent_error_save_draft_failed">Draft was generated, but could not be saved locally.</string>
     <string name="agent_error_history_save_failed">Draft was saved, but its version history could not be recorded.</string>
@@ -576,4 +610,23 @@
     <string name="agent_error_content_blocked">The LLM provider blocked this content by safety policy.</string>
     <string name="agent_error_provider">The LLM provider returned a temporary server error.</string>
     <string name="agent_error_unknown">An unexpected error occurred while generating content.</string>
+
+    <!-- Feature F4: Rewrite paragraph & regenerate image (Issue #35) -->
+    <string name="preview_action_regenerate_image">Regenerate image</string>
+    <string name="preview_regenerating_image">Generating a new image…</string>
+    <string name="preview_regenerate_image_success">New image generated. Please review and approve again before publishing.</string>
+    <string name="preview_regenerate_image_failed">Could not regenerate the image. Your existing image was kept.</string>
+    <string name="preview_rewrite_title">AI paragraph rewrite</string>
+    <string name="preview_rewrite_subtitle">Pick a paragraph and choose how you want AI to rewrite it.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Paragraph %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Add at least one paragraph to use AI rewrite.</string>
+    <string name="preview_rewrite_shorter">Shorter</string>
+    <string name="preview_rewrite_longer">Longer</string>
+    <string name="preview_rewrite_formal">More formal</string>
+    <string name="preview_rewrite_casual">More casual</string>
+    <string name="preview_rewrite_new_hook">New hook</string>
+    <string name="preview_rewriting_paragraph">Rewriting selected paragraph…</string>
+    <string name="preview_rewrite_success">Paragraph updated. Please review and approve again before publishing.</string>
+    <string name="preview_rewrite_failed">Could not rewrite the paragraph. Your existing text was kept.</string>
+    <string name="preview_action_cancel">Cancel</string>
 </resources>

@@ -16,11 +16,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import com.google.android.material.chip.Chip
+import com.google.android.material.snackbar.Snackbar
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.core.ui.components.AppDialog
 import com.lttbdd.socialagent.core.ui.components.AppSnackbar
 import com.lttbdd.socialagent.databinding.FragmentDraftPreviewBinding
+import com.lttbdd.socialagent.feature.review.hook.OpeningSuggestionUiState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -40,6 +44,8 @@ class DraftPreviewFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val viewModel: DraftPreviewViewModel by viewModels()
+
+    private var lastRenderedParagraphLabels: List<String> = emptyList()
 
     private val unsavedChangesBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -121,6 +127,10 @@ class DraftPreviewFragment : Fragment() {
             viewModel.onSaveClicked()
         }
 
+        binding.btnSuggestOpening.setOnClickListener {
+            viewModel.onSuggestOpeningClicked()
+        }
+
         binding.etImageAltText.doAfterTextChanged { editable ->
             viewModel.onAltTextChanged(editable?.toString().orEmpty())
         }
@@ -139,6 +149,32 @@ class DraftPreviewFragment : Fragment() {
                 navController.navigate(R.id.action_draft_preview_to_draft_history, args)
             }
         }
+
+        binding.btnRegenerateImage.setOnClickListener {
+            viewModel.onRegenerateImageClicked()
+        }
+        binding.btnCancelRegenerateImage.setOnClickListener {
+            viewModel.onCancelRegenerateImageClicked()
+        }
+
+        binding.chipRewriteShorter.setOnClickListener {
+            viewModel.onRewriteParagraphClicked(RewriteInstruction.SHORTER)
+        }
+        binding.chipRewriteLonger.setOnClickListener {
+            viewModel.onRewriteParagraphClicked(RewriteInstruction.LONGER)
+        }
+        binding.chipRewriteFormal.setOnClickListener {
+            viewModel.onRewriteParagraphClicked(RewriteInstruction.MORE_FORMAL)
+        }
+        binding.chipRewriteCasual.setOnClickListener {
+            viewModel.onRewriteParagraphClicked(RewriteInstruction.MORE_CASUAL)
+        }
+        binding.chipRewriteNewHook.setOnClickListener {
+            viewModel.onRewriteParagraphClicked(RewriteInstruction.NEW_HOOK)
+        }
+        binding.btnCancelRewrite.setOnClickListener {
+            viewModel.onCancelRewriteClicked()
+        }
     }
 
     private fun observeViewModel() {
@@ -155,10 +191,20 @@ class DraftPreviewFragment : Fragment() {
                     }
                 }
                 launch {
+                    viewModel.openingSuggestion.collect { state ->
+                        showOpeningSuggestionsIfNeeded(state)
+                    }
+                }
+                launch {
                     viewModel.events.collect { event ->
                         when (event) {
                             is DraftPreviewEvent.ShowMessage -> {
                                 AppSnackbar.show(binding.root, event.messageRes)
+                            }
+                            DraftPreviewEvent.OpeningReplaced -> {
+                                Snackbar.make(binding.root, R.string.preview_opening_replaced, Snackbar.LENGTH_LONG)
+                                    .setAction(R.string.preview_opening_undo) { viewModel.onUndoOpeningReplace() }
+                                    .show()
                             }
                         }
                     }
@@ -197,9 +243,9 @@ class DraftPreviewFragment : Fragment() {
 
         if (state.isLoading || state.isDraftNotFound) return
 
-        // Cảnh báo & khóa sửa khi bản nháp đang có bài chờ đăng / đang đăng (F5)
+        // Cảnh báo & khóa sửa khi bản nháp đang có bài chờ đăng / đang đăng (F5) hoặc AI đang viết lại đoạn
         binding.tvPublishingLockedWarning.isVisible = state.isEditingLockedByPublishing
-        binding.etDraftContent.isEnabled = !state.isEditingLockedByPublishing
+        binding.etDraftContent.isEnabled = !state.isEditingLockedByPublishing && !state.isRewritingParagraph
 
         // Cập nhật bộ chọn kênh xem trước
         val targetRadioId = if (state.selectedChannel == ChannelType.LINKEDIN) {
@@ -214,6 +260,12 @@ class DraftPreviewFragment : Fragment() {
         // Hiển thị giao diện xem trước mô phỏng theo từng kênh
         renderChannelPreview(state.selectedChannel, state.editedText)
 
+        // Trạng thái sinh lại ảnh minh họa (#35)
+        binding.btnRegenerateImage.isEnabled = state.canRegenerateImage
+        binding.progressRegenerateImage.isVisible = state.isRegeneratingImage
+        binding.tvRegeneratingImage.isVisible = state.isRegeneratingImage
+        binding.btnCancelRegenerateImage.isVisible = state.isRegeneratingImage
+
         // Đồng bộ ô nhập sửa tay (tránh nhảy con trỏ khi người dùng đang gõ)
         if (binding.etDraftContent.text?.toString() != state.editedText) {
             binding.etDraftContent.setText(state.editedText)
@@ -222,6 +274,9 @@ class DraftPreviewFragment : Fragment() {
 
         // Bộ đếm ký tự theo giới hạn kênh xem trước
         renderCharacterCounter(state.characterCount, state.selectedChannel, state.draft?.channel)
+
+        // Khu vực chọn đoạn & viết lại từng đoạn bằng AI (#35)
+        renderParagraphRewriteSection(state)
 
         // Cảnh báo nội dung trước khi đăng (số liệu chưa nguồn, PII, lời lẽ nhạy cảm)
         if (state.prePublishWarnings.isNotEmpty()) {
@@ -233,10 +288,23 @@ class DraftPreviewFragment : Fragment() {
         }
 
         // Nút Khôi phục và Lưu chỉnh sửa
-        binding.btnResetEdits.isEnabled = state.hasUnsavedChanges
+        binding.btnResetEdits.isEnabled = state.hasUnsavedChanges && !state.isRewritingParagraph
         binding.btnSaveEdits.isEnabled = state.canSave && state.hasUnsavedChanges
 
+        // Nút Gợi ý câu mở đầu (#63)
+        binding.btnSuggestOpening.isEnabled = state.canSuggestOpening
+
         renderImageAltText(state)
+    }
+
+    /**
+     * Mở hộp chọn câu mở đầu khi ViewModel có state gợi ý mà chưa có sheet. Sau khi xoay màn hình,
+     * FragmentManager tự khôi phục sheet nên không mở thêm bản thứ hai; sheet tự đóng khi state về Hidden.
+     */
+    private fun showOpeningSuggestionsIfNeeded(state: OpeningSuggestionUiState) {
+        if (state == OpeningSuggestionUiState.Hidden) return
+        if (childFragmentManager.findFragmentByTag(OpeningSuggestionsBottomSheet.TAG) != null) return
+        OpeningSuggestionsBottomSheet().showNow(childFragmentManager, OpeningSuggestionsBottomSheet.TAG)
     }
 
     /** Phần alt text của ảnh (Issue #64): chỉ hiện khi bản nháp có ảnh. */
@@ -270,6 +338,58 @@ class DraftPreviewFragment : Fragment() {
         CharacterLimitLevel.NORMAL -> R.color.brand_on_surface_variant
         CharacterLimitLevel.NEAR_LIMIT -> R.color.brand_warning
         CharacterLimitLevel.EXCEEDED -> R.color.brand_error
+    }
+
+    private fun renderParagraphRewriteSection(state: DraftPreviewUiState) {
+        val labels = state.paragraphs.map { paragraph ->
+            getString(
+                R.string.preview_rewrite_paragraph_chip_format,
+                paragraph.index + 1,
+                DraftParagraphEditor.buildPreviewSnippet(paragraph.text),
+            )
+        }
+        if (labels != lastRenderedParagraphLabels) {
+            lastRenderedParagraphLabels = labels
+            binding.chipGroupParagraphs.removeAllViews()
+            labels.forEachIndexed { index, label ->
+                val chip = Chip(requireContext()).apply {
+                    id = View.generateViewId()
+                    text = label
+                    isCheckable = true
+                    setOnClickListener { viewModel.onParagraphSelected(index) }
+                }
+                binding.chipGroupParagraphs.addView(chip)
+            }
+        }
+
+        val hasParagraphs = state.paragraphs.isNotEmpty()
+        binding.chipGroupParagraphs.isVisible = hasParagraphs
+        binding.tvRewriteEmptyParagraph.isVisible = !hasParagraphs
+
+        for (i in 0 until binding.chipGroupParagraphs.childCount) {
+            val chip = binding.chipGroupParagraphs.getChildAt(i) as? Chip ?: continue
+            chip.isEnabled = !state.isEditingLockedByPublishing && !state.isRewritingParagraph
+            val shouldBeChecked = i == state.selectedParagraphIndex
+            if (chip.isChecked != shouldBeChecked) {
+                chip.isChecked = shouldBeChecked
+            }
+        }
+
+        val selectedParagraph = state.selectedParagraph
+        if (selectedParagraph != null) {
+            binding.tvSelectedParagraphPreview.text = selectedParagraph.text
+            binding.tvSelectedParagraphPreview.isVisible = true
+        } else {
+            binding.tvSelectedParagraphPreview.isVisible = false
+        }
+
+        val rewriteEnabled = state.canRewriteParagraph
+        binding.chipRewriteShorter.isEnabled = rewriteEnabled
+        binding.chipRewriteLonger.isEnabled = rewriteEnabled
+        binding.chipRewriteFormal.isEnabled = rewriteEnabled
+        binding.chipRewriteCasual.isEnabled = rewriteEnabled
+        binding.chipRewriteNewHook.isEnabled = rewriteEnabled
+        binding.layoutRewriteProgress.isVisible = state.isRewritingParagraph
     }
 
     private fun renderChannelPreview(channel: ChannelType, text: String) {
@@ -340,6 +460,7 @@ class DraftPreviewFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        lastRenderedParagraphLabels = emptyList()
         _binding = null
     }
 

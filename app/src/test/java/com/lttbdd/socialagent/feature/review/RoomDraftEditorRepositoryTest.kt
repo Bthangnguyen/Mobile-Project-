@@ -216,4 +216,84 @@ class RoomDraftEditorRepositoryTest {
         assertTrue(result is DraftSaveResult.StorageError)
         assertTrue((result as DraftSaveResult.StorageError).cause is SQLiteException)
     }
+
+    @Test
+    fun `saveRegeneratedImage updates imageUri, clears imageAltText, revokes approval, and discards previous image`() = runTest {
+        val discarded = mutableListOf<String>()
+        val repoWithTracker = RoomDraftEditorRepository(
+            draftDao = db.draftDao(),
+            postDao = db.postDao(),
+            draftReviewRepository = RoomDraftReviewRepository(
+                database = db,
+                draftDao = db.draftDao(),
+                discardImage = { uri -> discarded.add(uri) },
+            ),
+        )
+        val original = Draft(
+            id = "d-regen-img",
+            topicId = "topic-regen",
+            channel = ChannelType.FACEBOOK,
+            text = "Bài viết đã duyệt",
+            imageUri = "content://app.draft-images/old.png",
+            imageAltText = "Alt text của ảnh cũ",
+            approved = true,
+        )
+        db.draftDao().upsert(original.toEntity(updatedAtMillis = 1_000L))
+
+        val result = repoWithTracker.saveRegeneratedImage("d-regen-img", "content://app.draft-images/new.png")
+
+        assertTrue(result is DraftSaveResult.Saved)
+        val saved = (result as DraftSaveResult.Saved).draft
+        assertEquals("content://app.draft-images/new.png", saved.imageUri)
+        assertEquals(null, saved.imageAltText)
+        assertFalse(saved.approved)
+        assertEquals(listOf("content://app.draft-images/old.png"), discarded)
+        assertEquals(null, repoWithTracker.getDraft("d-regen-img")?.imageAltText)
+    }
+
+    @Test
+    fun `saveRegeneratedImage blocks when active publishing post exists and discards uncommitted new image`() = runTest {
+        val discarded = mutableListOf<String>()
+        val repoWithTracker = RoomDraftEditorRepository(
+            draftDao = db.draftDao(),
+            postDao = db.postDao(),
+            draftReviewRepository = RoomDraftReviewRepository(
+                database = db,
+                draftDao = db.draftDao(),
+                discardImage = { uri -> discarded.add(uri) },
+            ),
+        )
+        val original = Draft(
+            id = "d-regen-pub",
+            topicId = "topic-regen-pub",
+            channel = ChannelType.LINKEDIN,
+            text = "Bài đang đăng",
+            imageUri = "content://app.draft-images/current.png",
+            approved = true,
+        )
+        db.draftDao().upsert(original.toEntity(updatedAtMillis = 1_000L))
+        db.postDao().insertIfAbsent(
+            PostEntity(
+                id = "post-queued",
+                draftId = "d-regen-pub",
+                channel = ChannelType.LINKEDIN,
+                status = PostStatus.QUEUED,
+                idempotencyKey = "idem-regen-pub",
+                remotePostId = null,
+                url = null,
+                errorMessage = null,
+                attemptCount = 0,
+                createdAtMillis = 2_000L,
+                updatedAtMillis = 2_000L,
+            ),
+        )
+
+        val result = repoWithTracker.saveRegeneratedImage("d-regen-pub", "content://app.draft-images/orphan.png")
+
+        assertEquals(DraftSaveResult.BlockedByActivePublish, result)
+        assertEquals(listOf("content://app.draft-images/orphan.png"), discarded)
+        val reloaded = repoWithTracker.getDraft("d-regen-pub")
+        assertEquals("content://app.draft-images/current.png", reloaded?.imageUri)
+        assertTrue(reloaded?.approved == true)
+    }
 }

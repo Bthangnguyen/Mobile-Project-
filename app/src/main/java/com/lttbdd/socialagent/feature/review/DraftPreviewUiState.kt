@@ -27,6 +27,10 @@ data class DraftPreviewUiState(
     val canSave: Boolean = false,
     @param:StringRes val textErrorRes: Int? = null,
     val prePublishWarnings: List<PrePublishWarning> = emptyList(),
+    val paragraphs: List<DraftParagraph> = emptyList(),
+    val selectedParagraphIndex: Int = 0,
+    val isRewritingParagraph: Boolean = false,
+    val isRegeneratingImage: Boolean = false,
     val hasImage: Boolean = false,
     val isAltTextMissing: Boolean = false,
     val editedAltText: String = "",
@@ -34,7 +38,21 @@ data class DraftPreviewUiState(
     val hasUnsavedAltTextChanges: Boolean = false,
     val canSaveAltText: Boolean = false,
     @param:StringRes val altTextErrorRes: Int? = null,
-)
+) {
+    val selectedParagraph: DraftParagraph?
+        get() = paragraphs.getOrNull(selectedParagraphIndex)
+
+    val canRewriteParagraph: Boolean
+        get() = draft != null &&
+            !isEditingLockedByPublishing &&
+            !isRewritingParagraph &&
+            selectedParagraph != null
+
+    val canRegenerateImage: Boolean
+        get() = draft != null &&
+            !isEditingLockedByPublishing &&
+            !isRegeneratingImage
+}
 
 /** Sự kiện dùng một lần phát từ [DraftPreviewViewModel] sang [DraftPreviewFragment]. */
 sealed interface DraftPreviewEvent {

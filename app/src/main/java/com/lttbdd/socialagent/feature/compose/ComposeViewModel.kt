@@ -174,8 +174,8 @@ class ComposeViewModel @Inject constructor(
     }
 
     /**
-     * Bấm nút Tiếp tục: kiểm tra hợp lệ, đóng gói [com.lttbdd.socialagent.core.model.TopicBrief]
-     * và phát sự kiện [ComposeEvent.BriefSubmitted] để chuyển sang màn tiến độ AI Agent (F2, #29).
+     * Xác thực và bàn giao [com.lttbdd.socialagent.core.model.TopicBrief] qua [ComposeEvent.BriefSubmitted].
+     * ViewModel màn tiến độ (#29) sở hữu lượt chạy agent; Compose không khởi chạy hoặc collect agent.
      * Chặn bấm lặp bằng cờ `isSubmitting` cho tới khi người dùng quay lại màn Tạo bài ([onSubmitReady]).
      */
     fun onSubmit() {

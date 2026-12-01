@@ -50,10 +50,12 @@ class SettingsFragment : Fragment() {
         ViewCompat.setAccessibilityHeading(binding.modelsSectionTitle, true)
         ViewCompat.setAccessibilityHeading(binding.usageSectionTitle, true)
         ViewCompat.setAccessibilityHeading(binding.channelsSectionTitle, true)
+        ViewCompat.setAccessibilityHeading(binding.agentLogsSectionTitle, true)
         binding.manageApiKeys.setOnClickListener { navigateFromSettings(R.id.action_settings_to_api_keys) }
         binding.manageModels.setOnClickListener { navigateFromSettings(R.id.action_settings_to_model_selection) }
         binding.manageUsage.setOnClickListener { navigateFromSettings(R.id.action_settings_to_usage) }
         binding.manageChannels.setOnClickListener { navigateFromSettings(R.id.action_settings_to_channels) }
+        binding.manageAgentLogs.setOnClickListener { navigateFromSettings(R.id.action_settings_to_agent_logs) }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

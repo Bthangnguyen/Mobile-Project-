@@ -187,6 +187,7 @@ class ComposeFragment : Fragment() {
 
         // Cập nhật nút Tiếp tục
         binding.btnContinue.isEnabled = form.isFormValid && !state.isSubmitting
+        binding.btnContinue.setText(R.string.action_continue)
     }
 
     override fun onDestroyView() {

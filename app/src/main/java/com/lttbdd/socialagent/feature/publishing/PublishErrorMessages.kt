@@ -31,7 +31,6 @@ object PublishErrorMessages {
             QueueReason.DRAFT_MISSING -> R.string.publish_error_draft_missing
             QueueReason.NOT_APPROVED -> R.string.publish_error_not_approved
             QueueReason.NO_CLIENT -> R.string.publish_error_channel_not_supported
-            "linkedin_destination_unavailable" -> R.string.publish_error_linkedin_destination
             QueueReason.STORAGE -> R.string.publish_error_storage
             // Đã có hướng dẫn "Cần kiểm tra" và hai nút xác nhận.
             QueueReason.OUTCOME_UNKNOWN -> null

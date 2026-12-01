@@ -11,11 +11,12 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
-import com.lttbdd.socialagent.core.ui.components.AppSnackbar
 import com.lttbdd.socialagent.databinding.FragmentComposeBinding
+import com.lttbdd.socialagent.feature.agent.AgentBriefArgs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -44,6 +45,11 @@ class ComposeFragment : Fragment() {
         setupToneDropdown()
         setupListeners()
         observeUiState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.onSubmitReady()
     }
 
     private fun setupToneDropdown() {
@@ -112,7 +118,13 @@ class ComposeFragment : Fragment() {
                     viewModel.events.collect { event ->
                         when (event) {
                             is ComposeEvent.BriefSubmitted -> {
-                                AppSnackbar.show(binding.root, event.messageRes)
+                                val navController = findNavController()
+                                if (navController.currentDestination?.id == R.id.composeFragment) {
+                                    navController.navigate(
+                                        R.id.action_compose_to_agent_progress,
+                                        AgentBriefArgs.toBundle(event.brief),
+                                    )
+                                }
                             }
                         }
                     }
@@ -174,7 +186,8 @@ class ComposeFragment : Fragment() {
         }
 
         // Cập nhật nút Tiếp tục
-        binding.btnContinue.isEnabled = form.isFormValid
+        binding.btnContinue.isEnabled = form.isFormValid && !state.isSubmitting
+        binding.btnContinue.setText(R.string.action_continue)
     }
 
     override fun onDestroyView() {

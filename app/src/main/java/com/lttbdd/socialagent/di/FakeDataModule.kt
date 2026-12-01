@@ -1,11 +1,13 @@
 package com.lttbdd.socialagent.di
 
-import com.lttbdd.socialagent.core.ai.ContentAgent
-import com.lttbdd.socialagent.data.fake.FakeContentAgent
+import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.core.social.SocialChannelClient
+import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 
 /**
@@ -17,6 +19,12 @@ import javax.inject.Singleton
 object FakeDataModule {
 
     @Provides
+    @IntoSet
     @Singleton
-    fun contentAgent(): ContentAgent = FakeContentAgent()
+    fun facebookClient(): SocialChannelClient = FakeSocialChannelClient(ChannelType.FACEBOOK)
+
+    @Provides
+    @IntoSet
+    @Singleton
+    fun linkedInClient(): SocialChannelClient = FakeSocialChannelClient(ChannelType.LINKEDIN)
 }

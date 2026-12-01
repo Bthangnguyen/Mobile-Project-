@@ -254,7 +254,6 @@ class ReviewDraftsViewModelTest {
             EnqueueResult.AlreadyPublished("p1", "https://example.com/p1") to
                 R.string.review_publish_already_published,
             EnqueueResult.NotApproved to R.string.review_publish_blocked_unapproved,
-            EnqueueResult.DestinationRequired to R.string.review_publish_destination_required,
             EnqueueResult.DraftNotFound to R.string.review_draft_action_failed,
         )
         for ((result, expectedMessage) in cases) {
@@ -339,26 +338,6 @@ class ReviewDraftsViewModelTest {
         collector.cancel()
     }
 
-    @Test
-    fun `publish request explains unavailable LinkedIn destination without a queued message`() = runTest {
-        approvedDraft("li")
-        fakeQueue.nextResult = EnqueueResult.DestinationRequired
-        viewModel.onPublishRequested("li")
-        advanceUntilIdle()
-        assertEquals(ReviewDraftsEvent.ShowMessage(R.string.review_publish_destination_required), viewModel.events.first())
-        assertEquals(listOf("li"), fakeQueue.enqueuedDraftIds)
-    }
-
-    @Test
-    fun `publish confirmed after warnings explains unavailable LinkedIn destination`() = runTest {
-        approvedDraft("li")
-        fakeQueue.nextResult = EnqueueResult.DestinationRequired
-        viewModel.onPublishConfirmedAfterWarnings("li")
-        advanceUntilIdle()
-        assertEquals(ReviewDraftsEvent.ShowMessage(R.string.review_publish_destination_required), viewModel.events.first())
-        assertEquals(listOf("li"), fakeQueue.enqueuedDraftIds)
-    }
-
     private fun approvedDraft(id: String) {
         fakeRepository.putDraft(
             Draft(id = id, topicId = "t", channel = ChannelType.LINKEDIN, text = "Nội dung đã duyệt", approved = true),
@@ -402,6 +381,17 @@ class ReviewDraftsViewModelTest {
             val current = items.value.firstOrNull { it.id == draftId }
                 ?: return DraftContentUpdateResult.NotFound
             val updated = DraftApprovalGuard.onDraftContentEdited(current.copy(text = newText))
+            items.value = items.value.map { if (it.id == draftId) updated else it }
+            return DraftContentUpdateResult.Updated(updated)
+        }
+
+        override suspend fun updateImageAltText(
+            draftId: String,
+            altText: String?,
+        ): DraftContentUpdateResult {
+            val current = items.value.firstOrNull { it.id == draftId }
+                ?: return DraftContentUpdateResult.NotFound
+            val updated = DraftApprovalGuard.onDraftContentEdited(current.copy(imageAltText = altText))
             items.value = items.value.map { if (it.id == draftId) updated else it }
             return DraftContentUpdateResult.Updated(updated)
         }

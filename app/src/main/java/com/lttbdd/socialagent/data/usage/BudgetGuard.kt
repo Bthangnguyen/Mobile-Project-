@@ -45,9 +45,14 @@ class BudgetGuard(
         val zone = time.zone()
         for (period in UsagePeriod.entries) {
             val limit = state.limits.limitFor(period) ?: continue
-            val spent = usage.summary(period).first().knownCostMicros +
-                state.clearedSpend.microsFor(period, now, zone)
-            if (spent >= limit) return BudgetCheck.Exceeded(period)
+            val roomSpend = usage.periodSpend(period)
+            val clearedOnly = state.clearedSpend.microsFor(
+                period = period,
+                nowMillis = now,
+                zone = zone,
+                excludingIds = roomSpend.recordIds,
+            )
+            if (roomSpend.knownCostMicros + clearedOnly >= limit) return BudgetCheck.Exceeded(period)
         }
         return BudgetCheck.Allowed
     }

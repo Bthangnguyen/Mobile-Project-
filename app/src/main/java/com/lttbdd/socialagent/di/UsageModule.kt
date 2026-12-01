@@ -39,7 +39,7 @@ object UsageModule {
     ): UsageRepository = RoomUsageRepository(
         dao = dao,
         time = time,
-        onBeforeClear = budgetStore::recordClearedSpend,
+        onBeforeClear = budgetStore::recordClearedEntries,
     )
 
     /** Trần chi phí ngày/tháng (#71); chỉ lưu trần và phần chi giữ lại theo kỳ trong DataStore. */

@@ -2,19 +2,23 @@ package com.lttbdd.socialagent.data.usage
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
-import java.time.Instant
-import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /**
  * Trần chi phí LLM theo ngày và theo tháng (F8 [N], #71), tính bằng micro-USD như thống kê của #74.
@@ -31,29 +35,40 @@ data class BudgetLimits(
 }
 
 /**
- * Phần chi phí đã biết giá của kỳ hiện tại được giữ lại khi người dùng bấm "Xóa thống kê",
- * để xóa lịch sử hiển thị không vô tình mở khóa lại lượt gọi tốn phí trong cùng ngày/tháng.
+ * Một khoản chi đã biết giá được giữ lại khi người dùng bấm "Xóa thống kê".
+ * Lưu [id] để khử trùng nếu lệnh xóa Room thất bại giữa chừng, và lưu [occurredAtMillis] (UTC)
+ * để tính lại đúng kỳ ngày/tháng khi thiết bị đổi múi giờ.
  */
+@Serializable
+data class ClearedSpendEntry(
+    val id: String,
+    val occurredAtMillis: Long,
+    val costMicros: Long,
+)
+
+/** Tập các khoản chi đã bị xóa khỏi lịch sử hiển thị nhưng vẫn tính vào trần cùng kỳ. */
 data class ClearedBudgetSpend(
-    val dayKey: String? = null,
-    val dailyMicros: Long = 0L,
-    val monthKey: String? = null,
-    val monthlyMicros: Long = 0L,
+    val entries: List<ClearedSpendEntry> = emptyList(),
 ) {
-    fun microsFor(period: UsagePeriod, nowMillis: Long, zone: ZoneId): Long {
-        val zoned = Instant.ofEpochMilli(nowMillis).atZone(zone)
-        return when (period) {
-            UsagePeriod.TODAY -> if (dayKey == zoned.toLocalDate().toString()) dailyMicros else 0L
-            UsagePeriod.THIS_MONTH -> if (monthKey == YearMonth.from(zoned).toString()) monthlyMicros else 0L
+    /**
+     * Tổng chi phí đã xóa rơi vào kỳ [period] tính theo múi giờ [zone] hiện tại,
+     * bỏ qua mọi [id] trong [excludingIds] (còn nằm trong Room) để không bao giờ đếm đôi.
+     */
+    fun microsFor(
+        period: UsagePeriod,
+        nowMillis: Long,
+        zone: ZoneId,
+        excludingIds: Set<String> = emptySet(),
+    ): Long {
+        if (entries.isEmpty()) return 0L
+        val range = UsageAggregator.rangeOf(period, nowMillis, zone)
+        return entries.sumOf { entry ->
+            if (entry.occurredAtMillis in range.startMillis until range.endMillis && entry.id !in excludingIds) {
+                entry.costMicros
+            } else {
+                0L
+            }
         }
-    }
-
-    companion object {
-        fun dayKeyOf(nowMillis: Long, zone: ZoneId): String =
-            Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().toString()
-
-        fun monthKeyOf(nowMillis: Long, zone: ZoneId): String =
-            YearMonth.from(Instant.ofEpochMilli(nowMillis).atZone(zone)).toString()
     }
 }
 
@@ -70,7 +85,7 @@ sealed interface BudgetState {
 
 /** Nơi lưu trần ngân sách; mặc định không giới hạn. */
 interface BudgetStore {
-    /** Phát trạng thái đọc cấu hình (kèm mức đã chi giữ lại khi xóa thống kê). */
+    /** Phát trạng thái đọc cấu hình (kèm các khoản chi giữ lại khi xóa thống kê). */
     fun observeState(): Flow<BudgetState>
 
     /** Đọc trạng thái ngay lúc gọi; được đọc lại trước mỗi lệnh gọi LLM. */
@@ -84,22 +99,31 @@ interface BudgetStore {
 
     suspend fun save(limits: BudgetLimits)
 
-    /** Cộng dồn chi phí đã biết giá của ngày/tháng hiện tại trước khi xóa lịch sử hiển thị. */
-    suspend fun recordClearedSpend(
-        dayKey: String,
-        addedDailyMicros: Long,
-        monthKey: String,
-        addedMonthlyMicros: Long,
-    ) = Unit
+    /**
+     * Lưu các khoản chi đã biết giá trước khi xóa khỏi Room; hợp nhất theo [ClearedSpendEntry.id]
+     * và dọn các mục đã quá cũ ([pruneBeforeMillis]) để tệp DataStore luôn gọn.
+     */
+    suspend fun recordClearedEntries(entries: List<ClearedSpendEntry>, pruneBeforeMillis: Long) = Unit
 }
 
-// Không tự thay tệp hỏng bằng emptyPreferences(): nếu tệp hỏng, DataStore ném CorruptionException (lớp con IOException)
-// để observeState() phát BudgetState.ReadError và chặn lượt gọi tốn phí (fail-closed) thay vì vô hiệu hóa trần.
+private val CORRUPTED_KEY = booleanPreferencesKey("budget_file_corrupted")
+
+/**
+ * Khi tệp DataStore hỏng, thay bằng tệp hợp lệ mang dấu [CORRUPTED_KEY] = true:
+ * - [BudgetStore.observeState] vẫn phát [BudgetState.ReadError] (fail-closed, tạm dừng lượt gọi tốn phí).
+ * - Khi người dùng chủ động bấm Lưu trần mới trên màn hình, `dataStore.edit` có thể ghi đè và xóa dấu hỏng
+ *   để khôi phục mà không bị kẹt mãi ở `CorruptionException`.
+ */
+internal fun budgetCorruptionHandler() = ReplaceFileCorruptionHandler<Preferences> {
+    preferencesOf(CORRUPTED_KEY to true)
+}
+
 private val Context.budgetDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "social_agent_llm_budget",
+    corruptionHandler = budgetCorruptionHandler(),
 )
 
-/** Lưu trong DataStore Preferences: chỉ là trần và mức chi giữ lại theo kỳ, không chứa key hay dữ liệu cá nhân. */
+/** Lưu trong DataStore Preferences: chỉ là trần và khoản chi giữ lại theo mốc UTC, không chứa key/prompt. */
 class DataStoreBudgetStore internal constructor(
     private val dataStore: DataStore<Preferences>,
 ) : BudgetStore {
@@ -107,14 +131,11 @@ class DataStoreBudgetStore internal constructor(
 
     override fun observeState(): Flow<BudgetState> = dataStore.data
         .map<Preferences, BudgetState> { prefs ->
+            if (prefs[CORRUPTED_KEY] == true) return@map BudgetState.ReadError
+            val entries = decodeEntries(prefs[CLEARED_ENTRIES_KEY]) ?: return@map BudgetState.ReadError
             BudgetState.Loaded(
                 limits = BudgetLimits(dailyMicros = prefs[DAILY_KEY], monthlyMicros = prefs[MONTHLY_KEY]),
-                clearedSpend = ClearedBudgetSpend(
-                    dayKey = prefs[CLEARED_DAY_KEY],
-                    dailyMicros = prefs[CLEARED_DAILY_MICROS_KEY] ?: 0L,
-                    monthKey = prefs[CLEARED_MONTH_KEY],
-                    monthlyMicros = prefs[CLEARED_MONTHLY_MICROS_KEY] ?: 0L,
-                ),
+                clearedSpend = ClearedBudgetSpend(entries),
             )
         }
         .catch { error -> if (error is IOException) emit(BudgetState.ReadError) else throw error }
@@ -123,36 +144,45 @@ class DataStoreBudgetStore internal constructor(
         dataStore.edit { prefs ->
             limits.dailyMicros?.let { prefs[DAILY_KEY] = it } ?: prefs.remove(DAILY_KEY)
             limits.monthlyMicros?.let { prefs[MONTHLY_KEY] = it } ?: prefs.remove(MONTHLY_KEY)
+            // Người dùng đã xác nhận và lưu trần mới: xóa dấu tệp hỏng để khôi phục trạng thái đọc.
+            prefs.remove(CORRUPTED_KEY)
+            if (decodeEntries(prefs[CLEARED_ENTRIES_KEY]) == null) {
+                prefs.remove(CLEARED_ENTRIES_KEY)
+            }
         }
     }
 
-    override suspend fun recordClearedSpend(
-        dayKey: String,
-        addedDailyMicros: Long,
-        monthKey: String,
-        addedMonthlyMicros: Long,
-    ) {
-        if (addedDailyMicros <= 0L && addedMonthlyMicros <= 0L) return
+    override suspend fun recordClearedEntries(entries: List<ClearedSpendEntry>, pruneBeforeMillis: Long) {
+        if (entries.isEmpty()) return
         dataStore.edit { prefs ->
-            if (addedDailyMicros > 0L) {
-                val base = if (prefs[CLEARED_DAY_KEY] == dayKey) prefs[CLEARED_DAILY_MICROS_KEY] ?: 0L else 0L
-                prefs[CLEARED_DAY_KEY] = dayKey
-                prefs[CLEARED_DAILY_MICROS_KEY] = base + addedDailyMicros
+            val existing = decodeEntries(prefs[CLEARED_ENTRIES_KEY]).orEmpty()
+            val merged = LinkedHashMap<String, ClearedSpendEntry>(existing.size + entries.size)
+            for (entry in existing) {
+                if (entry.occurredAtMillis >= pruneBeforeMillis) merged[entry.id] = entry
             }
-            if (addedMonthlyMicros > 0L) {
-                val base = if (prefs[CLEARED_MONTH_KEY] == monthKey) prefs[CLEARED_MONTHLY_MICROS_KEY] ?: 0L else 0L
-                prefs[CLEARED_MONTH_KEY] = monthKey
-                prefs[CLEARED_MONTHLY_MICROS_KEY] = base + addedMonthlyMicros
+            for (entry in entries) {
+                if (entry.occurredAtMillis >= pruneBeforeMillis && entry.costMicros > 0L) {
+                    merged[entry.id] = entry
+                }
+            }
+            if (merged.isEmpty()) {
+                prefs.remove(CLEARED_ENTRIES_KEY)
+            } else {
+                prefs[CLEARED_ENTRIES_KEY] = json.encodeToString(entriesSerializer, merged.values.toList())
             }
         }
+    }
+
+    private fun decodeEntries(raw: String?): List<ClearedSpendEntry>? {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString(entriesSerializer, raw) }.getOrNull()
     }
 
     private companion object {
         val DAILY_KEY = longPreferencesKey("daily_limit_micros")
         val MONTHLY_KEY = longPreferencesKey("monthly_limit_micros")
-        val CLEARED_DAY_KEY = stringPreferencesKey("cleared_spend_day")
-        val CLEARED_DAILY_MICROS_KEY = longPreferencesKey("cleared_spend_daily_micros")
-        val CLEARED_MONTH_KEY = stringPreferencesKey("cleared_spend_month")
-        val CLEARED_MONTHLY_MICROS_KEY = longPreferencesKey("cleared_spend_monthly_micros")
+        val CLEARED_ENTRIES_KEY = stringPreferencesKey("cleared_spend_entries")
+        val json = Json { ignoreUnknownKeys = true }
+        val entriesSerializer = ListSerializer(ClearedSpendEntry.serializer())
     }
 }

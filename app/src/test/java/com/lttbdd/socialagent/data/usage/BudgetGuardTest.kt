@@ -1,5 +1,8 @@
 package com.lttbdd.socialagent.data.usage
 
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -12,7 +15,7 @@ class BudgetGuardTest {
     private val dao = FakeLlmUsageDao()
     private val time = FixedTimeSource(now = millisAt("2026-11-30T23:30:00"))
     private val store = FakeBudgetStore()
-    private val repository = RoomUsageRepository(dao, time, onBeforeClear = store::recordClearedSpend)
+    private val repository = RoomUsageRepository(dao, time, onBeforeClear = store::recordClearedEntries)
     private val guard = BudgetGuard(repository, store, time)
 
     @Test
@@ -171,6 +174,69 @@ class BudgetGuardTest {
         assertEquals(BudgetCheck.Unavailable, guard.check())
     }
 
+    @Test
+    fun `LLM usage inserted during clear is not deleted or lost`() = runTest {
+        store.limits.value = BudgetLimits(dailyMicros = 1_000_000)
+        record("2026-11-30T10:00:00", costMicros = 600_000)
+        // Giả lập một lượt LLM hoàn tất và ghi vào Room ngay giữa lúc đang lưu khoản chi vào DataStore trước khi xóa.
+        store.onRecordCleared = {
+            record("2026-11-30T10:05:00", costMicros = 400_000)
+        }
+
+        repository.clear()
+        store.onRecordCleared = null
+
+        assertEquals("Lượt ghi xen vào giữa vẫn còn trong Room", 1, dao.rows.value.size)
+        assertEquals(
+            "Tổng 600k (đã xóa) + 400k (mới ghi) phải chạm trần 1M",
+            BudgetCheck.Exceeded(UsagePeriod.TODAY),
+            guard.check(),
+        )
+    }
+
+    @Test
+    fun `failed Room delete after DataStore write does not double-count and retry succeeds cleanly`() = runTest {
+        store.limits.value = BudgetLimits(dailyMicros = 1_000_000)
+        record("2026-11-30T10:00:00", costMicros = 600_000)
+        dao.failOnDelete = IOException("room disk error")
+
+        runCatching { repository.clear() }
+
+        // Bản ghi vẫn còn trong Room và cũng đã lưu trong DataStore, nhưng khử trùng theo id nên tổng chỉ là 600k (< 1M).
+        assertEquals(1, dao.rows.value.size)
+        assertEquals("Không được đếm đôi thành 1.2M", BudgetCheck.Allowed, guard.check())
+
+        // Thử xóa lại thành công: Room sạch, DataStore giữ đúng 600k.
+        dao.failOnDelete = null
+        repository.clear()
+        assertEquals(0, dao.rows.value.size)
+        assertEquals(BudgetCheck.Allowed, guard.check())
+
+        // Thêm 400k nữa thì chạm đúng 1M.
+        record("2026-11-30T11:00:00", costMicros = 400_000)
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.TODAY), guard.check())
+    }
+
+    @Test
+    fun `cleared spend stays accurate across timezone changes`() = runTest {
+        // 23:30 ngày 30/11 theo UTC.
+        val utcInstant = Instant.parse("2026-11-30T23:30:00Z").toEpochMilli()
+        time.zone = ZoneOffset.UTC
+        time.now = utcInstant
+        store.limits.value = BudgetLimits(dailyMicros = 1_000_000, monthlyMicros = 1_000_000)
+        dao.insert(usageRecord(at = utcInstant, costMicros = 1_000_000))
+
+        repository.clear()
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.TODAY), guard.check())
+
+        // Đổi sang UTC+1: cùng mốc thời gian đó là 00:30 ngày 01/12 — vẫn phải tính vào ngày 01/12 và tháng 12.
+        time.zone = ZoneOffset.ofHours(1)
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.TODAY), guard.check())
+
+        store.limits.value = BudgetLimits(dailyMicros = 5_000_000, monthlyMicros = 1_000_000)
+        assertEquals(BudgetCheck.Exceeded(UsagePeriod.THIS_MONTH), guard.check())
+    }
+
     private suspend fun record(at: String, costMicros: Long?) {
         dao.insert(usageRecord(at = millisAt(at), costMicros = costMicros))
     }
@@ -183,6 +249,7 @@ internal class FakeBudgetStore(initial: BudgetLimits = BudgetLimits()) : BudgetS
     val readFailed = MutableStateFlow(false)
     var failSave: Exception? = null
     var saveCount = 0
+    var onRecordCleared: (suspend () -> Unit)? = null
 
     override fun observeState(): Flow<BudgetState> =
         combine(limits, clearedSpend, readFailed) { lim, cleared, failed ->
@@ -196,21 +263,17 @@ internal class FakeBudgetStore(initial: BudgetLimits = BudgetLimits()) : BudgetS
         readFailed.value = false
     }
 
-    override suspend fun recordClearedSpend(
-        dayKey: String,
-        addedDailyMicros: Long,
-        monthKey: String,
-        addedMonthlyMicros: Long,
-    ) {
-        val current = clearedSpend.value
-        val nextDaily = if (current.dayKey == dayKey) current.dailyMicros + addedDailyMicros else addedDailyMicros
-        val nextMonthly =
-            if (current.monthKey == monthKey) current.monthlyMicros + addedMonthlyMicros else addedMonthlyMicros
-        clearedSpend.value = ClearedBudgetSpend(
-            dayKey = if (addedDailyMicros > 0) dayKey else current.dayKey,
-            dailyMicros = if (addedDailyMicros > 0) nextDaily else current.dailyMicros,
-            monthKey = if (addedMonthlyMicros > 0) monthKey else current.monthKey,
-            monthlyMicros = if (addedMonthlyMicros > 0) nextMonthly else current.monthlyMicros,
-        )
+    override suspend fun recordClearedEntries(entries: List<ClearedSpendEntry>, pruneBeforeMillis: Long) {
+        val merged = LinkedHashMap<String, ClearedSpendEntry>()
+        for (entry in clearedSpend.value.entries) {
+            if (entry.occurredAtMillis >= pruneBeforeMillis) merged[entry.id] = entry
+        }
+        for (entry in entries) {
+            if (entry.occurredAtMillis >= pruneBeforeMillis && entry.costMicros > 0L) {
+                merged[entry.id] = entry
+            }
+        }
+        clearedSpend.value = ClearedBudgetSpend(merged.values.toList())
+        onRecordCleared?.invoke()
     }
 }

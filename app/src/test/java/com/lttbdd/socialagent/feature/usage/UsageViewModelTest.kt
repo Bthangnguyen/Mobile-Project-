@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.feature.usage
 
 import com.lttbdd.socialagent.data.usage.BudgetLimits
 import com.lttbdd.socialagent.data.usage.ClearedBudgetSpend
+import com.lttbdd.socialagent.data.usage.ClearedSpendEntry
 import com.lttbdd.socialagent.data.usage.FakeBudgetStore
 import com.lttbdd.socialagent.data.usage.FixedTimeSource
 import com.lttbdd.socialagent.data.usage.MonthlyUsage
@@ -297,7 +298,9 @@ class UsageViewModelTest {
     fun `cleared spend keeps today budget status reached after clearing statistics`() = runTest(dispatcher) {
         val time = FixedTimeSource(now = millisAt("2026-11-30T14:00:00"))
         budgetStore.limits.value = BudgetLimits(dailyMicros = 1_000)
-        budgetStore.clearedSpend.value = ClearedBudgetSpend(dayKey = "2026-11-30", dailyMicros = 1_000)
+        budgetStore.clearedSpend.value = ClearedBudgetSpend(
+            listOf(ClearedSpendEntry("u1", millisAt("2026-11-30T10:00:00"), 1_000)),
+        )
         repository.dashboards.value = dashboard(calls = 0, costMicros = 0)
         val viewModel = UsageViewModel(repository, budgetStore, time)
         viewModel.refresh()
@@ -313,7 +316,9 @@ class UsageViewModelTest {
         // 23:59:59 ngày 30/11 — còn đúng 1 giây là sang 00:00:00 ngày 01/12.
         val time = FixedTimeSource(now = millisAt("2026-11-30T23:59:59"))
         budgetStore.limits.value = BudgetLimits(dailyMicros = 1_000)
-        budgetStore.clearedSpend.value = ClearedBudgetSpend(dayKey = "2026-11-30", dailyMicros = 1_000)
+        budgetStore.clearedSpend.value = ClearedBudgetSpend(
+            listOf(ClearedSpendEntry("u1", millisAt("2026-11-30T10:00:00"), 1_000)),
+        )
         repository.dashboards.value = dashboard(calls = 0, costMicros = 0)
         val viewModel = UsageViewModel(repository, budgetStore, time)
         viewModel.refresh()

@@ -18,6 +18,9 @@ import com.lttbdd.socialagent.data.ai.TaskModelResolver
 import com.lttbdd.socialagent.data.ai.TaskModelSelectionStore
 import com.lttbdd.socialagent.data.apikeys.ApiKeyStore
 import com.lttbdd.socialagent.data.apikeys.KeyStorageStatus
+import com.lttbdd.socialagent.data.demo.DemoAwareLlmClient
+import com.lttbdd.socialagent.data.demo.DemoModeStore
+import com.lttbdd.socialagent.data.fake.FakeLlmClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -67,6 +70,7 @@ object LlmModule {
         keys: ApiKeySource,
         keyAvailability: ProviderKeyAvailability,
         fallbackPreference: FallbackPreferenceStore,
+        demoMode: DemoModeStore,
     ): LlmClient {
         // Client riêng cho LLM, không ảnh hưởng HTTP/DI của mảng khác. Không có interceptor ghi log.
         val http = OkHttpClient.Builder()
@@ -80,11 +84,13 @@ object LlmModule {
         val adapters = setOf(OpenAiClient(transport), GeminiClient(transport))
         // #72: router thứ hai dùng cấu hình nhà cung cấp phụ; chỉ được gọi khi người dùng bật và router chính lỗi.
         val fallbackConfigurations = FallbackConfigurationSource(configurations, keyAvailability)
-        return FallbackLlmClient(
+        val real = FallbackLlmClient(
             primary = RoutingLlmClient(configurations, keys, adapters),
             fallback = RoutingLlmClient(fallbackConfigurations, keys, adapters),
             fallbackConfigurations = fallbackConfigurations,
             preference = fallbackPreference,
         )
+        // Chế độ Demo (#73): bật thì dùng LLM giả, không cần key và không gọi nhà cung cấp (kể cả nhà cung cấp phụ).
+        return DemoAwareLlmClient(real = real, demo = FakeLlmClient(), demoMode = demoMode)
     }
 }

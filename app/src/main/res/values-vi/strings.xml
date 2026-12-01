@@ -404,4 +404,10 @@
     <string name="models_fallback_title">Nhà cung cấp phụ</string>
     <string name="models_fallback_switch">Tự chuyển nhà cung cấp phụ khi nhà cung cấp chính lỗi</string>
     <string name="models_fallback_description">Khi nhà cung cấp chính lỗi máy chủ, vượt giới hạn, hết thời gian chờ hoặc lỗi key trước khi trả về nội dung, app thử lại một lần với nhà cung cấp còn lại đã có key, dùng model gợi ý của nhà cung cấp đó. Lượt gọi này dùng key của bạn và tính phí ở nhà cung cấp đó.</string>
+    <!-- #73: chế độ Demo -->
+    <string name="settings_demo_title">Chế độ Demo</string>
+    <string name="settings_demo_switch">Dùng chế độ Demo</string>
+    <string name="settings_demo_description">Dùng thử app bằng nội dung mẫu. Không cần API key, không gọi nhà cung cấp LLM và không tốn phí. Bản nháp vẫn cần bạn duyệt trước khi đăng.</string>
+    <string name="settings_demo_active">Đang bật chế độ Demo: nội dung AI là văn bản mẫu, không do model thật viết.</string>
+    <string name="settings_demo_save_failed">Không lưu được cài đặt chế độ Demo. Vui lòng thử lại.</string>
 </resources>

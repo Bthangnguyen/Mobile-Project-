@@ -94,10 +94,12 @@ class CommentInboxFragment : Fragment() {
         binding.loading.isVisible = state.isLoading && !state.isRefreshing
         binding.refreshComments.isRefreshing = state.isRefreshing
         binding.refreshButton.isEnabled = !state.isRefreshing
-        binding.syncError.isVisible = state.hasSyncError || state.syncHandedOff
-        binding.syncError.setText(
-            if (state.hasSyncError) R.string.comment_inbox_sync_failed else R.string.comment_inbox_sync_handed_off,
-        )
+        val syncNotices = buildList {
+            if (state.hasSyncError) add(getString(R.string.comment_inbox_sync_failed))
+            if (state.syncHandedOff) add(getString(R.string.comment_inbox_sync_handed_off))
+        }
+        binding.syncError.isVisible = syncNotices.isNotEmpty()
+        binding.syncError.text = syncNotices.joinToString("\n")
         binding.retry.isVisible = state.hasError
         val message = when (state.emptyState) {
             CommentInboxEmptyState.ERROR -> R.string.comment_inbox_load_failed

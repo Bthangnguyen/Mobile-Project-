@@ -3,7 +3,9 @@ package com.lttbdd.socialagent.data.social
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Comment
 import com.lttbdd.socialagent.data.repository.ChannelRepositoryImpl.Companion.FACEBOOK_GRAPH_API_VERSION
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.charset.StandardCharsets
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -154,14 +156,16 @@ internal class SocialCommentReader(private val client: Call.Factory) {
     private suspend fun read(request: Request): JsonObject = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
+        if (!continuation.isActive) return@suspendCancellableCoroutine
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
 
             override fun onResponse(call: Call, response: Response) {
                 val payload = try {
                     response.use {
+                        val rawBody = readBodyBounded(it)
                         val payload = runCatching {
-                            Json.parseToJsonElement(it.body.string()) as? JsonObject
+                            Json.parseToJsonElement(rawBody) as? JsonObject
                         }.getOrNull()
                         val error = payload?.obj("error")
                         if (!it.isSuccessful || error != null) {
@@ -184,6 +188,29 @@ internal class SocialCommentReader(private val client: Call.Factory) {
         })
     }
 
+    /** Đọc phản hồi với giới hạn dung lượng để tránh OOM khi chạy trong CommentSyncWorker. */
+    private fun readBodyBounded(response: Response): String {
+        val body = response.body
+        if (body.contentLength() > MAX_RESPONSE_BYTES) {
+            throw CommentApiException(retryable = false, status = response.code)
+        }
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0L
+        body.byteStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_RESPONSE_BYTES) {
+                    throw CommentApiException(retryable = false, status = response.code)
+                }
+                out.write(buffer, 0, read)
+            }
+        }
+        return String(out.toByteArray(), StandardCharsets.UTF_8)
+    }
+
     private fun JsonObject.rows(key: String): List<JsonObject> =
         (get(key) as? JsonArray)?.map { it as? JsonObject ?: throw CommentApiException(false) }
             ?: throw CommentApiException(false)
@@ -201,5 +228,6 @@ internal class SocialCommentReader(private val client: Call.Factory) {
         val GRAPH_RATE_LIMIT_CODES = setOf(4L, 17L, 32L, 613L, 80001L)
         const val LINKEDIN_VERSION = "202610"
         const val LINKEDIN_PAGE_SIZE = 20L
+        const val MAX_RESPONSE_BYTES = 4L * 1024 * 1024
     }
 }

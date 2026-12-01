@@ -155,6 +155,16 @@ class SocialCommentReaderTest {
         }.exceptionOrNull() is CommentApiException)
     }
 
+    @Test
+    fun oversizedResponseBodyFailsWithoutRetry() = runTest {
+        val hugePayload = "{\"data\":[\"" + "a".repeat(4 * 1024 * 1024 + 64) + "\"]}"
+        val reader = reader { response(it, hugePayload) }
+        val error = runCatching {
+            reader.fetchPage(ChannelType.FACEBOOK, "123_1", "token", null)
+        }.exceptionOrNull() as? CommentApiException
+        assertTrue(error != null && !error.retryable)
+    }
+
     private fun reader(response: (Request) -> Response) =
         SocialCommentReader(OkHttpClient.Builder().addInterceptor { response(it.request()) }.build())
 

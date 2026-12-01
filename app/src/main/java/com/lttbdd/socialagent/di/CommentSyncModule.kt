@@ -1,14 +1,47 @@
 package com.lttbdd.socialagent.di
 
+import com.lttbdd.socialagent.core.database.dao.CommentDao
+import com.lttbdd.socialagent.core.database.dao.PostDao
+import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.data.comments.CommentSync
+import com.lttbdd.socialagent.data.comments.CommentSyncAccounts
 import com.lttbdd.socialagent.data.comments.CommentSyncRepository
-import dagger.Binds
+import com.lttbdd.socialagent.data.model.OAuthToken
+import com.lttbdd.socialagent.data.repository.ChannelRepositoryImpl
+import com.lttbdd.socialagent.data.social.SocialCommentReader
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 @Module
 @InstallIn(SingletonComponent::class)
-internal interface CommentSyncModule {
-    @Binds fun bindCommentSync(repository: CommentSyncRepository): CommentSync
+internal object CommentSyncModule {
+
+    @Provides
+    @Singleton
+    fun provideCommentSync(
+        posts: PostDao,
+        comments: CommentDao,
+        channels: ChannelRepositoryImpl,
+        reader: SocialCommentReader,
+    ): CommentSync {
+        val accounts = object : CommentSyncAccounts {
+            override suspend fun connected(): List<ChannelAccount> =
+                channels.getConnectedChannels().first()
+
+            override suspend fun <T> withToken(
+                account: ChannelAccount,
+                action: suspend (OAuthToken) -> T,
+            ): T? = channels.withConnectedAccountToken(account, action)
+        }
+        return CommentSyncRepository(
+            posts = posts,
+            comments = comments,
+            accounts = accounts,
+            fetchPage = reader::fetchPage,
+        )
+    }
 }

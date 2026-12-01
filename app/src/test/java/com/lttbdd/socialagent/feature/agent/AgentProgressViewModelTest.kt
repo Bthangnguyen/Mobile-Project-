@@ -2,29 +2,17 @@ package com.lttbdd.socialagent.feature.agent
 
 import androidx.lifecycle.SavedStateHandle
 import com.lttbdd.socialagent.R
-import com.lttbdd.socialagent.core.ai.ContentAgent
 import com.lttbdd.socialagent.core.model.AgentEvent
 import com.lttbdd.socialagent.core.model.AgentStep
 import com.lttbdd.socialagent.core.model.ChannelType
-import com.lttbdd.socialagent.core.model.ContentLanguage
 import com.lttbdd.socialagent.core.model.Draft
-import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.core.model.TokenUsage
-import com.lttbdd.socialagent.core.model.TopicBrief
 import com.lttbdd.socialagent.core.ui.components.ai.AgentStepStatus
 import com.lttbdd.socialagent.data.ai.ChannelFailureReason
 import com.lttbdd.socialagent.data.ai.LlmFailure
-import com.lttbdd.socialagent.data.review.DraftApprovalGuard
-import com.lttbdd.socialagent.data.review.DraftApprovalResult
-import com.lttbdd.socialagent.data.review.DraftContentUpdateResult
-import com.lttbdd.socialagent.data.review.DraftReviewRepository
-import com.lttbdd.socialagent.data.review.DraftRevokeResult
-import com.lttbdd.socialagent.data.review.PublishGateResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -423,6 +411,7 @@ class AgentProgressViewModelTest {
             assertEquals("LinkedIn post", li.streamedContent)
         }
 
+    /** Từ #30: lưu thất bại là kênh lỗi (có nút Chạy lại) thay vì "xong" mà không có bản nháp để mở. */
     @Test
     fun `surfaces draftSaveError when Room save fails after channel finishes`() = runTest(testDispatcher) {
         draftRepository.failOnSave = true
@@ -449,10 +438,14 @@ class AgentProgressViewModelTest {
         advanceUntilIdle()
 
         val fb = viewModel.uiState.value.channels.single()
-        assertEquals(ChannelRunStatus.DONE, fb.status)
+        assertEquals(ChannelRunStatus.FAILED, fb.status)
+        assertEquals(AgentErrorMapper.DRAFT_SAVE_FAILED, fb.failureReasonCode)
+        assertEquals(AgentStep.PACKAGE, fb.failedStep)
         assertNull(fb.savedDraftId)
         assertTrue(fb.draftSaveError)
+        assertTrue(fb.isRetryable)
         assertFalse(viewModel.uiState.value.hasAnySavedDraft)
+        assertEquals(AgentRunStatus.FAILED, viewModel.uiState.value.runStatus)
     }
 
     @Test
@@ -566,65 +559,4 @@ class AgentProgressViewModelTest {
             assertEquals(0, draftRepository.saveCallCount)
         }
 
-    private fun sampleBrief(channels: Set<ChannelType>) = TopicBrief(
-        id = "brief-1",
-        topic = "Ra mắt tính năng AI mới",
-        goal = "Tăng tương tác",
-        audience = "Lập trình viên",
-        tone = "professional",
-        language = ContentLanguage.VI,
-        channels = channels,
-    )
-
-    private class ControllableContentAgent(
-        private val generateFlow: (TopicBrief) -> Flow<AgentEvent>,
-    ) : ContentAgent {
-        override fun generate(brief: TopicBrief): Flow<AgentEvent> = generateFlow(brief)
-        override fun regenerate(brief: TopicBrief, channel: ChannelType): Flow<AgentEvent> = emptyFlow()
-        override suspend fun rewriteParagraph(
-            draft: Draft,
-            paragraph: String,
-            instruction: RewriteInstruction,
-        ): String = paragraph
-
-        override suspend fun regenerateImage(draft: Draft): String = ""
-    }
-
-    private class FakeDraftReviewRepository : DraftReviewRepository {
-        private val draftsFlow = MutableStateFlow<List<Draft>>(emptyList())
-        val savedDrafts: List<Draft> get() = draftsFlow.value
-        var saveCallCount: Int = 0
-        var failOnSave: Boolean = false
-
-        fun seedExisting(draft: Draft) {
-            draftsFlow.value = draftsFlow.value.filterNot { it.id == draft.id } + draft
-        }
-
-        fun replaceWithUserEditedAndApproved(draft: Draft) {
-            draftsFlow.value = draftsFlow.value.filterNot { it.id == draft.id } + draft
-        }
-
-        override fun observeDrafts(): Flow<List<Draft>> = draftsFlow
-
-        override suspend fun saveAgentDraft(draft: Draft): Result<Draft> {
-            saveCallCount++
-            if (failOnSave) return Result.failure(IllegalStateException("Disk full"))
-            val sanitized = DraftApprovalGuard.sanitizeAgentDraft(draft)
-            draftsFlow.value = draftsFlow.value.filterNot { it.id == sanitized.id } + sanitized
-            return Result.success(sanitized)
-        }
-
-        override suspend fun updateDraftContent(draftId: String, newText: String): DraftContentUpdateResult =
-            DraftContentUpdateResult.NotFound
-
-        override suspend fun updateImageAltText(draftId: String, altText: String?): DraftContentUpdateResult =
-            DraftContentUpdateResult.NotFound
-
-        override suspend fun approveDraft(draftId: String, expectedText: String): DraftApprovalResult =
-            DraftApprovalResult.NotFound
-
-        override suspend fun revokeApproval(draftId: String): DraftRevokeResult = DraftRevokeResult.NotFound
-
-        override suspend fun requestPublish(draftId: String): PublishGateResult = PublishGateResult.NotFound
-    }
 }

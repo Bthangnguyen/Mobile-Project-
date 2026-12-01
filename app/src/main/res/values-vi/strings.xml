@@ -194,7 +194,7 @@
 
     <!-- Chọn model theo loại việc, Issue #54. -->
     <string name="models_title">Model theo loại việc</string>
-    <string name="models_description">Chọn nhà cung cấp và model cho từng loại việc. Chỉ chọn được nhà cung cấp đã lưu API key, và ứng dụng không tự chuyển sang nhà cung cấp khác.</string>
+    <string name="models_description">Chọn nhà cung cấp và model cho từng loại việc. Chỉ chọn được nhà cung cấp đã lưu API key, và ứng dụng chỉ chuyển sang nhà cung cấp khác khi bạn bật Nhà cung cấp phụ.</string>
     <string name="models_manage_keys">Quản lý API key</string>
     <string name="models_loading">Đang tải cấu hình model…</string>
     <string name="models_load_failed">Không thể tải cấu hình model. Mở lại màn hình này để thử lại.</string>
@@ -312,6 +312,26 @@
     <string name="preview_discard_dialog_message">Bạn đang có nội dung chỉnh sửa chưa lưu. Thoát ngay sẽ mất các thay đổi này.</string>
     <string name="preview_discard_action">Bỏ thay đổi</string>
     <string name="preview_stay_action">Ở lại</string>
+    <string name="preview_opening_suggest_action">Gợi ý câu mở đầu</string>
+    <string name="preview_opening_sheet_title">Chọn câu mở đầu</string>
+    <string name="preview_opening_sheet_subtitle">AI gợi ý 3 phương án. Chọn một phương án chỉ đổi nội dung đang soạn; bấm Lưu chỉnh sửa để giữ lại.</string>
+    <string name="preview_opening_current_label">Câu mở đầu hiện tại</string>
+    <string name="preview_opening_loading">Đang viết 3 phương án…</string>
+    <string name="preview_opening_error">Không tạo được gợi ý. Kiểm tra kết nối mạng và API key rồi thử lại.</string>
+    <string name="preview_opening_retry">Thử lại</string>
+    <string name="preview_opening_regenerate">Sinh 3 phương án khác</string>
+    <string name="preview_opening_keep">Giữ nguyên</string>
+    <string name="preview_opening_option_label">Phương án %1$d</string>
+    <plurals name="preview_opening_option_char_count">
+        <item quantity="other">%1$d ký tự</item>
+    </plurals>
+    <string name="preview_opening_option_over_limit">Dùng câu này bài sẽ vượt giới hạn ký tự của kênh</string>
+    <plurals name="preview_opening_option_description">
+        <item quantity="other">Phương án %1$d: %2$s. %3$d ký tự.</item>
+    </plurals>
+    <string name="preview_opening_replaced">Đã thay câu mở đầu</string>
+    <string name="preview_opening_undo">Hoàn tác</string>
+
     <string name="preview_action_history">Lịch sử phiên bản</string>
     <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
     <string name="preview_alt_text_title">Alt text cho ảnh</string>
@@ -416,6 +436,14 @@
     <string name="publish_status_action_failed">Không cập nhật được hàng đợi đăng bài. Vui lòng thử lại.</string>
     <string name="publish_status_some_destinations_required">Một số bản nháp chưa được xếp hàng. Hãy kết nối đúng một tài khoản đủ điều kiện cho mỗi kênh rồi thử lại. LinkedIn chỉ hỗ trợ đăng bằng tài khoản thành viên; chưa hỗ trợ tài khoản tổ chức.</string>
 
+    <!-- #72: tự chuyển nhà cung cấp phụ -->
+    <string name="models_fallback_title">Nhà cung cấp phụ</string>
+    <string name="models_fallback_switch">Tự chuyển nhà cung cấp phụ khi nhà cung cấp chính lỗi</string>
+    <string name="models_fallback_description">Khi nhà cung cấp chính lỗi máy chủ, vượt giới hạn, hết thời gian chờ hoặc lỗi key trước khi trả về nội dung, ứng dụng thử lại một lần với nhà cung cấp còn lại đã có key, dùng model gợi ý của nhà cung cấp đó. Lượt gọi này dùng key của bạn và tính phí ở nhà cung cấp đó.</string>
+    <string name="models_fallback_save_failed">Không lưu được cài đặt nhà cung cấp phụ. Công tắc đã quay về trạng thái trước đó. Vui lòng thử lại.</string>
+    <string name="models_fallback_read_failed">Chưa đọc được cài đặt này. Đang thử đọc lại…</string>
+    <string name="models_fallback_read_failed_exhausted">Không đọc được cài đặt này. Hãy mở lại màn hình để thử lại.</string>
+
     <!-- Hộp thư bình luận (F6, #41) -->
     <string name="comment_inbox_filter_channel">Kênh</string>
     <string name="comment_inbox_filter_post">Bài viết</string>
@@ -477,6 +505,22 @@
     <string name="usage_clear_confirm">Xóa</string>
     <string name="usage_cleared">Đã xóa thống kê sử dụng.</string>
     <string name="usage_clear_failed">Không xóa được thống kê sử dụng. Vui lòng thử lại.</string>
+    <string name="usage_budget_title">Trần ngân sách</string>
+    <string name="usage_budget_description">Khi chi phí ước tính chạm trần, agent ngừng gọi AI tốn phí đến ngày hoặc tháng sau. Lệnh đang chạy không bị cắt ngang. Để trống ô nếu không muốn đặt trần. Chế độ Demo không bị chặn.</string>
+    <string name="usage_budget_daily_label">Trần theo ngày (US$)</string>
+    <string name="usage_budget_monthly_label">Trần theo tháng (US$)</string>
+    <string name="usage_budget_input_help">Ví dụ 0,50. Để trống nếu không đặt trần.</string>
+    <string name="usage_budget_invalid">Nhập số tiền lớn hơn 0 và không quá 100.000, hoặc để trống.</string>
+    <string name="usage_budget_save">Lưu trần</string>
+    <string name="usage_budget_saved">Đã lưu trần ngân sách.</string>
+    <string name="usage_budget_save_failed">Không lưu được trần ngân sách. Vui lòng thử lại.</string>
+    <string name="usage_budget_used">Đã dùng %1$s / %2$s</string>
+    <string name="usage_budget_warning">%1$s. Đã quá %2$d%% trần.</string>
+    <string name="usage_budget_reached">%1$s. %2$s</string>
+    <string name="usage_budget_reached_today">Đã chạm trần ngày: tạm dừng gọi AI tốn phí đến ngày mai hoặc khi bạn nâng trần.</string>
+    <string name="usage_budget_reached_month">Đã chạm trần tháng: tạm dừng gọi AI tốn phí đến tháng sau hoặc khi bạn nâng trần.</string>
+    <string name="usage_budget_unknown_note">Có lượt gọi chưa rõ giá. Trần chỉ tính các lượt đã biết giá.</string>
+    <string name="usage_budget_read_failed">Không đọc được cài đặt trần ngân sách nên tạm dừng lượt gọi tốn phí. Hãy lưu lại trần mới hoặc mở lại màn hình.</string>
 
     <!-- #73: chế độ Demo -->
     <string name="settings_demo_title">Chế độ Demo</string>
@@ -553,6 +597,18 @@
     <string name="agent_stream_final_content">Nội dung bản nháp hoàn chỉnh</string>
     <string name="agent_stream_stopped_on_error">Đã dừng do gặp lỗi</string>
     <string name="agent_stream_image_prompt_label">Mô tả ảnh</string>
+
+    <!-- F2 Hủy giữa chừng & chạy lại từng kênh (Issue #30) -->
+    <string name="agent_progress_cancel_run">Hủy</string>
+    <string name="agent_progress_cancel_dialog_title">Hủy tạo bài?</string>
+    <string name="agent_progress_cancel_dialog_message">Các kênh đang chạy sẽ dừng và nội dung đang viết dở sẽ không được lưu. Bản nháp đã xong vẫn được giữ lại.</string>
+    <string name="agent_progress_cancel_dialog_confirm">Hủy tạo bài</string>
+    <string name="agent_progress_cancel_dialog_keep">Tiếp tục chạy</string>
+    <string name="agent_progress_status_cancelling">Đang hủy…</string>
+    <string name="agent_progress_status_cancelled">Đã hủy. Kênh đã xong: %1$d/%2$d. Bạn có thể mở bản nháp đã xong hoặc chạy lại kênh đã hủy.</string>
+    <string name="agent_progress_cancelled">Đã hủy</string>
+    <string name="agent_progress_retry_channel">Chạy lại kênh này</string>
+    <string name="agent_stream_stopped_on_cancel">Đã dừng vì bạn hủy. Nội dung dở này chưa được lưu.</string>
     <string name="agent_error_with_step">Lỗi ở bước %1$s: %2$s</string>
     <string name="agent_error_save_draft_failed">Đã sinh bản nháp nhưng không thể lưu xuống thiết bị.</string>
     <string name="agent_error_history_save_failed">Bản nháp đã được lưu, nhưng chưa thể ghi vào lịch sử phiên bản.</string>
@@ -568,5 +624,28 @@
     <string name="agent_error_network">Lỗi mạng khi kết nối tới nhà cung cấp LLM.</string>
     <string name="agent_error_content_blocked">Nhà cung cấp LLM đã chặn nội dung theo chính sách an toàn.</string>
     <string name="agent_error_provider">Nhà cung cấp LLM đang gặp sự cố tạm thời.</string>
+    <string name="agent_error_budget_daily_exceeded">Đã chạm trần ngân sách LLM hôm nay. Mở Cài đặt → Token &amp; chi phí để nâng trần hoặc chờ sang ngày mới.</string>
+    <string name="agent_error_budget_monthly_exceeded">Đã chạm trần ngân sách LLM tháng này. Mở Cài đặt → Token &amp; chi phí để nâng trần hoặc chờ sang tháng mới.</string>
+    <string name="agent_error_budget_unavailable">Chưa đọc được trần ngân sách LLM nên tạm dừng lượt gọi tốn phí. Mở Cài đặt → Token &amp; chi phí để kiểm tra.</string>
+    <string name="agent_error_budget_exceeded">Đã chạm trần ngân sách LLM. Mở Cài đặt → Token &amp; chi phí để nâng trần.</string>
     <string name="agent_error_unknown">Đã xảy ra lỗi không mong muốn khi sinh nội dung.</string>
+
+    <!-- Feature F4: Viết lại từng đoạn & sinh lại ảnh (Issue #35) -->
+    <string name="preview_action_regenerate_image">Sinh lại ảnh</string>
+    <string name="preview_regenerating_image">Đang sinh ảnh mới…</string>
+    <string name="preview_regenerate_image_success">Đã sinh ảnh mới. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_regenerate_image_failed">Không thể sinh lại ảnh. Ảnh cũ vẫn được giữ nguyên.</string>
+    <string name="preview_rewrite_title">Viết lại từng đoạn bằng AI</string>
+    <string name="preview_rewrite_subtitle">Chọn một đoạn văn và kiểu viết lại bạn muốn áp dụng.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Đoạn %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Hãy nhập ít nhất một đoạn văn để dùng tính năng viết lại bằng AI.</string>
+    <string name="preview_rewrite_shorter">Ngắn hơn</string>
+    <string name="preview_rewrite_longer">Dài hơn</string>
+    <string name="preview_rewrite_formal">Trang trọng hơn</string>
+    <string name="preview_rewrite_casual">Thân mật hơn</string>
+    <string name="preview_rewrite_new_hook">Đổi hook</string>
+    <string name="preview_rewriting_paragraph">Đang viết lại đoạn đã chọn…</string>
+    <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
+    <string name="preview_action_cancel">Hủy</string>
 </resources>

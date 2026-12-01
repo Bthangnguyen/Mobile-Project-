@@ -40,7 +40,11 @@ Fragment → ViewModel → Repository / ContentAgent → LlmClient
   Deadline hoạt động cả khi server tiếp tục gửi heartbeat vì không dựa vào `callTimeout`
   (OkHttp SSE chủ động tắt timeout này sau handshake). Hết hạn trả `TIMEOUT` và hủy HTTP Call;
   cancellation/timeout từ bên gọi vẫn được truyền nguyên trạng.
-- Không tự fallback/retry. Bên gọi quyết định thử lại; không tạo request thứ hai ngầm khi gặp lỗi.
+- Router không tự fallback/retry. Bên gọi quyết định thử lại; router không tạo request thứ hai ngầm khi gặp lỗi.
+  Riêng #72 thêm lớp `FallbackLlmClient` bọc ngoài router: **chỉ khi người dùng bật** ở màn Chọn model,
+  lỗi phía nhà cung cấp (`SERVER`, `RATE_LIMIT`, `TIMEOUT`, `AUTHENTICATION`, `PERMISSION`, `PROVIDER`)
+  xảy ra **trước chunk đầu tiên** được thử lại đúng một lần với provider còn lại đã có key và model gợi ý
+  đầu tiên của provider đó cho loại việc.
 
 ## Usage và chi phí chưa biết
 
@@ -115,6 +119,10 @@ UsageFragment → UsageViewModel → UsageRepository (RoomUsageRepository) → L
   `finally`, bọc `NonCancellable`. Nhờ vậy lượt gọi đã tốn phí vẫn được ghi khi bên gọi hủy ngay sau chunk cuối.
   Lỗi khi ghi bị bỏ qua, không làm hỏng câu trả lời. Stream lỗi, bị hủy trước khi xong hoặc không có usage cuối
   thì **không ghi** và không ước lượng từ độ dài text. Mỗi lần collect là một lượt gọi riêng, có id UUID riêng.
+- **Với tự chuyển nhà cung cấp phụ (#72):** `LlmModule` truyền cùng một `LlmUsageRecorder` cho cả router chính và
+  router phụ. Lượt chính lỗi trước chunk đầu không có usage cuối nên không bị ghi; lượt chuyển sang nhà cung cấp phụ
+  được router thứ hai ghi với **provider/model phụ thực tế đã dùng**. Mỗi lệnh gọi chuyển tối đa một lần nên tối đa
+  một dòng usage. Test: `FallbackUsageRecordingTest`.
 - **Dữ liệu lưu:** id, thời điểm, provider, model ID (Gemini bỏ tiền tố `models/`), `LlmTask`, input/output token,
   `costMicros` và `pricingVersion`. Không lưu prompt, nội dung trả về, comment hay key.
   `FakeLlmClient` không đi qua router nên không được cộng vào thống kê.

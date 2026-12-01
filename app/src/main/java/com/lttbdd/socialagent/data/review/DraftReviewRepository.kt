@@ -95,6 +95,16 @@ interface DraftReviewRepository {
         updateDraftContent(draftId, newText)
 
     /**
+     * Cập nhật ảnh minh họa mới cho bản nháp (F4, Issue #35), tự động thu hồi trạng thái duyệt
+     * (`approved = false`) qua [DraftApprovalGuard.onDraftContentEdited] và dọn tệp ảnh cũ sau khi commit.
+     */
+    suspend fun updateDraftImage(draftId: String, newImageUri: String): DraftContentUpdateResult =
+        DraftContentUpdateResult.StorageError(UnsupportedOperationException("updateDraftImage not implemented"))
+
+    /** Dọn tệp ảnh mồ côi khi thao tác cập nhật ảnh bị chặn trước khi lưu xuống DB. */
+    suspend fun discardUncommittedImage(imageUri: String) = Unit
+
+    /**
      * Lưu alt text của ảnh do người dùng sửa (Issue #64). Alt text được đăng kèm ảnh nên đổi alt text là đổi nội
      * dung sẽ đăng: thu hồi duyệt qua [DraftApprovalGuard.onDraftContentEdited] và ghi phiên bản
      * [DraftVersionSource.MANUAL_EDIT] (#62) gồm nội dung hiện tại cùng alt text mới.
@@ -198,6 +208,64 @@ class RoomDraftReviewRepository internal constructor(
         newText = newText,
         source = DraftVersionSource.RESTORED,
     )
+
+    override suspend fun updateDraftImage(
+        draftId: String,
+        newImageUri: String,
+    ): DraftContentUpdateResult = try {
+        val trimmedUri = newImageUri.trim()
+        if (trimmedUri.isEmpty()) {
+            DraftContentUpdateResult.EmptyContent
+        } else {
+            val committed = database.withTransaction {
+                val freshEntity = draftDao.getById(draftId) ?: return@withTransaction null
+                val now = System.currentTimeMillis()
+                // Ảnh mới không còn khớp mô tả của ảnh cũ nên đặt lại imageAltText = null (#35, #64).
+                val editedModel = DraftApprovalGuard.onDraftContentEdited(
+                    freshEntity.toModel().copy(imageUri = trimmedUri, imageAltText = null),
+                )
+                val updatedEntity = freshEntity.copy(
+                    imageUri = editedModel.imageUri,
+                    imageAltText = null,
+                    approved = editedModel.approved,
+                    updatedAtMillis = now,
+                )
+                draftDao.upsert(updatedEntity)
+                updatedEntity.toModel() to freshEntity.imageUri
+            }
+            if (committed == null) {
+                discardImageSafely(trimmedUri)
+                DraftContentUpdateResult.NotFound
+            } else {
+                val (savedDraft, previousImageUri) = committed
+                if (previousImageUri != null && previousImageUri != trimmedUri) {
+                    discardImageSafely(previousImageUri)
+                }
+                DraftContentUpdateResult.Updated(savedDraft)
+            }
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        discardImageSafely(newImageUri)
+        DraftContentUpdateResult.StorageError(e)
+    }
+
+    override suspend fun discardUncommittedImage(imageUri: String) {
+        if (imageUri.isNotBlank()) {
+            discardImageSafely(imageUri)
+        }
+    }
+
+    private suspend fun discardImageSafely(imageUri: String) {
+        try {
+            discardImage(imageUri)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // Dọn file ảnh là thao tác phụ; không làm thất bại kết quả nghiệp vụ chính.
+        }
+    }
 
     private suspend fun updateDraftContentInternal(
         draftId: String,

@@ -26,9 +26,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Migration 3 → 4 (#74): dựng DB version 3 đúng theo `app/schemas/.../3.json` rồi mở bằng Room version 4.
- * Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
- * Chuỗi 1 → 4 đã được [PostRetryAfterMigrationTest] chạy qua vì test đó mở DB version 1 bằng Room hiện tại.
+ * Migration 3 → 4 (#74), rồi tiếp 4 → 5 (#94): dựng DB version 3 đúng theo `app/schemas/.../3.json` rồi mở bằng
+ * Room hiện tại (version 5). Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
+ * Chuỗi 1 → mới nhất đã được [PostRetryAfterMigrationTest] chạy qua vì test đó mở DB version 1 bằng Room hiện tại.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -63,7 +63,7 @@ class AppDatabaseMigrationTest {
             assertEquals(3, cursor.getInt(1))
         }
         assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
-        assertEquals(4, db.openHelper.writableDatabase.version)
+        assertEquals(5, db.openHelper.writableDatabase.version)
 
         val usage = LlmUsageEntity(
             id = "u1",

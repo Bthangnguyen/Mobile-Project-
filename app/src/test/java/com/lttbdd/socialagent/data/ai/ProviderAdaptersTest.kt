@@ -167,6 +167,18 @@ class ProviderAdaptersTest {
             """{"type":"response.refusal.delta","delta":"No"}""" to LlmFailure.CONTENT_BLOCKED,
             """{"type":"error","code":"rate_limit_exceeded"}""" to LlmFailure.RATE_LIMIT,
             """{"type":"response.failed","response":{"error":{"code":"server_error"}}}""" to LlmFailure.SERVER,
+            """{"type":"response.failed","response":{"error":{"code":"invalid_prompt"}}}""" to
+                LlmFailure.CONTENT_BLOCKED,
+            """{"type":"response.failed","response":{"error":{"code":"image_content_policy_violation"}}}""" to
+                LlmFailure.CONTENT_BLOCKED,
+            """{"type":"response.failed","response":{"error":{"code":"bio_policy"}}}""" to
+                LlmFailure.CONTENT_BLOCKED,
+            """{"type":"response.failed","response":{"error":{"code":"misalignment_policy_violation"}}}""" to
+                LlmFailure.CONTENT_BLOCKED,
+            """{"type":"response.failed","response":{"error":{"code":"invalid_image_url"}}}""" to
+                LlmFailure.INVALID_REQUEST,
+            """{"type":"error","code":"context_length_exceeded"}""" to LlmFailure.INVALID_REQUEST,
+            """{"type":"response.failed","response":{"error":{"code":"something_new"}}}""" to LlmFailure.UNCLASSIFIED,
         )
         for ((frame, failure) in fixtures) {
             expectFailure(failure) {

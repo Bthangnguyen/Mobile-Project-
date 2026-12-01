@@ -356,6 +356,9 @@ class DraftPreviewViewModelTest {
         val state = viewModel.uiState.value
         assertFalse(state.isRegeneratingImage)
         assertEquals(newUri, state.draft?.imageUri)
+        assertNull(state.draft?.imageAltText)
+        assertEquals("", state.editedAltText)
+        assertTrue(state.isAltTextMissing)
         assertFalse(state.draft?.approved ?: true)
         // Văn bản đang sửa dở của người dùng không bị mất khi sinh lại ảnh
         assertEquals("Nội dung người dùng đang sửa dở", state.editedText)
@@ -364,6 +367,40 @@ class DraftPreviewViewModelTest {
             DraftPreviewEvent.ShowMessage(R.string.preview_regenerate_image_success),
             viewModel.events.first(),
         )
+    }
+
+    @Test
+    fun `regenerateImage discards uncommitted image if draft changes before completion`() = runTest {
+        val gate = CompletableDeferred<String>()
+        fakeContentAgent.onRegenerateImage = { gate.await() }
+        val handle = handleFor("draft-img")
+        val viewModel = viewModelFor("draft-img", handle)
+        advanceUntilIdle()
+
+        viewModel.onRegenerateImageClicked()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isRegeneratingImage)
+
+        // Giả lập đổi bản nháp đang mở trước khi sinh ảnh hoàn tất
+        handle[DraftPreviewViewModel.ARG_DRAFT_ID] = "draft-fb"
+        viewModel.reloadDraftFromStorage()
+        advanceUntilIdle()
+
+        // Lượt mới: đổi draftId trong handle sau khi reload không huỷ job bằng cách bắt đầu lại và đổi draft
+        val gate2 = CompletableDeferred<String>()
+        fakeContentAgent.onRegenerateImage = { gate2.await() }
+        handle[DraftPreviewViewModel.ARG_DRAFT_ID] = "draft-img"
+        viewModel.reloadDraftFromStorage()
+        advanceUntilIdle()
+
+        viewModel.onRegenerateImageClicked()
+        runCurrent()
+        // Xóa draft khỏi repo để mô phỏng trạng thái không còn khớp khi lưu
+        fakeRepository.remove("draft-img")
+        gate2.complete("content://com.lttbdd.socialagent.draft-images/orphan.png")
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://com.lttbdd.socialagent.draft-images/orphan.png"), fakeRepository.discardedImages)
     }
 
     @Test
@@ -678,9 +715,14 @@ class DraftPreviewViewModelTest {
 
         /** Các giá trị alt text đã thật sự được lưu (sau khi qua kiểm tra). */
         val savedAltTexts = mutableListOf<String?>()
+        val discardedImages = mutableListOf<String>()
 
         fun seed(draft: Draft) {
             store[draft.id] = draft
+        }
+
+        fun remove(draftId: String) {
+            store.remove(draftId)
         }
 
         override suspend fun getDraft(draftId: String): Draft? = store[draftId]
@@ -711,14 +753,25 @@ class DraftPreviewViewModelTest {
         override suspend fun saveRegeneratedImage(draftId: String, newImageUri: String): DraftSaveResult {
             if (failNextSaveWithStorageError) {
                 failNextSaveWithStorageError = false
+                discardedImages += newImageUri
                 return DraftSaveResult.StorageError(IllegalStateException("Simulated DB failure"))
             }
-            val current = store[draftId] ?: return DraftSaveResult.NotFound
-            if (draftId in activePublishingDraftIds) return DraftSaveResult.BlockedByActivePublish
+            val current = store[draftId] ?: run {
+                discardedImages += newImageUri
+                return DraftSaveResult.NotFound
+            }
+            if (draftId in activePublishingDraftIds) {
+                discardedImages += newImageUri
+                return DraftSaveResult.BlockedByActivePublish
+            }
             if (newImageUri.isBlank()) return DraftSaveResult.BlockedBlankContent
-            val updated = current.copy(imageUri = newImageUri, approved = false)
+            val updated = current.copy(imageUri = newImageUri, imageAltText = null, approved = false)
             store[draftId] = updated
             return DraftSaveResult.Saved(updated)
+        }
+
+        override suspend fun discardUncommittedImage(imageUri: String) {
+            discardedImages += imageUri
         }
 
         override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {

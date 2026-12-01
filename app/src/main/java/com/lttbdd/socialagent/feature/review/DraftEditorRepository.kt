@@ -45,11 +45,14 @@ interface DraftEditorRepository {
     suspend fun saveEditedDraft(draftId: String, newText: String): DraftSaveResult
 
     /**
-     * Lưu URI ảnh minh họa vừa sinh lại cho bản nháp (F4, Issue #35), thu hồi trạng thái duyệt
-     * và dọn tệp ảnh cũ sau khi lưu thành công (hoặc dọn ảnh mới nếu bị chặn/lỗi).
+     * Lưu URI ảnh minh họa vừa sinh lại cho bản nháp (F4, Issue #35), thu hồi trạng thái duyệt,
+     * xóa `imageAltText` cũ và dọn tệp ảnh cũ sau khi lưu thành công (hoặc dọn ảnh mới nếu bị chặn/lỗi).
      */
     suspend fun saveRegeneratedImage(draftId: String, newImageUri: String): DraftSaveResult =
         DraftSaveResult.StorageError(UnsupportedOperationException("saveRegeneratedImage not implemented"))
+
+    /** Dọn tệp ảnh vừa sinh khi thao tác không còn hợp lệ để lưu (ví dụ người dùng đã đổi bản nháp). */
+    suspend fun discardUncommittedImage(imageUri: String) = Unit
 
     /**
      * Lưu alt text người dùng sửa cho ảnh của bản nháp (Issue #64). `null` hoặc chuỗi trắng nghĩa là không có alt
@@ -116,6 +119,10 @@ class RoomDraftEditorRepository @Inject constructor(
             draftReviewRepository.discardUncommittedImage(newImageUri)
             DraftSaveResult.StorageError(e)
         }
+    }
+
+    override suspend fun discardUncommittedImage(imageUri: String) {
+        draftReviewRepository.discardUncommittedImage(imageUri)
     }
 
     override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {

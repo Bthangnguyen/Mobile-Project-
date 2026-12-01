@@ -220,11 +220,13 @@ class RoomDraftReviewRepository internal constructor(
             val committed = database.withTransaction {
                 val freshEntity = draftDao.getById(draftId) ?: return@withTransaction null
                 val now = System.currentTimeMillis()
+                // Ảnh mới không còn khớp mô tả của ảnh cũ nên đặt lại imageAltText = null (#35, #64).
                 val editedModel = DraftApprovalGuard.onDraftContentEdited(
-                    freshEntity.toModel().copy(imageUri = trimmedUri),
+                    freshEntity.toModel().copy(imageUri = trimmedUri, imageAltText = null),
                 )
                 val updatedEntity = freshEntity.copy(
                     imageUri = editedModel.imageUri,
+                    imageAltText = null,
                     approved = editedModel.approved,
                     updatedAtMillis = now,
                 )

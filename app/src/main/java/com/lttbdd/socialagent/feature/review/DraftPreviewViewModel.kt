@@ -15,6 +15,7 @@ import com.lttbdd.socialagent.data.review.PrePublishWarningAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -166,7 +168,7 @@ class DraftPreviewViewModel @Inject constructor(
         val baseEditedText = current.editedText
         val requestDraft = draft.copy(text = baseEditedText)
 
-        _uiState.update { it.copy(isRewritingParagraph = true) }
+        _uiState.update { it.copy(isRewritingParagraph = true, canSave = false) }
 
         rewriteJob = viewModelScope.launch {
             try {
@@ -181,7 +183,7 @@ class DraftPreviewViewModel @Inject constructor(
                     rewrittenParagraph = rewritten,
                 )
                 if (updatedText == null) {
-                    _uiState.update { it.copy(isRewritingParagraph = false) }
+                    finishRewriteWithoutSaving()
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_failed))
                     return@launch
                 }
@@ -189,7 +191,7 @@ class DraftPreviewViewModel @Inject constructor(
                 // Tránh ghi đè nếu người dùng đã chuyển sang bản nháp khác trong lúc chờ AI.
                 val latest = _uiState.value
                 if (latest.draft?.id != draftId) {
-                    _uiState.update { it.copy(isRewritingParagraph = false) }
+                    finishRewriteWithoutSaving()
                     return@launch
                 }
 
@@ -257,22 +259,22 @@ class DraftPreviewViewModel @Inject constructor(
                         lockEditingByActivePublish()
                     }
                     DraftSaveResult.BlockedBlankContent -> {
-                        _uiState.update { it.copy(isRewritingParagraph = false) }
+                        finishRewriteWithoutSaving()
                         _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_failed))
                     }
                     DraftSaveResult.NotFound -> {
                         _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
                     }
                     DraftSaveResult.BlockedNoImage, is DraftSaveResult.StorageError -> {
-                        _uiState.update { it.copy(isRewritingParagraph = false) }
+                        finishRewriteWithoutSaving()
                         _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_failed))
                     }
                 }
             } catch (ce: CancellationException) {
-                _uiState.update { it.copy(isRewritingParagraph = false) }
+                finishRewriteWithoutSaving()
                 throw ce
             } catch (_: Exception) {
-                _uiState.update { it.copy(isRewritingParagraph = false) }
+                finishRewriteWithoutSaving()
                 _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_failed))
             }
         }
@@ -282,7 +284,19 @@ class DraftPreviewViewModel @Inject constructor(
     fun onCancelRewriteClicked() {
         rewriteJob?.cancel()
         rewriteJob = null
-        _uiState.update { it.copy(isRewritingParagraph = false) }
+        finishRewriteWithoutSaving()
+    }
+
+    private fun finishRewriteWithoutSaving() {
+        _uiState.update { state ->
+            val draft = state.draft
+            state.copy(
+                isRewritingParagraph = false,
+                canSave = draft != null &&
+                    !state.isEditingLockedByPublishing &&
+                    DraftCharacterCounter.canSave(state.editedText, draft.channel),
+            )
+        }
     }
 
     /**
@@ -315,6 +329,9 @@ class DraftPreviewViewModel @Inject constructor(
 
                 val latest = _uiState.value
                 if (latest.draft?.id != draftId) {
+                    withContext(NonCancellable) {
+                        repository.discardUncommittedImage(newImageUri)
+                    }
                     _uiState.update { it.copy(isRegeneratingImage = false) }
                     return@launch
                 }
@@ -322,6 +339,8 @@ class DraftPreviewViewModel @Inject constructor(
                 when (val saveResult = repository.saveRegeneratedImage(draftId, newImageUri)) {
                     is DraftSaveResult.Saved -> {
                         val saved = saveResult.draft
+                        val syncedAltText = saved.imageAltText.orEmpty()
+                        persistEditedAltTextSafely(syncedAltText)
                         _uiState.update { state ->
                             buildState(
                                 isLoading = false,
@@ -329,7 +348,7 @@ class DraftPreviewViewModel @Inject constructor(
                                 draft = saved,
                                 selectedChannel = state.selectedChannel,
                                 editedText = state.editedText,
-                                editedAltText = state.editedAltText,
+                                editedAltText = syncedAltText,
                                 showBlankError = state.textErrorRes == R.string.preview_error_empty,
                                 cachedWarnings = state.prePublishWarnings,
                                 selectedParagraphIndex = state.selectedParagraphIndex,
@@ -341,6 +360,8 @@ class DraftPreviewViewModel @Inject constructor(
                     }
                     is DraftSaveResult.SavedWithoutHistory -> {
                         val saved = saveResult.draft
+                        val syncedAltText = saved.imageAltText.orEmpty()
+                        persistEditedAltTextSafely(syncedAltText)
                         _uiState.update { state ->
                             buildState(
                                 isLoading = false,
@@ -348,7 +369,7 @@ class DraftPreviewViewModel @Inject constructor(
                                 draft = saved,
                                 selectedChannel = state.selectedChannel,
                                 editedText = state.editedText,
-                                editedAltText = state.editedAltText,
+                                editedAltText = syncedAltText,
                                 showBlankError = state.textErrorRes == R.string.preview_error_empty,
                                 cachedWarnings = state.prePublishWarnings,
                                 selectedParagraphIndex = state.selectedParagraphIndex,

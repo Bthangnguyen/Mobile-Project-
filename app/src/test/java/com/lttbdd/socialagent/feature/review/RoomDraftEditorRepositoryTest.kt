@@ -218,7 +218,7 @@ class RoomDraftEditorRepositoryTest {
     }
 
     @Test
-    fun `saveRegeneratedImage updates imageUri, revokes approval, and discards previous image`() = runTest {
+    fun `saveRegeneratedImage updates imageUri, clears imageAltText, revokes approval, and discards previous image`() = runTest {
         val discarded = mutableListOf<String>()
         val repoWithTracker = RoomDraftEditorRepository(
             draftDao = db.draftDao(),
@@ -235,6 +235,7 @@ class RoomDraftEditorRepositoryTest {
             channel = ChannelType.FACEBOOK,
             text = "Bài viết đã duyệt",
             imageUri = "content://app.draft-images/old.png",
+            imageAltText = "Alt text của ảnh cũ",
             approved = true,
         )
         db.draftDao().upsert(original.toEntity(updatedAtMillis = 1_000L))
@@ -244,8 +245,10 @@ class RoomDraftEditorRepositoryTest {
         assertTrue(result is DraftSaveResult.Saved)
         val saved = (result as DraftSaveResult.Saved).draft
         assertEquals("content://app.draft-images/new.png", saved.imageUri)
+        assertEquals(null, saved.imageAltText)
         assertFalse(saved.approved)
         assertEquals(listOf("content://app.draft-images/old.png"), discarded)
+        assertEquals(null, repoWithTracker.getDraft("d-regen-img")?.imageAltText)
     }
 
     @Test

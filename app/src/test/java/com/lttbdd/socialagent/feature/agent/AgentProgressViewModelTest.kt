@@ -617,6 +617,9 @@ class AgentProgressViewModelTest {
         override suspend fun updateDraftContent(draftId: String, newText: String): DraftContentUpdateResult =
             DraftContentUpdateResult.NotFound
 
+        override suspend fun updateImageAltText(draftId: String, altText: String?): DraftContentUpdateResult =
+            DraftContentUpdateResult.NotFound
+
         override suspend fun approveDraft(draftId: String, expectedText: String): DraftApprovalResult =
             DraftApprovalResult.NotFound
 

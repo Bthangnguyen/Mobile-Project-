@@ -10,6 +10,7 @@ import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.core.model.TopicBrief
 import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import com.lttbdd.socialagent.data.review.PrePublishWarningType
+import com.lttbdd.socialagent.feature.review.hook.FakeOpeningLineSuggester
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,12 +74,12 @@ class DraftPreviewViewModelTest {
     }
 
     private fun viewModelFor(draftId: String, handle: SavedStateHandle = handleFor(draftId)) =
-        DraftPreviewViewModel(fakeRepository, fakeContentAgent, handle)
+        DraftPreviewViewModel(fakeRepository, fakeContentAgent, FakeOpeningLineSuggester(), handle)
 
     private fun handleFor(draftId: String) = SavedStateHandle(mapOf(DraftPreviewViewModel.ARG_DRAFT_ID to draftId))
 
     private fun createViewModel(handle: SavedStateHandle): DraftPreviewViewModel =
-        DraftPreviewViewModel(fakeRepository, fakeContentAgent, handle)
+        DraftPreviewViewModel(fakeRepository, fakeContentAgent, FakeOpeningLineSuggester(), handle)
 
     @After
     fun tearDown() {

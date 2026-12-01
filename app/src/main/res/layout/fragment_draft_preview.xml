@@ -382,6 +382,15 @@
                 </LinearLayout>
             </com.lttbdd.socialagent.core.ui.components.AppCard>
 
+            <!-- Gợi ý 3 phương án câu mở đầu (#63) -->
+            <com.lttbdd.socialagent.core.ui.components.SecondaryButton
+                android:id="@+id/btnSuggestOpening"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing"
+                android:enabled="false"
+                android:text="@string/preview_opening_suggest_action" />
+
             <!-- Cảnh báo nội dung trước khi đăng (F4, Issue #65) -->
             <com.lttbdd.socialagent.core.ui.components.AppCard
                 android:id="@+id/cardPrePublishWarnings"

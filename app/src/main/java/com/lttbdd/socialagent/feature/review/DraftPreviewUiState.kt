@@ -31,6 +31,8 @@ data class DraftPreviewUiState(
     val selectedParagraphIndex: Int = 0,
     val isRewritingParagraph: Boolean = false,
     val isRegeneratingImage: Boolean = false,
+    /** Đang có yêu cầu gợi ý câu mở đầu chạy dở (#63). */
+    val isSuggestingOpening: Boolean = false,
     val hasImage: Boolean = false,
     val isAltTextMissing: Boolean = false,
     val editedAltText: String = "",
@@ -52,9 +54,23 @@ data class DraftPreviewUiState(
         get() = draft != null &&
             !isEditingLockedByPublishing &&
             !isRegeneratingImage
+
+    /**
+     * Bật nút Gợi ý câu mở đầu (#63): có bản nháp, không bị khoá vì đang đăng, nội dung không rỗng,
+     * không đang viết lại đoạn (#35, lúc đó ô soạn thảo không nhận thay đổi) và không có yêu cầu gợi ý chạy dở.
+     */
+    val canSuggestOpening: Boolean
+        get() = draft != null &&
+            !isEditingLockedByPublishing &&
+            editedText.isNotBlank() &&
+            !isRewritingParagraph &&
+            !isSuggestingOpening
 }
 
 /** Sự kiện dùng một lần phát từ [DraftPreviewViewModel] sang [DraftPreviewFragment]. */
 sealed interface DraftPreviewEvent {
     data class ShowMessage(@param:StringRes val messageRes: Int) : DraftPreviewEvent
+
+    /** Đã thay câu mở đầu trong ô soạn thảo (#63): hiện Snackbar kèm nút Hoàn tác. */
+    data object OpeningReplaced : DraftPreviewEvent
 }

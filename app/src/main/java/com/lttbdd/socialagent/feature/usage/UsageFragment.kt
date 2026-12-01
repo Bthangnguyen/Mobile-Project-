@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.fragment.app.Fragment
@@ -17,6 +18,8 @@ import com.lttbdd.socialagent.core.model.LlmProvider
 import com.lttbdd.socialagent.core.model.LlmTask
 import com.lttbdd.socialagent.core.ui.components.AppDialog
 import com.lttbdd.socialagent.core.ui.components.AppSnackbar
+import com.lttbdd.socialagent.data.usage.BudgetGuard
+import com.lttbdd.socialagent.data.usage.BudgetLimits
 import com.lttbdd.socialagent.data.usage.UsageDashboard
 import com.lttbdd.socialagent.data.usage.UsageTotals
 import com.lttbdd.socialagent.databinding.FragmentUsageBinding
@@ -36,6 +39,9 @@ class UsageFragment : Fragment() {
 
     /** `true` khi đang vẽ lại từ state, để không gửi ngược lựa chọn về ViewModel. */
     private var rendering = false
+
+    /** Ô trần chỉ được điền từ store một lần mỗi view, để không ghi đè lên chữ người dùng đang gõ. */
+    private var budgetFieldsFilled = false
     private lateinit var formatter: UsageFormatter
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -45,7 +51,8 @@ class UsageFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         formatter = UsageFormatter(resources.configuration.locales[0])
-        listOf(binding.usageTitle, binding.historyTitle, binding.breakdownTitle).forEach {
+        budgetFieldsFilled = false
+        listOf(binding.usageTitle, binding.historyTitle, binding.breakdownTitle, binding.budgetTitle).forEach {
             ViewCompat.setAccessibilityHeading(it, true)
         }
         binding.todayCard.summaryTitle.setText(R.string.usage_today)
@@ -56,6 +63,11 @@ class UsageFragment : Fragment() {
                     if (checkedId == R.id.by_month_button) UsageHistoryMode.MONTH else UsageHistoryMode.DAY,
                 )
             }
+        }
+        binding.saveBudgetButton.setOnClickListener { saveBudget() }
+        binding.monthlyLimitInput.setOnEditorActionListener { _, _, _ ->
+            saveBudget()
+            true
         }
         binding.clearButton.setOnClickListener {
             AppDialog.show(
@@ -88,6 +100,7 @@ class UsageFragment : Fragment() {
         binding.usageDescription.text = getString(R.string.usage_description, pricingDate(state.pricingVersion))
         binding.clearButton.isEnabled = !state.clearing && dashboard?.isEmpty == false
         if (dashboard != null) renderDashboard(dashboard, state.mode)
+        renderBudget(state)
         state.message?.let { message ->
             AppSnackbar.show(binding.root, messageRes(message))
             viewModel.onMessageShown()
@@ -98,6 +111,52 @@ class UsageFragment : Fragment() {
     private fun messageRes(message: UsageMessage): Int = when (message) {
         UsageMessage.CLEARED -> R.string.usage_cleared
         UsageMessage.CLEAR_FAILED -> R.string.usage_clear_failed
+        UsageMessage.BUDGET_SAVED -> R.string.usage_budget_saved
+        UsageMessage.BUDGET_SAVE_FAILED -> R.string.usage_budget_save_failed
+    }
+
+    private fun saveBudget() {
+        viewModel.saveBudget(
+            binding.dailyLimitInput.text?.toString().orEmpty(),
+            binding.monthlyLimitInput.text?.toString().orEmpty(),
+        )
+    }
+
+    private fun renderBudget(state: UsageUiState) {
+        val budget = state.budget
+        if (budget != null && !budgetFieldsFilled) {
+            fillBudgetFields(budget)
+            budgetFieldsFilled = true
+        }
+        binding.saveBudgetButton.isEnabled = budget != null && !state.savingBudget
+        binding.dailyLimitLayout.error =
+            if (state.dailyInputInvalid) getString(R.string.usage_budget_invalid) else null
+        binding.monthlyLimitLayout.error =
+            if (state.monthlyInputInvalid) getString(R.string.usage_budget_invalid) else null
+        renderBudgetStatus(binding.dailyStatus, state.todayBudget, R.string.usage_budget_reached_today)
+        renderBudgetStatus(binding.monthlyStatus, state.monthBudget, R.string.usage_budget_reached_month)
+        val unknownCalls = listOfNotNull(state.todayBudget, state.monthBudget).any { it.unknownCostCalls > 0 }
+        binding.budgetUnknownNote.visibility = visibleIf(unknownCalls)
+    }
+
+    private fun fillBudgetFields(budget: BudgetLimits) {
+        binding.dailyLimitInput.setText(budget.dailyMicros?.let(BudgetGuard::formatLimitUsd).orEmpty())
+        binding.monthlyLimitInput.setText(budget.monthlyMicros?.let(BudgetGuard::formatLimitUsd).orEmpty())
+    }
+
+    private fun renderBudgetStatus(view: TextView, status: BudgetStatus?, @StringRes reachedRes: Int) {
+        view.visibility = visibleIf(status != null)
+        if (status == null) return
+        val used = getString(
+            R.string.usage_budget_used,
+            formatter.usd(status.usedMicros),
+            formatter.usd(status.limitMicros),
+        )
+        view.text = when (status.level) {
+            BudgetLevel.UNDER -> used
+            BudgetLevel.WARNING -> getString(R.string.usage_budget_warning, used, BudgetGuard.WARNING_PERCENT)
+            BudgetLevel.REACHED -> getString(R.string.usage_budget_reached, used, getString(reachedRes))
+        }
     }
 
     private fun renderDashboard(dashboard: UsageDashboard, mode: UsageHistoryMode) {

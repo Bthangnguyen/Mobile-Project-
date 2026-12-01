@@ -1,7 +1,11 @@
 package com.lttbdd.socialagent.di
 
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
+import android.content.Context
 import com.lttbdd.socialagent.data.ai.LlmUsageRecorder
+import com.lttbdd.socialagent.data.usage.BudgetGuard
+import com.lttbdd.socialagent.data.usage.BudgetStore
+import com.lttbdd.socialagent.data.usage.DataStoreBudgetStore
 import com.lttbdd.socialagent.data.usage.RoomLlmUsageRecorder
 import com.lttbdd.socialagent.data.usage.RoomUsageRepository
 import com.lttbdd.socialagent.data.usage.SystemUsageTimeSource
@@ -10,6 +14,7 @@ import com.lttbdd.socialagent.data.usage.UsageTimeSource
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -28,4 +33,14 @@ object UsageModule {
     @Provides
     @Singleton
     fun usageRepository(dao: LlmUsageDao, time: UsageTimeSource): UsageRepository = RoomUsageRepository(dao, time)
+
+    /** Trần chi phí ngày/tháng (#71); chỉ lưu hai con số trong DataStore. */
+    @Provides
+    @Singleton
+    fun budgetStore(@ApplicationContext context: Context): BudgetStore = DataStoreBudgetStore(context)
+
+    /** Client LLM (`LlmModule`) và bước sinh ảnh (`ContentAgentModule`) đọc trần qua đây trước mỗi lệnh gọi tốn phí. */
+    @Provides
+    @Singleton
+    fun budgetGuard(usage: UsageRepository, store: BudgetStore): BudgetGuard = BudgetGuard(usage, store)
 }

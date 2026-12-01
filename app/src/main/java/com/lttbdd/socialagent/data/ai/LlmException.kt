@@ -19,6 +19,9 @@ enum class LlmFailure {
     CONTENT_BLOCKED,
     EMPTY_RESPONSE,
     PROVIDER,
+
+    /** Đã chạm trần chi phí ngày hoặc tháng (#71): không gửi request, không tự thử lại. */
+    BUDGET_EXCEEDED,
 }
 
 /** Không đính kèm exception gốc vì nhà cung cấp/transport có thể đưa key vào message. */

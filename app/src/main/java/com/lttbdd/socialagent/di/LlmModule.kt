@@ -3,6 +3,8 @@ package com.lttbdd.socialagent.di
 import android.content.Context
 import com.lttbdd.socialagent.core.ai.LlmClient
 import com.lttbdd.socialagent.data.ai.ApiKeySource
+import com.lttbdd.socialagent.data.ai.BudgetLlmClient
+import com.lttbdd.socialagent.data.ai.LlmBudgetGate
 import com.lttbdd.socialagent.data.ai.GeminiClient
 import com.lttbdd.socialagent.data.ai.DataStoreTaskModelSelectionStore
 import com.lttbdd.socialagent.data.ai.LlmConfigurationSource
@@ -18,6 +20,8 @@ import com.lttbdd.socialagent.data.apikeys.KeyStorageStatus
 import com.lttbdd.socialagent.data.demo.DemoAwareLlmClient
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.fake.FakeLlmClient
+import com.lttbdd.socialagent.data.usage.BudgetCheck
+import com.lttbdd.socialagent.data.usage.BudgetGuard
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -61,6 +65,7 @@ object LlmModule {
         keys: ApiKeySource,
         usageRecorder: LlmUsageRecorder,
         demoMode: DemoModeStore,
+        budgetGuard: BudgetGuard,
     ): LlmClient {
         // Client riêng cho LLM, không ảnh hưởng HTTP/DI của mảng khác. Không có interceptor ghi log.
         val http = OkHttpClient.Builder()
@@ -78,8 +83,10 @@ object LlmModule {
             setOf(OpenAiClient(transport), GeminiClient(transport)),
             usageRecorder,
         )
+        // Trần ngân sách (#71): kiểm tra trước mỗi lệnh gọi thật. Đặt bên trong DemoAwareLlmClient nên Demo không bị chặn.
+        val budgeted = BudgetLlmClient(router, LlmBudgetGate { budgetGuard.check() is BudgetCheck.Allowed })
         // Chế độ Demo (#73): bật thì dùng LLM giả, không cần key và không gọi nhà cung cấp.
         // Lượt gọi Demo không đi qua router nên không được ghi vào thống kê token/chi phí.
-        return DemoAwareLlmClient(real = router, demo = FakeLlmClient(), demoMode = demoMode)
+        return DemoAwareLlmClient(real = budgeted, demo = FakeLlmClient(), demoMode = demoMode)
     }
 }

@@ -58,6 +58,14 @@
     <string name="channel_error_reconnect_account_mismatch">Hãy đăng nhập lại bằng tài khoản có quyền kết nối kênh này.</string>
     <string name="channel_error_reconnect_unavailable">Bản này chưa cấu hình đăng nhập nên không thể kết nối lại.</string>
     <string name="channel_empty_desc">Kết nối một kênh (Facebook Page hoặc LinkedIn) để xem trạng thái chức năng theo từng nền tảng</string>
+    <string name="channel_disconnect">Ngắt kết nối</string>
+    <string name="channel_disconnect_title">Ngắt kết nối %1$s?</string>
+    <string name="channel_disconnect_message">Thao tác này xóa kết nối của tài khoản trên thiết bị.</string>
+    <string name="channel_disconnect_last_message">Thao tác này ngắt tài khoản cuối cùng của mạng xã hội này và xóa bản nháp, bài đăng, bình luận cùng số liệu lưu trên thiết bị.</string>
+    <string name="channel_disconnected_notice">Đã ngắt kết nối kênh.</string>
+    <string name="channel_disconnect_failed">Không thể hoàn tất việc ngắt kết nối.</string>
+    <string name="channel_facebook_disconnect_sign_out_unverified">Đã xóa dữ liệu kênh. Chưa xác minh được phiên Facebook nên ứng dụng không tự đăng xuất. Bấm Xử lý đăng xuất Facebook để chọn cách xử lý.</string>
+    <string name="channel_facebook_disconnect_sign_out_failed">Đã xóa dữ liệu kênh. Hãy thử hoàn tất ngắt kết nối để đăng xuất Facebook.</string>
     <string name="channel_capabilities_header">Ma trận khả năng hỗ trợ:</string>
     <string name="channel_facebook_login_error">Lỗi đăng nhập Facebook</string>
     <string name="channel_facebook_cancel_title">Đã hủy đăng nhập Facebook</string>
@@ -89,6 +97,12 @@
     <string name="channel_type_linkedin">LinkedIn</string>
     <string name="channel_linkedin_session_expired">Phiên đăng nhập LinkedIn đã hết hạn. Vui lòng bấm Kết nối LinkedIn lại.</string>
     <string name="channel_retry_load">Thử lại</string>
+    <string name="channel_retry_cleanup">Thử hoàn tất ngắt kết nối</string>
+    <string name="channel_unverified_signout_action">Xử lý đăng xuất Facebook</string>
+    <string name="channel_unverified_signout_title">Chưa xác minh được phiên Facebook</string>
+    <string name="channel_unverified_signout_message">Không xác minh được tài khoản Facebook đang đăng nhập trên thiết bị này, có thể đó là tài khoản của người khác. Hãy chọn đăng xuất hoặc giữ nguyên. Ứng dụng sẽ không tự đăng xuất.</string>
+    <string name="channel_unverified_signout_confirm">Đăng xuất Facebook trên thiết bị này</string>
+    <string name="channel_unverified_signout_keep">Giữ phiên Facebook hiện tại</string>
     <string name="channel_error_save_failed">Không lưu được kết nối kênh. Vui lòng thử lại.</string>
     <string name="channel_error_load_failed">Không tải được danh sách kênh đã kết nối. Vui lòng thử lại.</string>
     <string name="channel_not_configured_notice">Chưa cấu hình %1$s trong local.properties nên bản này không đăng nhập thật được.</string>
@@ -232,7 +246,7 @@
     <string name="compose_channel_facebook">Trang Facebook</string>
     <string name="compose_channel_linkedin">LinkedIn</string>
     <string name="action_continue">Tiếp tục</string>
-    <string name="compose_submit_success">Tạo brief thành công</string>
+    <string name="compose_submit_success">Đã xác thực brief.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Chuyên nghiệp</string>
@@ -277,6 +291,8 @@
     <string name="preview_linkedin_see_more">…xem thêm</string>
     <string name="preview_linkedin_actions">Thích · Bình luận · Đăng lại · Gửi</string>
     <string name="preview_placeholder_body">Nhập nội dung để xem trước bài đăng…</string>
+    <string name="preview_draft_image">Ảnh bản nháp</string>
+    <string name="preview_draft_image_unavailable">Bản nháp này chưa có ảnh để xem.</string>
     <string name="preview_editor_hint">Chỉnh sửa nội dung bài viết</string>
     <string name="preview_char_count_format">%1$d / %2$d ký tự</string>
     <string name="preview_char_excess_format">Vượt quá giới hạn %1$d ký tự</string>
@@ -286,6 +302,7 @@
     <string name="preview_action_reset">Khôi phục</string>
     <string name="preview_action_save">Lưu chỉnh sửa</string>
     <string name="preview_save_success">Đã lưu chỉnh sửa. Cần duyệt lại trước khi đăng bài.</string>
+    <string name="preview_save_success_without_history">Đã lưu chỉnh sửa và thu hồi duyệt, nhưng không ghi được mục lịch sử phiên bản.</string>
     <string name="preview_save_failed">Không thể lưu bản nháp. Vui lòng kiểm tra lại nội dung.</string>
     <string name="preview_not_found_title">Không tìm thấy bản nháp</string>
     <string name="preview_not_found_message">Bản nháp được yêu cầu không tồn tại hoặc đã bị xóa.</string>
@@ -294,6 +311,41 @@
     <string name="preview_discard_dialog_message">Bạn đang có nội dung chỉnh sửa chưa lưu. Thoát ngay sẽ mất các thay đổi này.</string>
     <string name="preview_discard_action">Bỏ thay đổi</string>
     <string name="preview_stay_action">Ở lại</string>
+    <string name="preview_action_history">Lịch sử phiên bản</string>
+
+    <!-- Feature F4: Lịch sử phiên bản bản nháp (Issue #62) -->
+    <string name="history_header_title">Lịch sử phiên bản</string>
+    <string name="history_header_subtitle">Xem các phiên bản đã lưu của bản nháp này và khôi phục lại phiên bản trước bất cứ lúc nào.</string>
+    <string name="history_empty_title">Chưa có lịch sử phiên bản</string>
+    <string name="history_empty_message">Các phiên bản sẽ được lưu tự động khi AI tạo bản nháp hoặc khi bạn lưu chỉnh sửa.</string>
+    <string name="history_version_badge">v%1$d</string>
+    <string name="history_current_version_badge">Hiện tại</string>
+    <string name="history_source_initial">Bản gốc</string>
+    <string name="history_source_ai">AI tạo</string>
+    <string name="history_source_manual">Sửa tay</string>
+    <string name="history_source_restored">Khôi phục</string>
+    <string name="history_char_count_format">%1$d ký tự</string>
+    <string name="history_meta_format">%1$s · %2$s</string>
+    <string name="history_action_restore">Khôi phục phiên bản này</string>
+    <string name="history_restore_dialog_title">Khôi phục phiên bản này?</string>
+    <string name="history_restore_dialog_message">Thao tác này sẽ thay thế nội dung bản nháp hiện tại và thu hồi trạng thái duyệt để bạn kiểm tra lại trước khi đăng.</string>
+    <string name="history_restore_success">Đã khôi phục phiên bản. Cần duyệt lại trước khi đăng bài.</string>
+    <string name="history_restore_saved_without_history">Đã khôi phục nội dung và thu hồi duyệt, nhưng không ghi được mục lịch sử mới.</string>
+    <string name="history_restore_failed">Không thể khôi phục phiên bản này. Vui lòng thử lại.</string>
+    <string name="history_load_error_title">Không thể tải lịch sử phiên bản</string>
+    <string name="history_load_error_message">Đã xảy ra lỗi khi tải lịch sử bản nháp. Vui lòng mở lại và thử lại.</string>
+    <string name="history_load_failed">Không thể tải lịch sử phiên bản bản nháp. Vui lòng thử lại.</string>
+    <string name="history_publishing_locked_warning">Bản nháp đang có bài chờ đăng hoặc đang đăng nên tạm khóa khôi phục phiên bản.</string>
+
+    <!-- Feature F4: Cảnh báo nội dung trước khi đăng (Issue #65) -->
+    <string name="warning_banner_title">Cảnh báo trước khi đăng</string>
+    <string name="warning_bullet_item">• %1$s</string>
+    <string name="warning_unsourced_statistic_item">Phát hiện số liệu chưa có nguồn (%1$s). Nên bổ sung nguồn trích dẫn hoặc đường link.</string>
+    <string name="warning_personal_info_item">Có dấu hiệu chứa thông tin cá nhân (%1$s). Hãy kiểm tra và xóa nếu không cố ý công khai.</string>
+    <string name="warning_sensitive_language_item">Phát hiện từ ngữ nhạy cảm hoặc cam kết rủi ro (%1$s). Hãy rà soát lại giọng văn trước khi đăng.</string>
+    <string name="warning_publish_dialog_title">Xem lại cảnh báo trước khi đăng?</string>
+    <string name="warning_publish_dialog_message">Bài viết có một số điểm cần lưu ý:\n\n%1$s\n\nBạn vẫn muốn đưa bài vào hàng đợi đăng chứ?</string>
+    <string name="warning_publish_anyway_action">Vẫn đăng bài</string>
 
     <!-- F5 Trạng thái đăng (#36) -->
     <string name="publish_status_title">Trạng thái đăng bài</string>
@@ -319,6 +371,23 @@
     <string name="publish_status_open_post">Mở bài gốc</string>
     <string name="publish_status_open_failed">Không có ứng dụng nào trên máy mở được liên kết này.</string>
     <string name="publish_status_retrying">Sẽ tự thử lại. %1$s</string>
+    <!-- #111: xác nhận "Bài đã lên", thông báo theo kênh, TalkBack -->
+    <string name="publish_status_confirm_published_dialog_title">Đánh dấu bài đã lên?</string>
+    <string name="publish_status_confirm_published_dialog_message">Chỉ tiếp tục nếu bạn đã thấy bài trên kênh. Sau bước này, app sẽ không đăng lại bài này nữa.</string>
+    <string name="publish_status_confirm_published_action">Đúng, bài đã lên</string>
+    <string name="publish_status_publish_all_partial">%1$s, %2$s. Bấm Thử lại ở các kênh lỗi.</string>
+    <string name="publish_status_publish_all_failed">%1$s. Bấm Thử lại ở các kênh lỗi.</string>
+    <plurals name="publish_status_channels_queued">
+        <item quantity="other">%d kênh đã vào hàng đợi đăng bài</item>
+    </plurals>
+    <plurals name="publish_status_channels_failed">
+        <item quantity="other">%d kênh bị lỗi</item>
+    </plurals>
+    <string name="publish_status_cd_publish">Đăng lên %1$s</string>
+    <string name="publish_status_cd_retry">Thử đăng lại lên %1$s</string>
+    <string name="publish_status_cd_open_post">Mở bài gốc trên %1$s</string>
+    <string name="publish_status_cd_confirm_published">Bài đã lên %1$s</string>
+    <string name="publish_status_cd_requeue">Bài chưa lên %1$s, đăng lại</string>
     <string name="publish_error_network_unavailable">Không kết nối được mạng.</string>
     <string name="publish_error_rate_limited">Kênh đang giới hạn tần suất đăng bài.</string>
     <string name="publish_error_server_error">Kênh đang gặp sự cố tạm thời.</string>
@@ -333,6 +402,71 @@
     <string name="publish_error_storage">Không ghi được vào bộ nhớ máy.</string>
     <string name="publish_error_unknown">Kênh báo lỗi khi đăng bài.</string>
     <string name="publish_status_action_failed">Không cập nhật được hàng đợi đăng bài. Vui lòng thử lại.</string>
+
+    <!-- Hộp thư bình luận (F6, #41) -->
+    <string name="comment_inbox_filter_channel">Kênh</string>
+    <string name="comment_inbox_filter_post">Bài viết</string>
+    <string name="comment_inbox_filter_status">Trạng thái</string>
+    <string name="comment_inbox_all_channels">Tất cả kênh</string>
+    <string name="comment_inbox_all_posts">Tất cả bài viết</string>
+    <string name="comment_inbox_all_statuses">Tất cả trạng thái</string>
+    <string name="comment_inbox_channel_post">%1$s · Bài %2$s</string>
+    <string name="comment_inbox_channel_post_excerpt">%1$s · %2$s</string>
+    <string name="comment_inbox_status_new">Mới</string>
+    <string name="comment_inbox_status_replied">Đã trả lời</string>
+    <string name="comment_inbox_status_ignored">Đã bỏ qua</string>
+    <string name="comment_inbox_unknown_author">Không rõ tác giả</string>
+    <string name="comment_inbox_clear_filters">Xóa bộ lọc</string>
+    <string name="comment_inbox_previous_page">Trang trước</string>
+    <string name="comment_inbox_next_page">Trang sau</string>
+    <string name="comment_inbox_retry">Thử lại</string>
+    <string name="comment_inbox_empty">Chưa có bình luận.</string>
+    <string name="comment_inbox_no_results">Không có bình luận khớp với bộ lọc.</string>
+    <string name="comment_inbox_load_failed">Không thể tải bình luận.</string>
+
+    <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) -->
+    <string name="usage_title">Token &amp; chi phí</string>
+    <string name="usage_settings_description">Xem số token LLM đã dùng và chi phí ước tính theo ngày, theo tháng.</string>
+    <string name="usage_settings_manage">Xem mức sử dụng</string>
+    <string name="usage_description">Thống kê mọi lượt gọi LLM đã hoàn tất bằng API key của bạn trên máy này. Chi phí là ước tính theo bảng giá đối chiếu ngày %1$s, có thể khác hóa đơn của nhà cung cấp. Nội dung prompt và câu trả lời không được lưu ở đây.</string>
+    <string name="usage_loading">Đang tải thống kê</string>
+    <string name="usage_load_failed">Không tải được thống kê sử dụng. Vui lòng thử lại.</string>
+    <string name="usage_empty">Chưa có lượt gọi LLM nào. Số liệu sẽ xuất hiện sau khi agent viết bài hoặc phân loại comment.</string>
+    <string name="usage_today">Hôm nay</string>
+    <string name="usage_this_month">Tháng này</string>
+    <string name="usage_tokens_detail">%1$s token (vào %2$s · ra %3$s)</string>
+    <string name="usage_tokens_short">%1$s token</string>
+    <plurals name="usage_calls">
+        <item quantity="other">%1$s lượt gọi</item>
+    </plurals>
+    <string name="usage_cost_label">Chi phí ước tính: %1$s</string>
+    <string name="usage_cost_unknown">chưa xác định (model chưa có trong bảng giá)</string>
+    <plurals name="usage_cost_partial">
+        <item quantity="other">%1$s, chưa gồm %2$s lượt chưa rõ giá</item>
+    </plurals>
+    <string name="usage_row_detail">%1$s · %2$s · %3$s</string>
+    <string name="usage_history_title">Lịch sử</string>
+    <string name="usage_by_day">Theo ngày</string>
+    <string name="usage_by_month">Theo tháng</string>
+    <string name="usage_history_empty">Không có lượt gọi nào trong kỳ này.</string>
+    <string name="usage_breakdown_title">Tháng này theo provider, model và loại việc</string>
+    <string name="usage_breakdown_row_title">%1$s · %2$s</string>
+    <string name="usage_breakdown_row_detail">%1$s · %2$s</string>
+    <string name="usage_provider_anthropic">Anthropic</string>
+    <string name="usage_provider_openrouter">OpenRouter</string>
+    <string name="usage_clear">Xóa thống kê</string>
+    <string name="usage_clear_confirm_title">Xóa toàn bộ thống kê sử dụng?</string>
+    <string name="usage_clear_confirm_message">Lịch sử token và chi phí lưu trên máy này sẽ bị xóa và không khôi phục được. Việc này không thay đổi hóa đơn của nhà cung cấp.</string>
+    <string name="usage_clear_confirm">Xóa</string>
+    <string name="usage_cleared">Đã xóa thống kê sử dụng.</string>
+    <string name="usage_clear_failed">Không xóa được thống kê sử dụng. Vui lòng thử lại.</string>
+
+    <!-- #73: chế độ Demo -->
+    <string name="settings_demo_title">Chế độ Demo</string>
+    <string name="settings_demo_switch">Dùng chế độ Demo</string>
+    <string name="settings_demo_description">Dùng thử app bằng nội dung mẫu. Không cần API key, không gọi nhà cung cấp LLM và không tốn phí. Bản nháp vẫn cần bạn duyệt trước khi đăng.</string>
+    <string name="settings_demo_active">Đang bật chế độ Demo: nội dung AI là văn bản mẫu, không do model thật viết.</string>
+    <string name="settings_demo_save_failed">Không lưu được cài đặt chế độ Demo. Vui lòng thử lại.</string>
 
     <!-- Feature F2: Nhật ký agent (Issue #31) -->
     <string name="agent_log_title">Nhật ký agent</string>

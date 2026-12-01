@@ -1,5 +1,7 @@
 package com.lttbdd.socialagent.feature.review
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -20,7 +22,12 @@ import com.lttbdd.socialagent.core.ui.components.AppDialog
 import com.lttbdd.socialagent.core.ui.components.AppSnackbar
 import com.lttbdd.socialagent.databinding.FragmentDraftPreviewBinding
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Màn hình xem trước bài viết theo giao diện từng kênh (Facebook Page / LinkedIn),
@@ -69,7 +76,20 @@ class DraftPreviewFragment : Fragment() {
         )
         setupEmptyState()
         setupListeners()
+        observeVersionRestoredResult()
         observeViewModel()
+    }
+
+    private fun observeVersionRestoredResult() {
+        val currentEntry = findNavController().currentBackStackEntry ?: return
+        currentEntry.savedStateHandle
+            .getLiveData<Boolean>(DraftHistoryFragment.KEY_VERSION_RESTORED)
+            .observe(viewLifecycleOwner) { restored ->
+                if (restored == true) {
+                    currentEntry.savedStateHandle.remove<Boolean>(DraftHistoryFragment.KEY_VERSION_RESTORED)
+                    viewModel.reloadDraftFromStorage()
+                }
+            }
     }
 
     private fun setupEmptyState() {
@@ -100,6 +120,17 @@ class DraftPreviewFragment : Fragment() {
         binding.btnSaveEdits.setOnClickListener {
             viewModel.onSaveClicked()
         }
+
+        binding.btnVersionHistory.setOnClickListener {
+            val draftId = viewModel.uiState.value.draft?.id ?: return@setOnClickListener
+            val navController = findNavController()
+            if (navController.currentDestination?.id == R.id.draftPreviewFragment) {
+                val args = Bundle().apply {
+                    putString(DraftHistoryViewModel.ARG_DRAFT_ID, draftId)
+                }
+                navController.navigate(R.id.action_draft_preview_to_draft_history, args)
+            }
+        }
     }
 
     private fun observeViewModel() {
@@ -108,6 +139,11 @@ class DraftPreviewFragment : Fragment() {
                 launch {
                     viewModel.uiState.collect { state ->
                         renderUiState(state)
+                    }
+                }
+                launch {
+                    viewModel.uiState.map { it.draft?.imageUri }.distinctUntilChanged().collectLatest { uri ->
+                        renderDraftImage(uri)
                     }
                 }
                 launch {
@@ -121,6 +157,28 @@ class DraftPreviewFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private suspend fun renderDraftImage(value: String?) {
+        binding.ivDraftImage.setImageDrawable(null)
+        binding.ivDraftImage.isVisible = false
+        binding.tvDraftImageUnavailable.isVisible = false
+        // Dùng applicationContext cho tác vụ IO để không giữ Activity khi Fragment bị hủy giữa lúc giải mã ảnh.
+        val appContext = requireContext().applicationContext
+        val uri = value?.let(Uri::parse)?.takeIf {
+            it.scheme == "content" && it.authority == "${appContext.packageName}.draft-images"
+        }
+        val image = if (uri == null) null else withContext(Dispatchers.IO) {
+            try {
+                appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val currentBinding = _binding ?: return
+        currentBinding.ivDraftImage.setImageBitmap(image)
+        currentBinding.ivDraftImage.isVisible = image != null
+        currentBinding.tvDraftImageUnavailable.isVisible = image == null
     }
 
     private fun renderUiState(state: DraftPreviewUiState) {
@@ -156,6 +214,15 @@ class DraftPreviewFragment : Fragment() {
 
         // Bộ đếm ký tự theo giới hạn kênh xem trước
         renderCharacterCounter(state.characterCount, state.selectedChannel, state.draft?.channel)
+
+        // Cảnh báo nội dung trước khi đăng (số liệu chưa nguồn, PII, lời lẽ nhạy cảm)
+        if (state.prePublishWarnings.isNotEmpty()) {
+            binding.tvPrePublishWarnings.text =
+                PrePublishWarningFormatter.formatBulletList(requireContext(), state.prePublishWarnings)
+            binding.cardPrePublishWarnings.isVisible = true
+        } else {
+            binding.cardPrePublishWarnings.isVisible = false
+        }
 
         // Nút Khôi phục và Lưu chỉnh sửa
         binding.btnResetEdits.isEnabled = state.hasUnsavedChanges

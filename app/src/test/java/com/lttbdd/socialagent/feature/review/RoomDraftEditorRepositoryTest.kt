@@ -43,7 +43,7 @@ class RoomDraftEditorRepositoryTest {
         repository = RoomDraftEditorRepository(
             draftDao = db.draftDao(),
             postDao = db.postDao(),
-            draftReviewRepository = RoomDraftReviewRepository(db.draftDao()),
+            draftReviewRepository = RoomDraftReviewRepository(db, db.draftDao()),
         )
     }
 
@@ -203,12 +203,13 @@ class RoomDraftEditorRepositoryTest {
             override suspend fun deleteIfAllPostsIn(id: String, finishedStatus: PostStatus): Int = 0
             override suspend fun insert(draft: DraftEntity) = Unit
             override suspend fun update(draft: DraftEntity): Int = 0
+            override suspend fun deleteByChannel(channel: ChannelType) {}
         }
 
         val repoWithFailingDao = RoomDraftEditorRepository(
             draftDao = failingDao,
             postDao = db.postDao(),
-            draftReviewRepository = RoomDraftReviewRepository(failingDao),
+            draftReviewRepository = RoomDraftReviewRepository(db, failingDao),
         )
         val result = repoWithFailingDao.saveEditedDraft("d-fail", "Nội dung mới")
 

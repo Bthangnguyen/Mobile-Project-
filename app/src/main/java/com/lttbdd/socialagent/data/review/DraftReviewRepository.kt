@@ -1,9 +1,14 @@
 package com.lttbdd.socialagent.data.review
 
+import android.content.Context
+import androidx.room.withTransaction
+import com.lttbdd.socialagent.core.database.AppDatabase
 import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.toEntity
 import com.lttbdd.socialagent.core.database.toModel
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.data.ai.DraftImageFiles
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -20,9 +25,20 @@ sealed interface DraftApprovalResult {
     data class StorageError(val cause: Throwable) : DraftApprovalResult
 }
 
+/**
+ * Ngoại lệ báo hiệu bản nháp đã được lưu vào Room (với `approved = false`),
+ * nhưng ghi mục lịch sử phiên bản tương ứng thất bại để bên gọi không âm thầm bỏ qua (#62).
+ */
+class DraftHistoryWriteException(
+    val savedDraft: Draft,
+    cause: Throwable,
+) : Exception("Bản nháp đã lưu nhưng không ghi được lịch sử phiên bản", cause)
+
 /** Kết quả cập nhật nội dung bản nháp (luôn tự động thu hồi trạng thái duyệt). */
 sealed interface DraftContentUpdateResult {
     data class Updated(val draft: Draft) : DraftContentUpdateResult
+    /** Nội dung bản nháp đã lưu vào Room và thu hồi duyệt, nhưng ghi mục lịch sử phiên bản thất bại. */
+    data class UpdatedWithoutHistory(val draft: Draft, val cause: Throwable) : DraftContentUpdateResult
     data object EmptyContent : DraftContentUpdateResult
     data object NotFound : DraftContentUpdateResult
     data class StorageError(val cause: Throwable) : DraftContentUpdateResult
@@ -60,7 +76,7 @@ interface DraftReviewRepository {
 
     /**
      * Lưu bản nháp do AI Agent tạo ra. Luôn đảm bảo `approved = false` qua [DraftApprovalGuard]
-     * để agent không bao giờ tự đăng bài chưa qua duyệt.
+     * để agent không bao giờ tự đăng bài chưa qua duyệt. Bản đã duyệt hoặc còn bài chưa đăng được giữ lại.
      */
     suspend fun saveAgentDraft(draft: Draft): Result<Draft>
 
@@ -69,6 +85,13 @@ interface DraftReviewRepository {
      * qua [DraftApprovalGuard.onDraftContentEdited] trên bản ghi mới nhất từ DB.
      */
     suspend fun updateDraftContent(draftId: String, newText: String): DraftContentUpdateResult
+
+    /**
+     * Khôi phục nội dung bản nháp từ một phiên bản lịch sử (#62): thu hồi duyệt qua [DraftApprovalGuard]
+     * và ghi nhận phiên bản mới với nguồn [DraftVersionSource.RESTORED].
+     */
+    suspend fun restoreDraftContent(draftId: String, newText: String): DraftContentUpdateResult =
+        updateDraftContent(draftId, newText)
 
     /**
      * Người dùng phê duyệt tường minh bản nháp.
@@ -88,17 +111,58 @@ interface DraftReviewRepository {
 }
 
 @Singleton
-class RoomDraftReviewRepository @Inject constructor(
+class RoomDraftReviewRepository internal constructor(
+    private val database: AppDatabase,
     private val draftDao: DraftDao,
+    private val draftVersionStore: DraftVersionStore = NoOpDraftVersionStore,
+    private val discardImage: suspend (String) -> Unit = {},
 ) : DraftReviewRepository {
+
+    @Inject
+    constructor(
+        database: AppDatabase,
+        draftVersionStore: DraftVersionStore,
+        @ApplicationContext context: Context,
+    ) : this(database, database.draftDao(), draftVersionStore, DraftImageFiles(context)::discard)
 
     override fun observeDrafts(): Flow<List<Draft>> =
         draftDao.observeAll().map { entities -> entities.map { it.toModel() } }
 
     override suspend fun saveAgentDraft(draft: Draft): Result<Draft> = try {
+        val now = System.currentTimeMillis()
         val unapprovedDraft = DraftApprovalGuard.sanitizeAgentDraft(draft)
-        draftDao.upsert(unapprovedDraft.toEntity(updatedAtMillis = System.currentTimeMillis()))
-        Result.success(unapprovedDraft)
+        val previousImageUri = database.withTransaction {
+            val existing = draftDao.getById(unapprovedDraft.id)
+            check(existing?.approved != true && draftDao.countPendingPosts(unapprovedDraft.id) == 0) {
+                "Không thể ghi đè bản nháp đã duyệt hoặc còn bài chưa đăng"
+            }
+            draftDao.upsert(unapprovedDraft.toEntity(updatedAtMillis = now))
+            existing?.imageUri
+        }
+        if (previousImageUri != null && previousImageUri != unapprovedDraft.imageUri) {
+            try {
+                discardImage(previousImageUri)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Dọn file cũ là thao tác phụ sau commit; bản nháp mới đã lưu thành công.
+            }
+        }
+        try {
+            if (unapprovedDraft.text.isNotBlank()) {
+                draftVersionStore.recordVersion(
+                    draftId = unapprovedDraft.id,
+                    text = unapprovedDraft.text,
+                    source = DraftVersionSource.AI_GENERATED,
+                    createdAtMillis = now,
+                )
+            }
+            Result.success(unapprovedDraft)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (historyError: Exception) {
+            Result.failure(DraftHistoryWriteException(unapprovedDraft, historyError))
+        }
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {
@@ -108,6 +172,25 @@ class RoomDraftReviewRepository @Inject constructor(
     override suspend fun updateDraftContent(
         draftId: String,
         newText: String,
+    ): DraftContentUpdateResult = updateDraftContentInternal(
+        draftId = draftId,
+        newText = newText,
+        source = DraftVersionSource.MANUAL_EDIT,
+    )
+
+    override suspend fun restoreDraftContent(
+        draftId: String,
+        newText: String,
+    ): DraftContentUpdateResult = updateDraftContentInternal(
+        draftId = draftId,
+        newText = newText,
+        source = DraftVersionSource.RESTORED,
+    )
+
+    private suspend fun updateDraftContentInternal(
+        draftId: String,
+        newText: String,
+        source: DraftVersionSource,
     ): DraftContentUpdateResult = try {
         if (newText.isBlank()) {
             DraftContentUpdateResult.EmptyContent
@@ -116,16 +199,39 @@ class RoomDraftReviewRepository @Inject constructor(
             if (freshEntity == null) {
                 DraftContentUpdateResult.NotFound
             } else {
+                val now = System.currentTimeMillis()
                 val editedModel = DraftApprovalGuard.onDraftContentEdited(
                     freshEntity.toModel().copy(text = newText),
                 )
                 val updatedEntity = freshEntity.copy(
                     text = editedModel.text,
                     approved = editedModel.approved,
-                    updatedAtMillis = System.currentTimeMillis(),
+                    updatedAtMillis = now,
                 )
                 draftDao.upsert(updatedEntity)
-                DraftContentUpdateResult.Updated(updatedEntity.toModel())
+                val savedDraft = updatedEntity.toModel()
+                try {
+                    // Nếu bản nháp tồn tại từ trước khi có lịch sử phiên bản, lưu bản chụp gốc trước bản mới.
+                    if (freshEntity.text.isNotBlank() && draftVersionStore.getVersions(draftId).isEmpty()) {
+                        draftVersionStore.recordVersion(
+                            draftId = draftId,
+                            text = freshEntity.text,
+                            source = DraftVersionSource.INITIAL,
+                            createdAtMillis = freshEntity.updatedAtMillis,
+                        )
+                    }
+                    draftVersionStore.recordVersion(
+                        draftId = draftId,
+                        text = editedModel.text,
+                        source = source,
+                        createdAtMillis = now,
+                    )
+                    DraftContentUpdateResult.Updated(savedDraft)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (historyError: Exception) {
+                    DraftContentUpdateResult.UpdatedWithoutHistory(savedDraft, historyError)
+                }
             }
         }
     } catch (ce: CancellationException) {

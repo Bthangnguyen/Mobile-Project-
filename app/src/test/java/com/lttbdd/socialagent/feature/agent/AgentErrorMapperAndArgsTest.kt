@@ -20,6 +20,10 @@ class AgentErrorMapperAndArgsTest {
     fun `maps known channel and llm failure codes to dedicated string resources`() {
         assertEquals(R.string.agent_error_timeout, AgentErrorMapper.toMessageRes(ChannelFailureReason.TIMEOUT))
         assertEquals(
+            R.string.agent_error_interrupted,
+            AgentErrorMapper.toMessageRes(AgentErrorMapper.INTERRUPTED_BY_SYSTEM),
+        )
+        assertEquals(
             R.string.agent_error_timeout,
             AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.TIMEOUT)),
         )

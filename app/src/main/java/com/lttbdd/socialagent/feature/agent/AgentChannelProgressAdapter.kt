@@ -3,7 +3,6 @@ package com.lttbdd.socialagent.feature.agent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.annotation.ColorRes
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
@@ -64,7 +63,7 @@ class AgentChannelProgressAdapter(
             binding.viewAgentProgress.setBriefStatus(briefStatus)
             binding.viewAgentProgress.setStatuses(item.stepStatuses)
 
-            // Khung nội dung stream trực tiếp
+            // Khung nội dung stream trực tiếp: hiển thị nhãn theo bước đang thực hiện (activeStep)
             binding.tvStreamLabel.setText(streamLabelRes(item))
             if (item.streamedContent.isNotEmpty()) {
                 binding.tvStreamContent.text = item.streamedContent
@@ -82,7 +81,7 @@ class AgentChannelProgressAdapter(
                 binding.layoutImagePromptPreview.visibility = View.GONE
             }
 
-            // Thông báo lỗi kênh hoặc lỗi lưu Room
+            // Thông báo lỗi kênh, lỗi lưu Room, hoặc cảnh báo thiếu lịch sử phiên bản
             val errorText = when {
                 item.status == ChannelRunStatus.FAILED -> {
                     val reasonText = context.getString(AgentErrorMapper.toMessageRes(item.failureReasonCode))
@@ -99,6 +98,7 @@ class AgentChannelProgressAdapter(
                 }
 
                 item.draftSaveError -> context.getString(R.string.agent_error_save_draft_failed)
+                item.historySaveWarning -> context.getString(R.string.agent_error_history_save_failed)
                 else -> null
             }
 
@@ -134,16 +134,6 @@ class AgentChannelProgressAdapter(
         }
 
         @StringRes
-        private fun streamLabelRes(item: ChannelProgressUiState): Int = when {
-            item.status == ChannelRunStatus.DONE -> R.string.agent_stream_final_content
-            item.streamingStep == AgentStep.OUTLINE -> R.string.agent_stream_step_outline
-            item.streamingStep == AgentStep.DRAFT -> R.string.agent_stream_step_draft
-            item.streamingStep == AgentStep.SELF_REVIEW -> R.string.agent_stream_step_self_review
-            item.status == ChannelRunStatus.FAILED -> R.string.agent_stream_stopped_on_error
-            else -> R.string.agent_stream_waiting_output
-        }
-
-        @StringRes
         private fun stepTitleRes(step: AgentStep): Int = when (step) {
             AgentStep.OUTLINE -> R.string.agent_step_generating_outline
             AgentStep.DRAFT -> R.string.agent_step_writing_draft
@@ -151,6 +141,28 @@ class AgentChannelProgressAdapter(
             AgentStep.IMAGE_PROMPT -> R.string.agent_step_generating_image_prompt
             AgentStep.IMAGE -> R.string.agent_step_generating_image
             AgentStep.PACKAGE -> R.string.agent_step_completing_result
+        }
+    }
+
+    internal companion object {
+        /**
+         * Xác định nhãn trạng thái stream: ưu tiên [ChannelProgressUiState.activeStep] khi kênh đang chạy
+         * để không hiển thị sai bước (ví dụ khi đã sang bước IMAGE hoặc PACKAGE sau khi SELF_REVIEW xong).
+         */
+        @StringRes
+        fun streamLabelRes(item: ChannelProgressUiState): Int = when (item.status) {
+            ChannelRunStatus.DONE -> R.string.agent_stream_final_content
+            ChannelRunStatus.FAILED -> R.string.agent_stream_stopped_on_error
+            ChannelRunStatus.WAITING -> R.string.agent_stream_waiting_output
+            ChannelRunStatus.RUNNING -> when (item.activeStep ?: item.streamingStep) {
+                AgentStep.OUTLINE -> R.string.agent_stream_step_outline
+                AgentStep.DRAFT -> R.string.agent_stream_step_draft
+                AgentStep.SELF_REVIEW -> R.string.agent_stream_step_self_review
+                AgentStep.IMAGE_PROMPT -> R.string.agent_stream_step_image_prompt
+                AgentStep.IMAGE -> R.string.agent_stream_step_image
+                AgentStep.PACKAGE -> R.string.agent_stream_step_package
+                null -> R.string.agent_stream_waiting_output
+            }
         }
     }
 

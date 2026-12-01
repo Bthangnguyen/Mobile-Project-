@@ -11,8 +11,13 @@ import com.lttbdd.socialagent.data.ai.LlmFailure
  */
 object AgentErrorMapper {
 
+    /** Mã an toàn khi hệ điều hành thu hồi tiến trình lúc phiên sinh bài chưa hoàn tất. */
+    const val INTERRUPTED_BY_SYSTEM = "INTERRUPTED_BY_SYSTEM"
+
     @StringRes
     fun toMessageRes(reasonCode: String?): Int = when (reasonCode) {
+        INTERRUPTED_BY_SYSTEM -> R.string.agent_error_interrupted
+
         ChannelFailureReason.TIMEOUT,
         ChannelFailureReason.fromLlm(LlmFailure.TIMEOUT),
         -> R.string.agent_error_timeout

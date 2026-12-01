@@ -1,5 +1,7 @@
 package com.lttbdd.socialagent.feature.agent
 
+import androidx.lifecycle.SavedStateHandle
+import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.ai.ContentAgent
 import com.lttbdd.socialagent.core.model.AgentEvent
 import com.lttbdd.socialagent.core.model.AgentStep
@@ -22,9 +24,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -58,7 +63,7 @@ class AgentProgressViewModelTest {
     fun `tracks brief ready, step progress, and multi-channel completion`() = runTest(testDispatcher) {
         val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 32)
         val agent = ControllableContentAgent(generateFlow = { events })
-        val viewModel = AgentProgressViewModel(agent, draftRepository)
+        val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
 
         val brief = sampleBrief(setOf(ChannelType.FACEBOOK, ChannelType.LINKEDIN))
         viewModel.startGeneration(brief)
@@ -146,7 +151,7 @@ class AgentProgressViewModelTest {
                     }
                 },
             )
-            val viewModel = AgentProgressViewModel(agent, draftRepository)
+            val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
 
             viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
             advanceUntilIdle()
@@ -170,6 +175,200 @@ class AgentProgressViewModelTest {
             assertEquals(1, draftRepository.savedDrafts.size)
             assertFalse(draftRepository.savedDrafts.single().approved)
         }
+
+    @Test
+    fun `restores saved draft after process death without re-running agent or overwriting user edits`() =
+        runTest(testDispatcher) {
+            var generateCalls = 0
+            val agent = ControllableContentAgent(
+                generateFlow = {
+                    generateCalls++
+                    flow {
+                        emit(AgentEvent.BriefReady("Brief ban đầu"))
+                        emit(
+                            AgentEvent.ChannelDone(
+                                Draft(
+                                    id = "brief-1-facebook",
+                                    topicId = "brief-1",
+                                    channel = ChannelType.FACEBOOK,
+                                    text = "Nội dung AI sinh ban đầu",
+                                ),
+                            ),
+                        )
+                    }
+                },
+            )
+            val persistedState = SavedStateHandle()
+            val brief = sampleBrief(setOf(ChannelType.FACEBOOK))
+
+            // 1. Phiên chạy đầu thành công
+            val firstVm = AgentProgressViewModel(agent, draftRepository, persistedState)
+            firstVm.startGeneration(brief)
+            advanceUntilIdle()
+            assertEquals(1, generateCalls)
+
+            // 2. Người dùng chỉnh sửa và duyệt bản nháp trong Room
+            draftRepository.replaceWithUserEditedAndApproved(
+                Draft(
+                    id = "brief-1-facebook",
+                    topicId = "brief-1",
+                    channel = ChannelType.FACEBOOK,
+                    text = "Nội dung người dùng đã chỉnh sửa và duyệt",
+                    approved = true,
+                ),
+            )
+
+            // 3. Mô phỏng process death: tạo ViewModel mới với cùng SavedStateHandle và Fragment gọi lại startGeneration
+            val recreatedVm = AgentProgressViewModel(agent, draftRepository, persistedState)
+            recreatedVm.startGeneration(brief)
+            advanceUntilIdle()
+
+            // Không được gọi lại LLM, không được ghi đè bản nháp người dùng đã sửa/duyệt
+            assertEquals(1, generateCalls)
+            val savedInDb = draftRepository.savedDrafts.single()
+            assertEquals("Nội dung người dùng đã chỉnh sửa và duyệt", savedInDb.text)
+            assertTrue(savedInDb.approved)
+
+            val restoredState = recreatedVm.uiState.value
+            assertEquals(AgentRunStatus.COMPLETED, restoredState.runStatus)
+            assertEquals("Brief ban đầu", restoredState.briefSummary)
+            val restoredFb = restoredState.channels.single()
+            assertEquals(ChannelRunStatus.DONE, restoredFb.status)
+            assertEquals("Nội dung người dùng đã chỉnh sửa và duyệt", restoredFb.streamedContent)
+            assertEquals("brief-1-facebook", restoredFb.savedDraftId)
+        }
+
+    @Test
+    fun `marks unfinished channels as interrupted after process death without restarting agent`() =
+        runTest(testDispatcher) {
+            var generateCalls = 0
+            val agent = ControllableContentAgent(
+                generateFlow = {
+                    generateCalls++
+                    emptyFlow()
+                },
+            )
+            // Giả lập trạng thái đã bắt đầu trước process death nhưng chưa có bản nháp nào trong Room
+            val persistedState = SavedStateHandle(
+                mapOf(
+                    AgentProgressViewModel.KEY_STARTED_BRIEF_ID to "brief-1",
+                    AgentProgressViewModel.KEY_BRIEF_SUMMARY to "Brief trước khi bị dừng",
+                ),
+            )
+            val recreatedVm = AgentProgressViewModel(agent, draftRepository, persistedState)
+            recreatedVm.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
+            advanceUntilIdle()
+
+            assertEquals(0, generateCalls)
+            val state = recreatedVm.uiState.value
+            assertEquals(AgentRunStatus.FAILED, state.runStatus)
+            val fb = state.channels.single()
+            assertEquals(ChannelRunStatus.FAILED, fb.status)
+            assertEquals(AgentErrorMapper.INTERRUPTED_BY_SYSTEM, fb.failureReasonCode)
+        }
+
+    @Test
+    fun `skips duplicate save when identical draft already exists in Room`() = runTest(testDispatcher) {
+        val preSaved = Draft(
+            id = "brief-1-facebook",
+            topicId = "brief-1",
+            channel = ChannelType.FACEBOOK,
+            text = "Bài đã lưu bởi SavingContentAgent",
+            approved = false,
+        )
+        draftRepository.seedExisting(preSaved)
+
+        val agent = ControllableContentAgent(
+            generateFlow = {
+                flow {
+                    emit(AgentEvent.BriefReady("Brief"))
+                    emit(AgentEvent.ChannelDone(preSaved))
+                }
+            },
+        )
+        val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
+        viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
+        advanceUntilIdle()
+
+        assertEquals(0, draftRepository.saveCallCount)
+        val fb = viewModel.uiState.value.channels.single()
+        assertEquals(ChannelRunStatus.DONE, fb.status)
+        assertEquals(preSaved.id, fb.savedDraftId)
+        assertFalse(fb.draftSaveError)
+    }
+
+    @Test
+    fun `throttles rapid TextDelta emissions and flushes full content after window`() = runTest(testDispatcher) {
+        var nowMillis = 1_000L
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 32)
+        val agent = ControllableContentAgent(generateFlow = { events })
+        val viewModel = AgentProgressViewModel(
+            contentAgent = agent,
+            draftReviewRepository = draftRepository,
+            savedStateHandle = SavedStateHandle(),
+            streamThrottleMillis = 80L,
+            clockMillis = { nowMillis },
+        )
+
+        val stateEmissions = mutableListOf<String>()
+        val collectJob = launch {
+            viewModel.uiState.collect { state ->
+                val text = state.channels.firstOrNull()?.streamedContent.orEmpty()
+                if (text.isNotEmpty()) stateEmissions.add(text)
+            }
+        }
+
+        viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
+        advanceUntilIdle()
+
+        events.emit(AgentEvent.StepStarted(ChannelType.FACEBOOK, AgentStep.DRAFT))
+        // Delta đầu tiên (1000ms - 0 >= 80ms) được flush ngay; 3 delta tiếp theo trong cùng cửa sổ 80ms được gom lại
+        events.emit(AgentEvent.TextDelta(ChannelType.FACEBOOK, AgentStep.DRAFT, "Một "))
+        nowMillis += 10L
+        events.emit(AgentEvent.TextDelta(ChannelType.FACEBOOK, AgentStep.DRAFT, "hai "))
+        nowMillis += 10L
+        events.emit(AgentEvent.TextDelta(ChannelType.FACEBOOK, AgentStep.DRAFT, "ba "))
+        nowMillis += 10L
+        events.emit(AgentEvent.TextDelta(ChannelType.FACEBOOK, AgentStep.DRAFT, "bốn"))
+        advanceTimeBy(20L)
+
+        // Chưa tới hạn throttle nên mới chỉ có bản flush đầu tiên
+        assertEquals("Một ", viewModel.uiState.value.channels.single().streamedContent)
+
+        nowMillis += 80L
+        advanceTimeBy(100L)
+        assertEquals("Một hai ba bốn", viewModel.uiState.value.channels.single().streamedContent)
+        assertEquals(listOf("Một ", "Một hai ba bốn"), stateEmissions)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `streamLabelRes reflects activeStep instead of stale streamingStep`() {
+        val imageStepState = ChannelProgressUiState(
+            channel = ChannelType.FACEBOOK,
+            status = ChannelRunStatus.RUNNING,
+            activeStep = AgentStep.IMAGE,
+            streamingStep = AgentStep.SELF_REVIEW,
+            streamedContent = "Bài đã tự rà xong",
+        )
+        assertEquals(
+            R.string.agent_stream_step_image,
+            AgentChannelProgressAdapter.streamLabelRes(imageStepState),
+        )
+
+        val packageStepState = imageStepState.copy(activeStep = AgentStep.PACKAGE)
+        assertEquals(
+            R.string.agent_stream_step_package,
+            AgentChannelProgressAdapter.streamLabelRes(packageStepState),
+        )
+
+        val doneState = packageStepState.copy(status = ChannelRunStatus.DONE, activeStep = null)
+        assertEquals(
+            R.string.agent_stream_final_content,
+            AgentChannelProgressAdapter.streamLabelRes(doneState),
+        )
+    }
 
     @Test
     fun `channel failure isolates error to failed channel while other channel completes`() =
@@ -203,7 +402,7 @@ class AgentProgressViewModelTest {
                     }
                 },
             )
-            val viewModel = AgentProgressViewModel(agent, draftRepository)
+            val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
 
             viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK, ChannelType.LINKEDIN)))
             advanceUntilIdle()
@@ -246,7 +445,7 @@ class AgentProgressViewModelTest {
                 }
             },
         )
-        val viewModel = AgentProgressViewModel(agent, draftRepository)
+        val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
 
         viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
         advanceUntilIdle()
@@ -279,7 +478,7 @@ class AgentProgressViewModelTest {
                 }
             },
         )
-        val viewModel = AgentProgressViewModel(agent, draftRepository)
+        val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
         val brief = sampleBrief(setOf(ChannelType.FACEBOOK))
 
         viewModel.startGeneration(brief)
@@ -300,7 +499,7 @@ class AgentProgressViewModelTest {
                 }
             },
         )
-        val viewModel = AgentProgressViewModel(agent, draftRepository)
+        val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
 
         viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
         advanceUntilIdle()
@@ -316,7 +515,7 @@ class AgentProgressViewModelTest {
     @Test
     fun `onMissingBrief sets missingBrief flag safely`() = runTest(testDispatcher) {
         val agent = ControllableContentAgent(generateFlow = { emptyFlow() })
-        val viewModel = AgentProgressViewModel(agent, draftRepository)
+        val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
 
         viewModel.onMissingBrief()
 
@@ -349,15 +548,26 @@ class AgentProgressViewModelTest {
     }
 
     private class FakeDraftReviewRepository : DraftReviewRepository {
-        val savedDrafts = mutableListOf<Draft>()
+        private val draftsFlow = MutableStateFlow<List<Draft>>(emptyList())
+        val savedDrafts: List<Draft> get() = draftsFlow.value
+        var saveCallCount: Int = 0
         var failOnSave: Boolean = false
 
-        override fun observeDrafts(): Flow<List<Draft>> = emptyFlow()
+        fun seedExisting(draft: Draft) {
+            draftsFlow.value = draftsFlow.value.filterNot { it.id == draft.id } + draft
+        }
+
+        fun replaceWithUserEditedAndApproved(draft: Draft) {
+            draftsFlow.value = draftsFlow.value.filterNot { it.id == draft.id } + draft
+        }
+
+        override fun observeDrafts(): Flow<List<Draft>> = draftsFlow
 
         override suspend fun saveAgentDraft(draft: Draft): Result<Draft> {
+            saveCallCount++
             if (failOnSave) return Result.failure(IllegalStateException("Disk full"))
             val sanitized = DraftApprovalGuard.sanitizeAgentDraft(draft)
-            savedDrafts.add(sanitized)
+            draftsFlow.value = draftsFlow.value.filterNot { it.id == sanitized.id } + sanitized
             return Result.success(sanitized)
         }
 

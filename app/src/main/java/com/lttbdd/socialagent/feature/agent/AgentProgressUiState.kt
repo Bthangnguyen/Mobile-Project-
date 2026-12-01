@@ -32,13 +32,15 @@ data class ChannelProgressUiState(
     val activeStep: AgentStep? = null,
     /** Nội dung đang stream hoặc nội dung cuối cùng của bài viết sau khi hoàn tất. */
     val streamedContent: String = "",
-    /** Bước tương ứng với [streamedContent] để hiển thị nhãn ngữ cảnh cho người dùng. */
+    /** Bước tương ứng với [streamedContent] để biết nội dung đang được giữ lại để hiển thị. */
     val streamingStep: AgentStep? = null,
     /** Mô tả ảnh được stream ở bước [AgentStep.IMAGE_PROMPT], tách riêng để không ghi đè nội dung bài viết. */
     val imageDescriptionPreview: String = "",
     /** ID bản nháp đã lưu vào Room (luôn ở trạng thái chưa duyệt) để mở màn hình duyệt bài. */
     val savedDraftId: String? = null,
     val draftSaveError: Boolean = false,
+    /** Bản nháp đã lưu thành công vào Room nhưng không ghi được mục lịch sử phiên bản (#62). */
+    val historySaveWarning: Boolean = false,
     val failureReasonCode: String? = null,
     val failedStep: AgentStep? = null,
     val totalTokens: Int = 0,

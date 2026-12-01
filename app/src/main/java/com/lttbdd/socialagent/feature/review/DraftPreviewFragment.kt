@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Màn hình xem trước bài viết theo giao diện từng kênh (Facebook Page / LinkedIn),
- * sửa tay nội dung và đếm ký tự theo giới hạn kênh (F4, Issue #34).
+ * sửa tay nội dung và đếm ký tự theo giới hạn kênh (F4, Issue #34), xem và sửa alt text của ảnh (Issue #64).
  */
 @AndroidEntryPoint
 class DraftPreviewFragment : Fragment() {
@@ -123,6 +123,14 @@ class DraftPreviewFragment : Fragment() {
 
         binding.btnSaveEdits.setOnClickListener {
             viewModel.onSaveClicked()
+        }
+
+        binding.etImageAltText.doAfterTextChanged { editable ->
+            viewModel.onAltTextChanged(editable?.toString().orEmpty())
+        }
+
+        binding.btnSaveAltText.setOnClickListener {
+            viewModel.onSaveAltTextClicked()
         }
 
         binding.btnVersionHistory.setOnClickListener {
@@ -215,7 +223,7 @@ class DraftPreviewFragment : Fragment() {
         binding.loadingIndicator.isVisible = state.isLoading
         binding.emptyStateNotFound.isVisible = !state.isLoading && state.isDraftNotFound
         binding.contentContainer.isVisible = !state.isLoading && !state.isDraftNotFound
-        unsavedChangesBackCallback.isEnabled = state.hasUnsavedChanges
+        unsavedChangesBackCallback.isEnabled = state.hasUnsavedChanges || state.hasUnsavedAltTextChanges
 
         if (state.isLoading || state.isDraftNotFound) return
 
@@ -266,6 +274,41 @@ class DraftPreviewFragment : Fragment() {
         // Nút Khôi phục và Lưu chỉnh sửa
         binding.btnResetEdits.isEnabled = state.hasUnsavedChanges && !state.isRewritingParagraph
         binding.btnSaveEdits.isEnabled = state.canSave && state.hasUnsavedChanges
+
+        renderImageAltText(state)
+    }
+
+    /** Phần alt text của ảnh (Issue #64): chỉ hiện khi bản nháp có ảnh. */
+    private fun renderImageAltText(state: DraftPreviewUiState) {
+        // TalkBack đọc alt text ĐÃ LƯU (nội dung sẽ đăng kèm ảnh), không đọc bản đang gõ dở.
+        // Chưa có alt text thì đọc mô tả chung.
+        binding.ivDraftImage.contentDescription =
+            state.draft?.imageAltText ?: getString(R.string.preview_draft_image)
+        binding.cardImageAltText.isVisible = state.hasImage
+        if (!state.hasImage) return
+
+        binding.tvAltTextMissing.isVisible = state.isAltTextMissing
+        binding.etImageAltText.isEnabled = !state.isEditingLockedByPublishing
+        // Đồng bộ ô nhập alt text (tránh nhảy con trỏ khi người dùng đang gõ)
+        if (binding.etImageAltText.text?.toString() != state.editedAltText) {
+            binding.etImageAltText.setText(state.editedAltText)
+        }
+        binding.layoutImageAltText.error = state.altTextErrorRes?.let { getString(it) }
+
+        val count = state.altTextCount
+        binding.tvAltTextCount.text = getString(
+            R.string.preview_char_count_format,
+            count.currentLength,
+            count.maxChars,
+        )
+        binding.tvAltTextCount.setTextColor(ContextCompat.getColor(requireContext(), count.level.colorRes()))
+        binding.btnSaveAltText.isEnabled = state.canSaveAltText
+    }
+
+    private fun CharacterLimitLevel.colorRes(): Int = when (this) {
+        CharacterLimitLevel.NORMAL -> R.color.brand_on_surface_variant
+        CharacterLimitLevel.NEAR_LIMIT -> R.color.brand_warning
+        CharacterLimitLevel.EXCEEDED -> R.color.brand_error
     }
 
     private fun renderParagraphRewriteSection(state: DraftPreviewUiState) {
@@ -353,12 +396,7 @@ class DraftPreviewFragment : Fragment() {
             status.currentLength,
             status.maxChars,
         )
-        val colorRes = when (status.level) {
-            CharacterLimitLevel.NORMAL -> R.color.brand_on_surface_variant
-            CharacterLimitLevel.NEAR_LIMIT -> R.color.brand_warning
-            CharacterLimitLevel.EXCEEDED -> R.color.brand_error
-        }
-        binding.tvCharCount.setTextColor(ContextCompat.getColor(requireContext(), colorRes))
+        binding.tvCharCount.setTextColor(ContextCompat.getColor(requireContext(), status.level.colorRes()))
 
         if (status.isOverLimit) {
             binding.tvCharExcess.text = getString(

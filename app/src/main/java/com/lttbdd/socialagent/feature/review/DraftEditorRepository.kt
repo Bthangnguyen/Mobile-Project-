@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.review.DraftContentUpdateResult
 import com.lttbdd.socialagent.data.review.DraftReviewRepository
+import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -40,6 +41,13 @@ interface DraftEditorRepository {
      * rồi ủy quyền ghi và thu hồi duyệt qua [DraftReviewRepository.updateDraftContent] (#33).
      */
     suspend fun saveEditedDraft(draftId: String, newText: String): DraftSaveResult
+
+    /**
+     * Lưu alt text người dùng sửa cho ảnh của bản nháp (Issue #64). `null` hoặc chuỗi trắng nghĩa là không có alt
+     * text. Kiểm tra như [saveEditedDraft] (chặn khi có bài đang đăng, vượt [ImageAltTextRules.MAX_CHARS]) rồi uỷ
+     * quyền ghi, thu hồi duyệt và ghi lịch sử qua [DraftReviewRepository.updateImageAltText].
+     */
+    suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult
 }
 
 @Singleton
@@ -69,18 +77,36 @@ class RoomDraftEditorRepository @Inject constructor(
             if (DraftCharacterCounter.evaluate(newText, freshEntity.channel).isOverLimit) {
                 return DraftSaveResult.BlockedOverLimit
             }
-            when (val updateResult = draftReviewRepository.updateDraftContent(draftId, newText)) {
-                is DraftContentUpdateResult.Updated -> DraftSaveResult.Saved(updateResult.draft)
-                is DraftContentUpdateResult.UpdatedWithoutHistory ->
-                    DraftSaveResult.SavedWithoutHistory(updateResult.draft, updateResult.cause)
-                DraftContentUpdateResult.EmptyContent -> DraftSaveResult.BlockedBlankContent
-                DraftContentUpdateResult.NotFound -> DraftSaveResult.NotFound
-                is DraftContentUpdateResult.StorageError -> DraftSaveResult.StorageError(updateResult.cause)
-            }
+            draftReviewRepository.updateDraftContent(draftId, newText).toSaveResult()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             DraftSaveResult.StorageError(e)
         }
+    }
+
+    override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {
+        return try {
+            draftDao.getById(draftId) ?: return DraftSaveResult.NotFound
+            if (hasActivePublishingPosts(draftId)) {
+                return DraftSaveResult.BlockedByActivePublish
+            }
+            if (ImageAltTextRules.isOverLimit(altText)) {
+                return DraftSaveResult.BlockedOverLimit
+            }
+            draftReviewRepository.updateImageAltText(draftId, altText).toSaveResult()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            DraftSaveResult.StorageError(e)
+        }
+    }
+
+    private fun DraftContentUpdateResult.toSaveResult(): DraftSaveResult = when (this) {
+        is DraftContentUpdateResult.Updated -> DraftSaveResult.Saved(draft)
+        is DraftContentUpdateResult.UpdatedWithoutHistory -> DraftSaveResult.SavedWithoutHistory(draft, cause)
+        DraftContentUpdateResult.EmptyContent -> DraftSaveResult.BlockedBlankContent
+        DraftContentUpdateResult.NotFound -> DraftSaveResult.NotFound
+        is DraftContentUpdateResult.StorageError -> DraftSaveResult.StorageError(cause)
     }
 }

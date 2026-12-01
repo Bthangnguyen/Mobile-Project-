@@ -310,6 +310,16 @@
     <string name="preview_discard_action">Bỏ thay đổi</string>
     <string name="preview_stay_action">Ở lại</string>
     <string name="preview_action_history">Lịch sử phiên bản</string>
+    <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
+    <string name="preview_alt_text_title">Alt text cho ảnh</string>
+    <string name="preview_alt_text_helper">Trình đọc màn hình sẽ đọc to mô tả này. Alt text được viết từ mô tả ảnh chứ không phải từ chính bức ảnh, nên hãy kiểm tra xem có khớp với ảnh không.</string>
+    <string name="preview_alt_text_missing">Chưa có alt text. Bạn có thể tự nhập bên dưới.</string>
+    <string name="preview_alt_text_hint">Mô tả ngắn nội dung ảnh (để trống nếu không cần)</string>
+    <string name="preview_alt_text_error_over_limit">Alt text quá dài. Hãy rút gọn cho vừa giới hạn.</string>
+    <string name="preview_alt_text_action_save">Lưu alt text</string>
+    <string name="preview_alt_text_save_success">Đã lưu alt text. Cần duyệt lại trước khi đăng bài.</string>
+    <string name="preview_alt_text_save_success_without_history">Đã lưu alt text và thu hồi duyệt, nhưng không ghi được mục lịch sử phiên bản.</string>
+    <string name="preview_alt_text_save_failed">Không thể lưu alt text. Vui lòng thử lại.</string>
 
     <!-- Feature F4: Lịch sử phiên bản bản nháp (Issue #62) -->
     <string name="history_header_title">Lịch sử phiên bản</string>
@@ -334,6 +344,7 @@
     <string name="history_load_error_message">Đã xảy ra lỗi khi tải lịch sử bản nháp. Vui lòng mở lại và thử lại.</string>
     <string name="history_load_failed">Không thể tải lịch sử phiên bản bản nháp. Vui lòng thử lại.</string>
     <string name="history_publishing_locked_warning">Bản nháp đang có bài chờ đăng hoặc đang đăng nên tạm khóa khôi phục phiên bản.</string>
+    <string name="history_alt_text_format">Alt text: %1$s</string>
 
     <!-- Feature F4: Cảnh báo nội dung trước khi đăng (Issue #65) -->
     <string name="warning_banner_title">Cảnh báo trước khi đăng</string>

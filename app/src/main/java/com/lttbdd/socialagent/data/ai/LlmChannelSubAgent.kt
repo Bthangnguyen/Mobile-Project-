@@ -12,6 +12,7 @@ import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.LlmTask
 import com.lttbdd.socialagent.core.model.TokenUsage
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -31,6 +32,9 @@ import kotlinx.serialization.json.put
  *   Vi phạm tìm thấy ở bản nháp được giao cho LLM sửa; bài đã rà vẫn vi phạm thì kênh lỗi với
  *   [ChannelFailureReason.CHANNEL_RULES_VIOLATED] (người dùng chạy lại riêng kênh này).
  * - Sinh ảnh giao cho [imageGenerator] (#28); mặc định không sinh ảnh và bản nháp không kèm ảnh.
+ * - Đóng gói: có ảnh thì gọi LLM thêm một lần để viết alt text từ mô tả ảnh, theo ngôn ngữ của bài (#64).
+ *   Token của lần gọi này nằm trong StepFinished của bước Đóng gói. Alt text lỗi hoặc không hợp lệ thì
+ *   `imageAltText = null` và kênh vẫn xong; không có ảnh thì không gọi LLM.
  * - Kết thúc bằng [AgentEvent.ChannelDone] với bản nháp CHƯA duyệt: không bao giờ tự đăng (F4).
  * - Lỗi được ném cho orchestrator ([ContentAgentImpl]) đổi thành mã an toàn; không bắt CancellationException
  *   nên huỷ collect sẽ huỷ cả request LLM đang chạy.
@@ -71,16 +75,50 @@ class LlmChannelSubAgent(
         emit(AgentEvent.StepFinished(channel, AgentStep.IMAGE, image?.usage ?: TokenUsage.ZERO))
 
         emit(AgentEvent.StepStarted(channel, AgentStep.PACKAGE))
+        val altText = if (image != null) altText(imageDescription, context.brief.language) else AltTextResult.NONE
         val result = Draft(
             id = draftId(context.brief.id, channel),
             topicId = context.brief.id,
             channel = channel,
             text = post,
             imageUri = image?.uri,
+            imageAltText = altText.text,
             approved = false,
         )
-        emit(AgentEvent.StepFinished(channel, AgentStep.PACKAGE, TokenUsage.ZERO))
+        emit(AgentEvent.StepFinished(channel, AgentStep.PACKAGE, altText.usage))
         emit(AgentEvent.ChannelDone(result))
+    }
+
+    /**
+     * Sinh alt text cho ảnh từ mô tả ảnh (Issue #64), gọi đúng một request LLM.
+     *
+     * Alt text là phần phụ: LLM lỗi hoặc kết quả không qua [ImageAltText.validate] thì trả `text = null` để kênh
+     * vẫn xong với bài và ảnh đầy đủ. Không phát TextDelta vì kết quả có thể bị loại sau khi kiểm tra.
+     * CancellationException (kể cả timeout) được ném lại để giữ bảo đảm huỷ của orchestrator.
+     */
+    private suspend fun altText(imageDescription: String, language: ContentLanguage): AltTextResult {
+        val text = StringBuilder()
+        var usage: TokenUsage? = null
+        try {
+            llm.streamChat(ImageAltText.request(imageDescription, language)).collect { chunk ->
+                text.append(chunk.delta)
+                chunk.usage?.let { usage = it }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Không giữ chi tiết lỗi: thông báo của exception có thể chứa URL hoặc key.
+            return AltTextResult(text = null, usage = usage ?: TokenUsage.ZERO)
+        }
+        // Token đã tốn vẫn được báo kể cả khi kết quả bị loại.
+        return AltTextResult(ImageAltText.validate(text.toString()), usage ?: TokenUsage.ZERO)
+    }
+
+    private data class AltTextResult(val text: String?, val usage: TokenUsage) {
+        companion object {
+            /** Không có ảnh: không gọi LLM, không tốn token. */
+            val NONE = AltTextResult(text = null, usage = TokenUsage.ZERO)
+        }
     }
 
     /**

@@ -12,11 +12,16 @@ import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import com.lttbdd.socialagent.data.review.PrePublishWarning
 import com.lttbdd.socialagent.data.review.PrePublishWarningAnalyzer
+import com.lttbdd.socialagent.feature.review.hook.OpeningLine
+import com.lttbdd.socialagent.feature.review.hook.OpeningLineSuggester
+import com.lttbdd.socialagent.feature.review.hook.OpeningOptionUi
+import com.lttbdd.socialagent.feature.review.hook.OpeningSuggestionUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,17 +35,24 @@ import javax.inject.Inject
 /**
  * ViewModel quản lý xem trước theo giao diện từng kênh, chỉnh sửa thủ công và đếm ký tự
  * theo giới hạn [ChannelType.maxChars] (F4, Issue #34), viết lại từng đoạn và sinh lại ảnh
- * qua hợp đồng [ContentAgent] (F4, Issue #35), cùng xem và sửa alt text của ảnh (Issue #64).
+ * qua hợp đồng [ContentAgent] (F4, Issue #35), cùng xem và sửa alt text của ảnh (Issue #64)
+ * và gợi ý 3 phương án câu mở đầu (Issue #63).
  */
 @HiltViewModel
 class DraftPreviewViewModel @Inject constructor(
     private val repository: DraftEditorRepository,
     private val contentAgent: ContentAgent,
+    private val openingLineSuggester: OpeningLineSuggester,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DraftPreviewUiState())
     val uiState: StateFlow<DraftPreviewUiState> = _uiState.asStateFlow()
+
+    private val _openingSuggestion = MutableStateFlow<OpeningSuggestionUiState>(OpeningSuggestionUiState.Hidden)
+
+    /** Trạng thái hộp chọn câu mở đầu (#63); giữ trong ViewModel nên xoay màn hình không gọi lại LLM. */
+    val openingSuggestion: StateFlow<OpeningSuggestionUiState> = _openingSuggestion.asStateFlow()
 
     private val _events = Channel<DraftPreviewEvent>(Channel.BUFFERED)
     val events: Flow<DraftPreviewEvent> = _events.receiveAsFlow()
@@ -50,6 +62,16 @@ class DraftPreviewViewModel @Inject constructor(
 
     /** Lần lưu alt text đang chạy (#64), dùng để bỏ qua lần bấm "Lưu alt text" thứ hai khi lần đầu chưa xong. */
     private var altTextSaveJob: Job? = null
+
+    private var openingJob: Job? = null
+
+    /** Các phương án đã hiển thị, gửi kèm khi sinh lại để LLM đưa ra câu khác. */
+    private var shownOpeningOptions: List<String> = emptyList()
+
+    /** Nội dung trước và sau lần thay câu mở đầu gần nhất, dùng cho nút Hoàn tác. */
+    private var openingUndo: OpeningUndo? = null
+
+    private data class OpeningUndo(val textBefore: String, val textAfter: String)
 
     init {
         loadDraft()
@@ -570,6 +592,40 @@ class DraftPreviewViewModel @Inject constructor(
     }
 
     /**
+     * Sinh 3 phương án câu mở đầu cho nội dung đang soạn (#63). Dùng cho cả nút Gợi ý, Thử lại
+     * và Sinh 3 phương án khác. Mỗi lần gọi đúng một request LLM; đang có request chạy thì bỏ qua.
+     * Prompt theo kênh thật của bản nháp (`draft.channel`), không theo tab xem trước.
+     */
+    fun onSuggestOpeningClicked() {
+        val current = _uiState.value
+        val draft = current.draft ?: return
+        if (!current.canSuggestOpening || openingJob?.isActive == true) return
+
+        val sourceText = current.editedText
+        val currentOpening = OpeningLine.find(sourceText)
+        val avoid = shownOpeningOptions
+        setOpeningSuggestion(OpeningSuggestionUiState.Loading(currentOpening))
+        openingJob = viewModelScope.launch {
+            val result = try {
+                val options = openingLineSuggester.suggest(sourceText, draft.channel, avoid)
+                // Đã đóng hộp chọn trong lúc chờ thì không cập nhật state nữa.
+                ensureActive()
+                shownOpeningOptions = options
+                OpeningSuggestionUiState.Ready(
+                    currentOpening = currentOpening,
+                    options = options.map { option -> toOptionUi(sourceText, draft, option) },
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                // Không hiển thị chi tiết lỗi: thông điệp có thể chứa dữ liệu nhà cung cấp.
+                OpeningSuggestionUiState.Error(currentOpening)
+            }
+            setOpeningSuggestion(result)
+        }
+    }
+
+    /**
      * Lưu alt text của ảnh (Issue #64), tách khỏi nút lưu nội dung bài. Alt text trống được lưu thành `null`.
      * Lưu thành công thì bản nháp bị thu hồi duyệt; nội dung bài đang sửa dở (nếu có) được giữ nguyên.
      */
@@ -608,6 +664,68 @@ class DraftPreviewViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Thay câu mở đầu trong ô soạn thảo bằng phương án thứ [index]. KHÔNG ghi DB, không duyệt, không đăng:
+     * người dùng vẫn phải bấm Lưu, và lưu đi qua [DraftEditorRepository.saveEditedDraft] như sửa tay.
+     */
+    fun onOpeningSelected(index: Int) {
+        val ready = _openingSuggestion.value as? OpeningSuggestionUiState.Ready ?: return
+        val option = ready.options.getOrNull(index) ?: return
+        val current = _uiState.value
+        val draft = current.draft ?: return
+        // Đang viết lại đoạn (#35) thì onTextChanged bỏ qua mọi thay đổi: không báo "đã thay" khi thực ra chưa thay.
+        if (current.isEditingLockedByPublishing || current.isRewritingParagraph) return
+
+        val newText = OpeningLine.replace(current.editedText, option.text)
+        if (DraftCharacterCounter.evaluate(newText, draft.channel).isOverLimit) return
+
+        openingUndo = OpeningUndo(textBefore = current.editedText, textAfter = newText)
+        hideOpeningSuggestions()
+        onTextChanged(newText)
+        _events.trySend(DraftPreviewEvent.OpeningReplaced)
+    }
+
+    /**
+     * Hoàn tác lần thay câu mở đầu gần nhất. Nếu người dùng đã sửa tiếp sau khi thay thì bỏ qua,
+     * để không ghi đè phần vừa sửa.
+     */
+    fun onUndoOpeningReplace() {
+        val undo = openingUndo ?: return
+        val current = _uiState.value
+        // Đang viết lại đoạn (#35) thì ô soạn thảo không nhận thay đổi: giữ lại undo, không làm gì.
+        if (current.isRewritingParagraph) return
+        openingUndo = null
+        if (current.editedText != undo.textAfter) return
+        onTextChanged(undo.textBefore)
+    }
+
+    /** Đóng hộp chọn (Giữ nguyên, vuốt xuống, bấm ra ngoài): huỷ request LLM đang chạy nếu có. */
+    fun onOpeningSuggestionDismissed() {
+        openingJob?.cancel()
+        openingJob = null
+        hideOpeningSuggestions()
+    }
+
+    private fun hideOpeningSuggestions() {
+        setOpeningSuggestion(OpeningSuggestionUiState.Hidden)
+        shownOpeningOptions = emptyList()
+    }
+
+    /** Đổi trạng thái gợi ý và cập nhật [DraftPreviewUiState.isSuggestingOpening] (tắt nút khi đang sinh). */
+    private fun setOpeningSuggestion(state: OpeningSuggestionUiState) {
+        _openingSuggestion.value = state
+        _uiState.update { it.copy(isSuggestingOpening = state is OpeningSuggestionUiState.Loading) }
+    }
+
+    private fun toOptionUi(sourceText: String, draft: Draft, option: String): OpeningOptionUi =
+        OpeningOptionUi(
+            text = option,
+            characterCount = DraftCharacterCounter.countCharacters(option),
+            exceedsChannelLimit = DraftCharacterCounter
+                .evaluate(OpeningLine.replace(sourceText, option), draft.channel)
+                .isOverLimit,
+        )
 
     private fun onAltTextSaved(saved: Draft, @StringRes messageRes: Int) {
         val savedAltText = saved.imageAltText.orEmpty()
@@ -726,6 +844,7 @@ class DraftPreviewViewModel @Inject constructor(
             selectedParagraphIndex = clampedParagraphIndex,
             isRewritingParagraph = isRewritingParagraph,
             isRegeneratingImage = isRegeneratingImage,
+            isSuggestingOpening = _openingSuggestion.value is OpeningSuggestionUiState.Loading,
             hasImage = hasImage,
             isAltTextMissing = hasImage && savedAltText == null,
             editedAltText = editedAltText,

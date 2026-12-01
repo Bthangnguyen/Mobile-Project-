@@ -120,6 +120,8 @@ internal class DraftImageFiles(private val context: Context) : SaveGeneratedImag
                 val uri = try {
                     FileProvider.getUriForFile(context, authority, file)
                 } catch (_: IllegalArgumentException) {
+                    // Chỉ xảy ra trên JVM Windows (FileProvider so đường dẫn bằng `/`). URI dựng tay trùng định dạng
+                    // FileProvider tạo cho file nằm thẳng trong `draft_images`; DraftImageProvider chỉ nhận đúng dạng này.
                     Uri.Builder()
                         .scheme("content")
                         .authority(authority)
@@ -157,19 +159,31 @@ internal fun drawChannelTemplate(canvas: Canvas, request: ChannelImageRequest) {
     if (wide) canvas.drawCircle(canvas.width - 60f, 25f, 124f, paint)
     else canvas.drawRoundRect(inset, 106f, canvas.width - inset, 118f, 6f, 6f, paint)
 
-    val width = (canvas.width - inset * 2).toInt()
-    val title = request.title.ifBlank { request.postText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
-    val heading = templateText(title, width, if (wide) 64f else 92f, 3, true)
-    val excerpt = request.postText.removePrefix(title).trim()
-    val summary = templateText(excerpt, width, if (wide) 34f else 46f, 3, false)
+    val (heading, summary) = templateBlocks(request, (canvas.width - inset * 2).toInt())
 
     canvas.save()
     canvas.clipRect(inset, top, canvas.width - inset, canvas.height - inset)
     canvas.translate(inset, top)
     heading.draw(canvas)
-    canvas.translate(0f, heading.height + 28f)
+    canvas.translate(0f, heading.height + TEMPLATE_BLOCK_GAP)
     summary.draw(canvas)
     canvas.restore()
+}
+
+/** Khoảng cách giữa tiêu đề và đoạn tóm tắt trong template. */
+internal const val TEMPLATE_BLOCK_GAP = 28f
+
+/**
+ * Tiêu đề và đoạn tóm tắt của template, mỗi khối tối đa 3 dòng nên chiều cao có giới hạn với mọi nội dung.
+ * Tách riêng để test kiểm tra tổng chiều cao không vượt vùng an toàn (clipRect sẽ cắt mất chữ nếu vượt).
+ */
+internal fun templateBlocks(request: ChannelImageRequest, width: Int): Pair<StaticLayout, StaticLayout> {
+    val wide = request.layout == ChannelImage.FACEBOOK
+    val title = request.title.ifBlank { request.postText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
+    val heading = templateText(title, width, if (wide) 64f else 92f, 3, true)
+    val excerpt = request.postText.removePrefix(title).trim()
+    val summary = templateText(excerpt, width, if (wide) 34f else 46f, 3, false)
+    return heading to summary
 }
 
 private fun templateText(text: String, width: Int, size: Float, maxLines: Int, bold: Boolean): StaticLayout {

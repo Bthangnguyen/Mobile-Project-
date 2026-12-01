@@ -23,13 +23,20 @@ class DraftImageTemplateTest {
             val bitmap = Bitmap.createBitmap(layout.width, layout.height, Bitmap.Config.ARGB_8888)
             try {
                 val title = "Tiếng Việt có dấu và tiêu đề dài ".repeat(60)
-                val request = ChannelImageRequest("topic", channel, "Coffee", "Một đoạn nội dung có dấu để xem trước.", title)
+                val body = "Một đoạn nội dung có dấu để xem trước, đủ dài để chiếm hết số dòng tối đa. ".repeat(40)
+                val request = ChannelImageRequest("topic", channel, "Coffee", body, title)
                 drawChannelTemplate(Canvas(bitmap), request)
                 assertEquals(layout.width, bitmap.width)
                 assertEquals(layout.height, bitmap.height)
 
                 val inset = if (channel == ChannelType.FACEBOOK) 72 else 104
                 val top = if (channel == ChannelType.FACEBOOK) 100 else 258
+                // clipRect giấu chữ tràn nên kiểm pixel là chưa đủ: tổng chiều cao hai khối chữ phải nằm gọn trong vùng.
+                val (heading, summary) = templateBlocks(request, layout.width - inset * 2)
+                assertEquals(3, heading.lineCount)
+                assertEquals(3, summary.lineCount)
+                val textHeight = heading.height + TEMPLATE_BLOCK_GAP + summary.height
+                assertTrue("$channel: $textHeight", textHeight <= layout.height - inset - top)
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
                 var whiteTextPixels = 0

@@ -22,13 +22,14 @@ class ProviderImageApiTest {
     fun openAiSendsLandscapeRequestAndReadsBase64Image() = runTest {
         val http = FakeHttp("""{"data":[{"b64_json":"AQID"}]}""")
         val api = ProviderImageApi(http.client)
-        val configuration = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-2.5-flare")
+        val configuration = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-1")
 
         val bytes = api.generate(configuration, "test-key", request(ChannelType.FACEBOOK))
 
         assertArrayEquals(byteArrayOf(1, 2, 3), bytes)
         assertEquals("https://api.openai.com/v1/images/generations", http.request.url.toString())
         assertEquals("Bearer test-key", http.request.header("Authorization"))
+        assertEquals("gpt-image-1", http.body()["model"].textOrNull())
         assertEquals("1536x1024", http.body()["size"].textOrNull())
         assertTrue(http.body()["prompt"].textOrNull().orEmpty().contains("Warm, approachable"))
     }
@@ -58,7 +59,7 @@ class ProviderImageApiTest {
     @Test
     fun rejectsHttpErrorsAndMalformedBase64() = runTest {
         val request = request(ChannelType.FACEBOOK)
-        val config = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-2.5-flare")
+        val config = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-1")
         val unavailable = FakeHttp("""{"data":[{"b64_json":"AQID"}]}""", status = 503)
         val malformed = FakeHttp("""{"data":[{"b64_json":"%%%"}]}""")
 
@@ -76,7 +77,7 @@ class ProviderImageApiTest {
         assertNull(api.generate(LlmModelConfiguration(LlmProvider.ANTHROPIC, "model"), "test-key", request))
         assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENROUTER, "model"), "test-key", request))
         assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENAI, "dall-e-3"), "test-key", request))
-        assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-2.5-flare"), "khóa", request))
+        assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-1"), "khóa", request))
     }
 
     private fun request(channel: ChannelType) =

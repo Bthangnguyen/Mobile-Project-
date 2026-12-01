@@ -29,7 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DraftImagesTest {
-    private val configuration = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-2.5-flare")
+    private val configuration = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-1")
     private val title = "Cà phê và những câu chuyện"
 
     @Test
@@ -71,6 +71,47 @@ class DraftImagesTest {
         assertEquals("content://template/FACEBOOK", images(api = api, config = null).create(draft))
         assertEquals("content://template/FACEBOOK", images(api = api, key = null).create(draft))
         assertEquals(0, apiCalls)
+    }
+
+    @Test
+    fun demoModeRendersTheTemplateWithoutReadingTheKeyOrCallingTheApi() = runTest {
+        var apiCalls = 0
+        var keyReads = 0
+        var demo = true
+        val images = DraftImages(
+            LlmConfigurationSource { configuration },
+            ApiKeySource { keyReads++; "test-key" },
+            ImageApi { _, _, _ -> apiCalls++; byteArrayOf(1, 2, 3) },
+            SaveGeneratedImage { _, request -> "content://generated/${request.channel}" },
+            RenderImageTemplate { "content://template/${it.channel}" },
+            timeoutMillis = 100,
+            remoteAllowed = { !demo },
+        )
+        val draft = request(ChannelType.LINKEDIN)
+
+        assertEquals("content://template/LINKEDIN", images.create(draft))
+        assertEquals(0, apiCalls)
+        assertEquals(0, keyReads)
+
+        // Không đọc được trạng thái Demo thì vẫn dựng template, không gửi request có phí.
+        val unknownMode = DraftImages(
+            LlmConfigurationSource { configuration },
+            ApiKeySource { keyReads++; "test-key" },
+            ImageApi { _, _, _ -> apiCalls++; byteArrayOf(1, 2, 3) },
+            SaveGeneratedImage { _, _ -> error("Unexpected storage") },
+            RenderImageTemplate { "content://template/${it.channel}" },
+            timeoutMillis = 100,
+            remoteAllowed = { throw IOException("demo flag unavailable") },
+        )
+        assertEquals("content://template/LINKEDIN", unknownMode.create(draft))
+        assertEquals(0, apiCalls)
+        assertEquals(0, keyReads)
+
+        // Tắt Demo thì lần sinh kế tiếp gọi API ngay, không cần tạo lại DraftImages.
+        demo = false
+        assertEquals("content://generated/LINKEDIN", images.create(draft))
+        assertEquals(1, apiCalls)
+        assertEquals(1, keyReads)
     }
 
     @Test

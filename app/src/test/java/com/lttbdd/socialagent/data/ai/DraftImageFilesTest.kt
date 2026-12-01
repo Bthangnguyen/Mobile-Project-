@@ -142,6 +142,24 @@ class DraftImageFilesTest {
         checkDiscardWarningsFromFailingProvider()
     }
 
+    @Test
+    fun providerRejectsPathsOutsideTheDraftImageDirectory() {
+        // Trên thiết bị, thư mục đã có sau ảnh đầu tiên; thiếu nó thì hệ điều hành không giải được `draft-images/..`.
+        File(context.filesDir, "draft-images").mkdirs()
+        val secret = File(context.filesDir, "secret.txt").apply { writeText("secret") }
+        val authority = "${context.packageName}.draft-images"
+        try {
+            for (path in listOf("..%2Fsecret.txt", "..%2F..%2Ffiles%2Fsecret.txt", "draft-1.jpg%2F..%2F..%2Fsecret.txt")) {
+                val uri = Uri.parse("content://$authority/draft_images/$path")
+                assertTrue(path, runCatching { context.contentResolver.openInputStream(uri)?.close() }.isFailure)
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                assertTrue(path, secret.exists())
+            }
+        } finally {
+            secret.delete()
+        }
+    }
+
     private suspend fun checkDiscardWarningsFromFailingProvider() {
         val invalidUri = IllegalArgumentException("Invalid URI")
         val denied = SecurityException("Permission denied")

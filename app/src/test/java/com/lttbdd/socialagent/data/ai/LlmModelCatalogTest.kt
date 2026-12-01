@@ -55,7 +55,7 @@ class LlmModelCatalogTest {
         )
         assertEquals(
             ModelValidation.INCOMPATIBLE_WITH_TASK,
-            LlmModelCatalog.validate(LlmProvider.OPENAI, LlmTask.CLASSIFY_COMMENT, "gpt-image-2.5-flare"),
+            LlmModelCatalog.validate(LlmProvider.OPENAI, LlmTask.CLASSIFY_COMMENT, "gpt-image-1"),
         )
     }
 
@@ -113,15 +113,17 @@ class LlmModelCatalogTest {
     }
 
     @Test
-    fun `OpenAI image generation accepts GPT Image snapshots and rejects retired image models`() {
-        for (id in listOf("dall-e-3", "dall-e-2", "gpt-image-1", "my-model")) {
+    fun `OpenAI image generation accepts every GPT Image id and rejects DALL-E or non image models`() {
+        for (id in listOf("dall-e-3", "dall-e-2", "my-model")) {
             assertEquals(id, ModelValidation.INCOMPATIBLE_WITH_TASK,
                 LlmModelCatalog.validate(LlmProvider.OPENAI, LlmTask.GENERATE_IMAGE, id))
         }
-        assertEquals(
-            ModelValidation.VALID,
-            LlmModelCatalog.validate(LlmProvider.OPENAI, LlmTask.GENERATE_IMAGE, "gpt-image-2.5-flare-2026-09-08"),
-        )
+        // gpt-image-1 là model gợi ý trong danh mục; ID gpt-image-* ngoài danh mục (snapshot) cũng hợp lệ.
+        for (id in listOf("gpt-image-1", "gpt-image-1-2025-04-15")) {
+            assertEquals(id, ModelValidation.VALID,
+                LlmModelCatalog.validate(LlmProvider.OPENAI, LlmTask.GENERATE_IMAGE, id))
+        }
+        assertEquals(listOf("gpt-image-1"), LlmModelCatalog.suggestions(LlmProvider.OPENAI, LlmTask.GENERATE_IMAGE))
     }
 
     @Test

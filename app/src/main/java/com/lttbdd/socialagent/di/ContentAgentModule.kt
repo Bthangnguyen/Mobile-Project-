@@ -12,6 +12,7 @@ import com.lttbdd.socialagent.data.ai.LlmConfigurationSource
 import com.lttbdd.socialagent.data.ai.ProviderImageApi
 import com.lttbdd.socialagent.data.ai.SavingContentAgent
 import com.lttbdd.socialagent.data.ai.llmChannelSubAgents
+import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.review.DraftReviewRepository
 import dagger.Module
 import dagger.Provides
@@ -33,6 +34,7 @@ object ContentAgentModule {
         llm: LlmClient,
         configurations: LlmConfigurationSource,
         keys: ApiKeySource,
+        demoMode: DemoModeStore,
     ): ContentAgent {
         val http = OkHttpClient.Builder()
             .followRedirects(false)
@@ -41,9 +43,19 @@ object ContentAgentModule {
             .readTimeout(90, TimeUnit.SECONDS)
             .build()
         val files = DraftImageFiles(context)
-        val images = DraftImages(configurations, keys, ProviderImageApi(http), files, files)
+        // Chế độ Demo (#73): phần chữ đã đi qua DemoAwareLlmClient; phần ảnh cũng không được gọi API có phí.
+        val images = DraftImages(
+            configurations,
+            keys,
+            ProviderImageApi(http),
+            files,
+            files,
+            remoteAllowed = { !demoMode.isEnabled() },
+        )
         val agent = ContentAgentImpl(
             subAgents = llmChannelSubAgents(llm, images),
+            // regenerateImage dùng thân bài làm mô tả ảnh và nằm ngoài phiên lưu của SavingContentAgent:
+            // bên gọi phải lưu Draft mới qua saveAgentDraft để ảnh cũ được dọn, nếu không ảnh mới sẽ mồ côi.
             createImage = { draft ->
                 images.create(ChannelImageRequest(draft.topicId, draft.channel, draft.text, draft.text))
             },

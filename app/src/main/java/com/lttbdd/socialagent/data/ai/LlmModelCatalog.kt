@@ -52,7 +52,7 @@ object LlmModelCatalog {
         LlmProvider.OPENAI to listOf(
             ModelOption("gpt-6-luna", textTasks),
             ModelOption("gpt-6.1-terra", setOf(LlmTask.WRITE_POST)),
-            ModelOption("gpt-image-2.5-flare", imageTasks),
+            ModelOption("gpt-image-1", imageTasks),
         ),
     )
 
@@ -95,9 +95,11 @@ object LlmModelCatalog {
         return if (known == null || task in known.tasks) ModelValidation.VALID else ModelValidation.INCOMPATIBLE_WITH_TASK
     }
 
-    /** Endpoint sinh ảnh dùng các model GPT Image còn hỗ trợ, kể cả ID snapshot. */
-    internal fun supportsOpenAiImage(model: String): Boolean =
-        model.startsWith("gpt-image-") && model != "gpt-image-1"
+    /**
+     * Adapter OpenAI chỉ gửi request dạng GPT Image (`size`, đọc `b64_json`) nên nhận mọi ID `gpt-image-*`,
+     * kể cả ID snapshot. Chặn `dall-e-*` và model khác vì cần `size`/`response_format` khác mà adapter chưa gửi.
+     */
+    internal fun supportsOpenAiImage(model: String): Boolean = model.startsWith("gpt-image-")
 
     /** Chỉ áp dụng cho model hợp lệ nhưng ngoài danh mục; model trong danh mục đã được [validate] chặn nếu sai. */
     fun warning(provider: LlmProvider, task: LlmTask, modelId: String): ModelWarning? {

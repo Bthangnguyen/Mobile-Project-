@@ -96,8 +96,9 @@ Lựa chọn lưu bền vững trong DataStore (`social_agent_task_models`), ch�
 - **Khả năng dùng cho loại việc:** model trong danh mục dùng khai báo sẵn, sai loại việc thì **chặn**
   (`INCOMPATIBLE_WITH_TASK`). Model ngoài danh mục **không bị chặn**, chỉ trả cảnh báo
   `ModelWarning.POSSIBLY_INCOMPATIBLE_WITH_TASK` (vẫn lưu, UI hiện `models_msg_saved_warning`) khi tên không khớp loại
-  việc. Dấu hiệu model ảnh: ID chứa `image`, `imagen` hoặc `dall-e`. Đây là heuristic, không xác nhận tài khoản có
-  quyền dùng model.
+  việc. Dấu hiệu model ảnh: ID chứa `image` hoặc `imagen`. Đây là heuristic, không xác nhận tài khoản có
+  quyền dùng model. **Ngoại lệ (#28):** sinh ảnh với OpenAI chỉ nhận ID `gpt-image-*` (model gợi ý `gpt-image-1`),
+  ID khác (kể cả `dall-e-*`) bị chặn vì adapter ảnh chưa gửi đúng `size`/`response_format` cho các model đó.
 - **Key:** `ProviderKeyAvailability` chỉ hỏi `ApiKeyStore.status(provider) == CONFIGURED`, không đọc nội dung key.
   UI khóa provider chưa có key và dẫn tới màn API key.
 - **UI:** `feature/models/` (Cài đặt → Chọn model). Danh mục model gợi ý là cấu hình trong `LlmModelCatalog`,

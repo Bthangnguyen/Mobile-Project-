@@ -521,6 +521,51 @@ class AgentProgressViewModelTest {
         assertEquals(AgentRunStatus.IDLE, viewModel.uiState.value.runStatus)
     }
 
+    @Test
+    fun `channelDone with historyWriteFailed on pre-saved draft shows warning, keeps draft openable, and skips duplicate save`() =
+        runTest(testDispatcher) {
+            val preSavedDraft = Draft(
+                id = "draft-fb-history-warn",
+                topicId = "brief-1",
+                channel = ChannelType.FACEBOOK,
+                text = "Bài viết Facebook đã được SavingContentAgent lưu",
+                approved = false,
+            )
+            draftRepository.seedExisting(preSavedDraft)
+
+            val agent = ControllableContentAgent(
+                generateFlow = {
+                    flow {
+                        emit(AgentEvent.StepStarted(ChannelType.FACEBOOK, AgentStep.PACKAGE))
+                        emit(
+                            AgentEvent.StepFinished(
+                                channel = ChannelType.FACEBOOK,
+                                step = AgentStep.PACKAGE,
+                                usage = TokenUsage(0, 0, 0.0),
+                            ),
+                        )
+                        emit(
+                            AgentEvent.ChannelDone(
+                                draft = preSavedDraft,
+                                historyWriteFailed = true,
+                            ),
+                        )
+                    }
+                },
+            )
+            val viewModel = AgentProgressViewModel(agent, draftRepository, SavedStateHandle())
+
+            viewModel.startGeneration(sampleBrief(setOf(ChannelType.FACEBOOK)))
+            advanceUntilIdle()
+
+            val fb = viewModel.uiState.value.channels.single()
+            assertEquals(ChannelRunStatus.DONE, fb.status)
+            assertTrue(fb.historySaveWarning)
+            assertFalse(fb.draftSaveError)
+            assertEquals(preSavedDraft.id, fb.savedDraftId)
+            assertEquals(0, draftRepository.saveCallCount)
+        }
+
     private fun sampleBrief(channels: Set<ChannelType>) = TopicBrief(
         id = "brief-1",
         topic = "Ra mắt tính năng AI mới",

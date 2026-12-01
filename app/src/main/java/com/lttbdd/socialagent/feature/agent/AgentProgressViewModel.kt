@@ -264,18 +264,17 @@ class AgentProgressViewModel internal constructor(
                 }
 
                 // Không ghi đè bản nháp đã được người dùng duyệt, và không lưu đúp nếu pipeline đã lưu cùng nội dung.
-                val skipSave = existingDraft != null && (
-                    existingDraft.approved ||
-                        (existingDraft.text == event.draft.text && existingDraft.imageUri == event.draft.imageUri)
-                    )
+                val existingToReuse = existingDraft?.takeIf {
+                    it.approved || (it.text == event.draft.text && it.imageUri == event.draft.imageUri)
+                }
 
-                var savedDraftId: String? = existingDraft?.id
+                var savedDraftId: String? = existingToReuse?.id
                 var draftSaveError = false
-                var historySaveWarning = false
+                var historySaveWarning = event.historyWriteFailed
                 var finalDisplayText = event.draft.text
 
-                if (skipSave && existingDraft != null) {
-                    finalDisplayText = existingDraft.text
+                if (existingToReuse != null) {
+                    finalDisplayText = existingToReuse.text
                 } else {
                     val saveResult = draftReviewRepository.saveAgentDraft(event.draft)
                     val savedDraft = saveResult.getOrNull()

@@ -53,7 +53,12 @@ class OkHttpSseTransport(
                     close(
                         when {
                             response == null -> LlmException(LlmFailure.NETWORK)
-                            !response.isSuccessful -> httpFailure(response.code)
+                            !response.isSuccessful -> {
+                                val errorBody = runCatching {
+                                    response.peekBody(MAX_ERROR_BODY_BYTES).string()
+                                }.getOrNull()
+                                httpFailure(response.code, errorBody)
+                            }
                             t is IOException -> LlmException(LlmFailure.NETWORK)
                             else -> LlmException(LlmFailure.INVALID_RESPONSE)
                         },
@@ -62,5 +67,10 @@ class OkHttpSseTransport(
             },
         )
         awaitClose { source.cancel() }
+    }
+
+    private companion object {
+        /** Chỉ đọc tối đa 16 KB body lỗi để nhận diện mã chặn chính sách, tránh tốn bộ nhớ. */
+        const val MAX_ERROR_BODY_BYTES = 16_384L
     }
 }

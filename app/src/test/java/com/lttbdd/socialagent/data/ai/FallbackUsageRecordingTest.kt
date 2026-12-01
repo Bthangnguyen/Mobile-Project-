@@ -13,6 +13,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.sse.EventSource
+import okhttp3.sse.EventSourceListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -154,6 +161,65 @@ class FallbackUsageRecordingTest {
 
         assertEquals("gemini", chunks.joinToString("") { it.delta })
         assertEquals(1, gemini.calls)
+    }
+
+    @Test
+    fun `pre-stream HTTP 403 with policy violation code is blocked and never switches to backup`() = runTest {
+        main.set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna"))
+        val transport = failingHttpTransport(
+            status = 403,
+            body = """{"error":{"code":"misalignment_policy_violation","message":"blocked"}}""",
+        )
+        val routed = FallbackLlmClient(
+            configurations = main,
+            selector = CatalogFallbackProviderSelector(availability),
+            router = { source -> RoutingLlmClient(source, keys, setOf(gemini, OpenAiClient(transport)), recorder) },
+            preference = preference,
+        )
+
+        expectFailure(LlmFailure.CONTENT_BLOCKED) { routed.streamChat(chatRequest()).toList() }
+        assertEquals("HTTP 403 do chặn chính sách không được gửi sang Gemini", 0, gemini.calls)
+        assertTrue(recorder.records.isEmpty())
+    }
+
+    @Test
+    fun `pre-stream HTTP 403 without policy code still maps to PERMISSION and switches to backup`() = runTest {
+        main.set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna"))
+        val transport = failingHttpTransport(
+            status = 403,
+            body = """{"error":{"code":"permission_denied","message":"forbidden"}}""",
+        )
+        val routed = FallbackLlmClient(
+            configurations = main,
+            selector = CatalogFallbackProviderSelector(availability),
+            router = { source -> RoutingLlmClient(source, keys, setOf(gemini, OpenAiClient(transport)), recorder) },
+            preference = preference,
+        )
+
+        val chunks = routed.streamChat(chatRequest()).toList()
+
+        assertEquals("gemini", chunks.joinToString("") { it.delta })
+        assertEquals(1, gemini.calls)
+    }
+
+    /** Transport thật (`OkHttpSseTransport`) với `EventSource.Factory` giả trả phản hồi HTTP lỗi trước khi mở stream. */
+    private fun failingHttpTransport(status: Int, body: String): SseTransport {
+        val factory = EventSource.Factory { request: Request, listener: EventSourceListener ->
+            val source = object : EventSource {
+                override fun request(): Request = request
+                override fun cancel() = Unit
+            }
+            val response = Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(status)
+                .message("Error")
+                .body(body.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            listener.onFailure(source, null, response)
+            source
+        }
+        return OkHttpSseTransport(factory)
     }
 
     private data class Recorded(val task: LlmTask, val configuration: LlmModelConfiguration, val usage: TokenUsage)

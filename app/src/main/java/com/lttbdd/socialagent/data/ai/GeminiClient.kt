@@ -69,7 +69,7 @@ class GeminiClient(private val transport: SseTransport) : ProviderAdapter {
             val event = parseEvent(data)
             event.optionalObject("error")?.let { error ->
                 val status = (error["code"] as? JsonPrimitive)?.content?.toIntOrNull()
-                throw if (status != null) httpFailure(status) else LlmException(LlmFailure.PROVIDER)
+                throw if (status != null) httpFailure(status) else LlmException(LlmFailure.UNCLASSIFIED)
             }
             val block = event.optionalObject("promptFeedback")?.get("blockReason").textOrNull()
             if (block != null && block != "BLOCK_REASON_UNSPECIFIED") {

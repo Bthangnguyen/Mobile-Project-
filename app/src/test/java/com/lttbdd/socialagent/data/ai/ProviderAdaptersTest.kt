@@ -178,7 +178,7 @@ class ProviderAdaptersTest {
             """{"type":"response.failed","response":{"error":{"code":"invalid_image_url"}}}""" to
                 LlmFailure.INVALID_REQUEST,
             """{"type":"error","code":"context_length_exceeded"}""" to LlmFailure.INVALID_REQUEST,
-            """{"type":"response.failed","response":{"error":{"code":"something_new"}}}""" to LlmFailure.PROVIDER,
+            """{"type":"response.failed","response":{"error":{"code":"something_new"}}}""" to LlmFailure.UNCLASSIFIED,
         )
         for ((frame, failure) in fixtures) {
             expectFailure(failure) {

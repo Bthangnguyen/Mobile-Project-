@@ -73,7 +73,7 @@ class FallbackLlmClientTest {
     @Test
     fun `request, configuration, network and blocked content errors never switch`() = runTest {
         val kept = LlmFailure.entries - FallbackLlmClient.FALLBACK_FAILURES
-        assertTrue(LlmFailure.NETWORK in kept && LlmFailure.CONTENT_BLOCKED in kept && LlmFailure.PROVIDER in kept)
+        assertTrue(LlmFailure.NETWORK in kept && LlmFailure.CONTENT_BLOCKED in kept && LlmFailure.UNCLASSIFIED in kept)
         kept.forEach { failure ->
             primary.failure = failure
             expectFailure(failure) { stream() }
@@ -155,7 +155,7 @@ class FallbackLlmClientTest {
     @Test
     fun `classify and reply never switch on errors that are not the provider's fault`() = runTest {
         val kept = LlmFailure.entries - FallbackLlmClient.FALLBACK_FAILURES
-        assertTrue(LlmFailure.NETWORK in kept && LlmFailure.CONTENT_BLOCKED in kept && LlmFailure.PROVIDER in kept)
+        assertTrue(LlmFailure.NETWORK in kept && LlmFailure.CONTENT_BLOCKED in kept && LlmFailure.UNCLASSIFIED in kept)
         kept.forEach { failure ->
             primary.failure = failure
             expectFailure(failure) { client.classifyComment(comment) }

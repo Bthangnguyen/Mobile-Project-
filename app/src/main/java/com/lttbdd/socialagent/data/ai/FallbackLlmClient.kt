@@ -110,8 +110,8 @@ class FallbackLlmClient(
 
     companion object {
         /**
-         * Lỗi đã xác định rõ thuộc phía nhà cung cấp chính: nhà cung cấp khác có thể vẫn trả lời được.
-         * Không gồm [LlmFailure.PROVIDER] (mã lỗi lạ/chưa phân loại) để tránh gửi lại prompt đã bị chặn sang bên thứ ba.
+         * Lỗi đã xác định rõ thuộc phía nhà cung cấp chính (khớp AC #72): nhà cung cấp khác có thể vẫn trả lời được.
+         * Lỗi lạ/chưa phân loại ([LlmFailure.UNCLASSIFIED]) không nằm trong danh sách này để tránh gửi lại prompt bị chặn.
          */
         val FALLBACK_FAILURES: Set<LlmFailure> = setOf(
             LlmFailure.SERVER,
@@ -119,6 +119,7 @@ class FallbackLlmClient(
             LlmFailure.TIMEOUT,
             LlmFailure.AUTHENTICATION,
             LlmFailure.PERMISSION,
+            LlmFailure.PROVIDER,
         )
     }
 }

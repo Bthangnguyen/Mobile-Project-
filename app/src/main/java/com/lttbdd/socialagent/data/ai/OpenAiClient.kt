@@ -91,16 +91,14 @@ class OpenAiClient(private val transport: SseTransport) : ProviderAdapter {
  * và có thể chuyển nội dung đã bị chặn sang bên thứ ba.
  */
 internal fun openAiStreamFailure(code: String?): LlmFailure = when {
-    code == null -> LlmFailure.PROVIDER
+    code == null -> LlmFailure.UNCLASSIFIED
     code == "invalid_api_key" -> LlmFailure.AUTHENTICATION
     code == "rate_limit_exceeded" || code == "insufficient_quota" -> LlmFailure.RATE_LIMIT
     code == "server_error" -> LlmFailure.SERVER
     code == "vector_store_timeout" -> LlmFailure.TIMEOUT
-    code == "invalid_prompt" || code == "content_filter" ||
-        code.endsWith("_policy") || code.endsWith("_policy_violation") ->
-        LlmFailure.CONTENT_BLOCKED
+    isContentPolicyCode(code) -> LlmFailure.CONTENT_BLOCKED
     code.startsWith("invalid_") || code.startsWith("image_") || code == "context_length_exceeded" ||
         code == "empty_image_file" || code == "unsupported_image_media_type" || code == "failed_to_download_image" ->
         LlmFailure.INVALID_REQUEST
-    else -> LlmFailure.PROVIDER
+    else -> LlmFailure.UNCLASSIFIED
 }

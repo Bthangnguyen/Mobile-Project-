@@ -657,6 +657,20 @@ class ChannelRepositoryNetworkTest {
     }
 
     @Test
+    fun reconnectStoresOnlyTheReadScopesActuallyReturnedByBff() = runTest {
+        linkedInHandler()
+        repository.connectLinkedInViaBff("initial", "state", "verifier").getOrThrow()
+        val oldToken = store.storage["LINKEDIN_abc123"]!!
+        assertEquals("openid,profile,w_member_social", oldToken.scope)
+        linkedInHandler(tokenResponse = 200 to """{"access_token":"new-test-token","expires_in":3600,"scope":"openid profile w_member_social r_member_social_feed"}""")
+        repository.connectLinkedInViaBff("new-exchange", "new-state", "new-verifier", "abc123").getOrThrow()
+        val newToken = store.storage["LINKEDIN_abc123"]!!
+        assertEquals("openid profile w_member_social r_member_social_feed", newToken.scope)
+        assertEquals("new-test-token", newToken.accessToken)
+        assertFalse(newToken.scope.orEmpty().contains("r_organization_social_feed"))
+    }
+
+    @Test
     fun linkedInRejectsExplicitlyExpiredTokensBeforeFetchingProfile() = runTest {
         linkedInHandler(tokenResponse = 200 to """{"access_token":"old","expires_in":0}""")
 

@@ -10,7 +10,10 @@ import com.lttbdd.socialagent.core.model.CommentStatus
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.comments.CommentInboxRepository
 import com.lttbdd.socialagent.data.comments.CommentPageCursor
+import com.lttbdd.socialagent.data.comments.CommentSync
+import com.lttbdd.socialagent.data.comments.CommentSyncResult
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -252,8 +255,58 @@ class CommentInboxViewModelTest {
         assertEquals(CommentInboxEmptyState.NO_RESULTS, inbox.uiState.value.emptyState)
     }
 
-    private fun TestScope.openInbox(dao: FakeCommentDao): CommentInboxViewModel {
-        val inbox = CommentInboxViewModel(CommentInboxRepository(dao))
+    @Test
+    fun refreshKeepsFilteredCachedRowsAndShowsNewMatchingCommentsEvenOnPartialFailure() = runTest {
+        val dao = FakeCommentDao(commentCount = 1)
+        val completion = CompletableDeferred<CommentSyncResult>()
+        var refreshes = 0
+        val inbox = openInbox(dao) {
+            refreshes++
+            completion.await()
+        }
+        inbox.selectChannel(ChannelType.FACEBOOK)
+        inbox.selectPost(facebookPost)
+        inbox.selectStatus(CommentStatus.NEW)
+        advanceUntilIdle()
+        val before = inbox.uiState.value
+        assertEquals(listOf("0"), before.comments.map { it.id })
+
+        inbox.refreshComments()
+        inbox.refreshComments()
+        advanceUntilIdle()
+        assertTrue(inbox.uiState.value.isRefreshing)
+        assertEquals(before.comments, inbox.uiState.value.comments)
+        assertEquals(1, refreshes)
+
+        dao.comments.update { listOf(comment(-1, 2)) + it }
+        completion.complete(CommentSyncResult(hasFailures = true, shouldRetry = true))
+        advanceUntilIdle()
+
+        val after = inbox.uiState.value
+        assertFalse(after.isRefreshing)
+        assertTrue(after.hasSyncError)
+        assertEquals(before.filter, after.filter)
+        assertEquals(listOf("-1", "0"), after.comments.map { it.id })
+    }
+
+    @Test
+    fun missingReadAccessShowsHandoffWithoutReportingSyncFailure() = runTest {
+        val inbox = openInbox(FakeCommentDao(commentCount = 1)) {
+            CommentSyncResult(handedOff = true)
+        }
+        inbox.refreshComments()
+        advanceUntilIdle()
+        assertTrue(inbox.uiState.value.syncHandedOff)
+        assertFalse(inbox.uiState.value.hasSyncError)
+        assertFalse(inbox.uiState.value.isRefreshing)
+        assertEquals(1, inbox.uiState.value.comments.size)
+    }
+
+    private fun TestScope.openInbox(
+        dao: FakeCommentDao,
+        sync: CommentSync = CommentSync { CommentSyncResult() },
+    ): CommentInboxViewModel {
+        val inbox = CommentInboxViewModel(CommentInboxRepository(dao), sync)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { inbox.uiState.collect {} }
         advanceUntilIdle()
         return inbox

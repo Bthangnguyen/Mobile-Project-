@@ -47,6 +47,14 @@ val linkedinBffUrl = System.getenv("LINKEDIN_BFF_URL")
     ?: localProperties.getProperty("LINKEDIN_BFF_URL")
     ?: "SOCIAL_AGENT_LINKEDIN_BFF_URL"
 
+// Chỉ bật sau khi app được LinkedIn phê duyệt các quyền này. Token cũ cần kết nối lại.
+val linkedinCommentReadScopes = (System.getenv("LINKEDIN_COMMENT_READ_SCOPES")
+    ?: localProperties.getProperty("LINKEDIN_COMMENT_READ_SCOPES") ?: "")
+    .split(Regex("[,\\s]+")).filter(String::isNotBlank).distinct()
+require(linkedinCommentReadScopes.all { it in setOf("r_member_social_feed", "r_organization_social_feed") }) {
+    "LINKEDIN_COMMENT_READ_SCOPES contains an unsupported scope"
+}
+
 android {
     namespace = "com.lttbdd.socialagent"
     compileSdk = 36
@@ -66,6 +74,8 @@ android {
         buildConfigField("String", "FACEBOOK_CLIENT_TOKEN", "\"$facebookClientToken\"")
         buildConfigField("String", "LINKEDIN_MEMBER_CLIENT_ID", "\"$linkedinMemberClientId\"")
         buildConfigField("String", "LINKEDIN_BFF_URL", "\"$linkedinBffUrl\"")
+
+        buildConfigField("String", "LINKEDIN_COMMENT_READ_SCOPES", "\"${linkedinCommentReadScopes.joinToString(" ")}\"")
 
         resValue("string", "facebook_app_id", facebookAppId)
         resValue("string", "facebook_client_token", facebookClientToken)
@@ -126,6 +136,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
+    implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.hilt.work)
     ksp(libs.hilt.androidx.compiler)

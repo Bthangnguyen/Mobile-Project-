@@ -139,7 +139,7 @@
     <string name="cap_li_publish_ok">Ready to publish via POST /rest/posts (w_organization_social / w_member_social granted)</string>
     <string name="cap_li_publish_no_perm">Missing required permission: w_organization_social or w_member_social</string>
     <string name="cap_li_read_comments_ok">Ready to read comments via GET /rest/socialActions/{urn}/comments (r_organization_social_feed granted)</string>
-    <string name="cap_li_read_comments_handed_off">Not available through the API for this app (needs LinkedIn Community Management API approval); Social Agent notifies you and you read comments on LinkedIn yourself</string>
+    <string name="cap_li_read_comments_handed_off">LinkedIn restricts comment read access. Until the app is approved and a new connection grants access, read comments directly on LinkedIn.</string>
     <string name="cap_li_reply_ok">Ready to reply via POST /rest/socialActions/{urn}/comments (w_organization_social_feed granted)</string>
     <string name="cap_li_reply_handed_off">Not available through the API for this app (needs LinkedIn Community Management API approval); Social Agent notifies you and you reply on LinkedIn yourself</string>
     <string name="cap_li_mention_handed_off">Mention needs the target person/organization URN and there is no API to look it up; Social Agent hands it off and you add the mention yourself</string>
@@ -281,6 +281,7 @@
     <string name="review_publish_already_queued">This draft is already waiting in the publishing queue.</string>
     <string name="review_publish_in_progress">This draft is being published or waiting for you to confirm its result.</string>
     <string name="review_publish_already_published">This draft has already been published.</string>
+    <string name="review_publish_destination_required">Connect exactly one eligible account for this channel, then try again. LinkedIn publishing supports Member accounts only; Organization publishing is not supported. Other eligible channels can still be queued.</string>
 
     <!-- Feature F4: Channel Preview, Manual Edit & Character Counter (Issue #34) -->
     <string name="preview_header_title">Preview &amp; Edit Draft</string>
@@ -439,6 +440,8 @@
     <string name="publish_error_storage">Could not save to the device storage.</string>
     <string name="publish_error_unknown">The channel returned an error.</string>
     <string name="publish_status_action_failed">Could not update the publishing queue. Please try again.</string>
+    <string name="publish_status_some_destinations_required">Some drafts could not be queued. Connect exactly one eligible account for each channel and try again. LinkedIn supports Member publishing only; Organization publishing is not supported.</string>
+
     <!-- #72: tự chuyển nhà cung cấp phụ -->
     <string name="models_fallback_title">Backup provider</string>
     <string name="models_fallback_switch">Switch to the backup provider when the main one fails</string>
@@ -466,7 +469,11 @@
     <string name="comment_inbox_retry">Retry</string>
     <string name="comment_inbox_empty">No comments yet.</string>
     <string name="comment_inbox_no_results">No comments match these filters.</string>
+    <string name="comment_inbox_refresh">Refresh</string>
+    <string name="comment_inbox_sync_failed">Some comments could not be synced. Saved comments are still available.</string>
     <string name="comment_inbox_load_failed">Could not load comments.</string>
+    <string name="comment_inbox_sync_handed_off">Some posts require read access or a verified publishing account. Check their comments directly on Facebook or LinkedIn.</string>
+    <string name="channel_status_linkedin_read_reconnect">Reconnect to request approved comment read access. LinkedIn must grant the permission in the new token.</string>
 
     <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) -->
     <string name="usage_title">Tokens &amp; cost</string>

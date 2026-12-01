@@ -10,8 +10,10 @@ import com.lttbdd.socialagent.core.model.CommentStatus
 import com.lttbdd.socialagent.data.comments.CommentInboxFilter
 import com.lttbdd.socialagent.data.comments.CommentInboxRepository
 import com.lttbdd.socialagent.data.comments.CommentPageCursor
+import com.lttbdd.socialagent.data.comments.CommentSync
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class CommentInboxState(
     val filter: CommentInboxFilter = CommentInboxFilter(),
@@ -38,6 +41,9 @@ data class CommentInboxState(
     internal val after: CommentPageCursor? = null,
     val hasMore: Boolean = false,
     val hasError: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val hasSyncError: Boolean = false,
+    val syncHandedOff: Boolean = false,
 ) {
     val hasFilters: Boolean get() = filter.channel != null || filter.post != null || filter.status != null
 
@@ -56,12 +62,17 @@ enum class CommentInboxEmptyState { NO_COMMENTS, NO_RESULTS, ERROR }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class CommentInboxViewModel @Inject constructor(repository: CommentInboxRepository) : ViewModel() {
+class CommentInboxViewModel @Inject constructor(
+    repository: CommentInboxRepository,
+    private val commentSync: CommentSync,
+) : ViewModel() {
     private val request = MutableStateFlow(InboxRequest())
 
     private val retry = MutableStateFlow(0)
 
-    val uiState: StateFlow<CommentInboxState> = retry.flatMapLatest {
+    private val refresh = MutableStateFlow(RefreshState())
+
+    private val inbox = retry.flatMapLatest {
         val posts = request.map { it.filter.channel }.distinctUntilChanged().flatMapLatest { channel ->
             flow<List<CommentPostPreview>?> {
                 emitAll(repository.observePostPreviews(channel))
@@ -105,7 +116,33 @@ class CommentInboxViewModel @Inject constructor(repository: CommentInboxReposito
         }.onStart {
             emit(CommentInboxState(filter = request.value.filter, after = request.value.after))
         }
+    }
+
+    val uiState: StateFlow<CommentInboxState> = combine(inbox, refresh) { inbox, refresh ->
+        inbox.copy(isRefreshing = refresh.running, hasSyncError = refresh.hasError, syncHandedOff = refresh.handedOff)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CommentInboxState())
+
+    fun refreshComments() {
+        val current = refresh.value
+        if (current.running || !refresh.compareAndSet(current, RefreshState(running = true))) return
+        viewModelScope.launch {
+            var hasError = false
+            var handedOff = false
+            try {
+                val result = commentSync.sync()
+                hasError = result.hasFailures
+                handedOff = result.handedOff
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                hasError = true
+            } finally {
+                refresh.value = RefreshState(hasError = hasError, handedOff = handedOff)
+            }
+        }
+    }
+
+    private data class RefreshState(val running: Boolean = false, val hasError: Boolean = false, val handedOff: Boolean = false)
 
     fun selectChannel(channel: ChannelType?) = updateFilter {
         copy(channel = channel, post = post?.takeIf { channel == null || it.channel == channel })

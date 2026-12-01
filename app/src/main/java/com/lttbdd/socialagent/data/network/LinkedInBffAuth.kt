@@ -13,7 +13,11 @@ object LinkedInBffAuth {
 
     const val AUTHORIZATION_ENDPOINT = "https://www.linkedin.com/oauth/v2/authorization"
 
-    /** Quyền xin khi đăng nhập; scope thật nhận về nằm trong phản hồi của BFF và được lưu theo token. */
+    /**
+     * Quyền đăng nhập và đăng bài. Quyền đọc bình luận Member cần LinkedIn cấp riêng;
+     * cấu hình LINKEDIN_COMMENT_READ_SCOPES bổ sung yêu cầu OAuth sau khi app được duyệt.
+     * Đồng bộ vẫn kiểm tra scope thật trong token và bàn giao thủ công khi thiếu quyền.
+     */
     const val SCOPE = "openid profile w_member_social"
 
     /** Địa chỉ BFF chuyển hướng trình duyệt về app; phải trùng `APP_REDIRECT_URI` ở máy chủ và intent-filter trong Manifest. */
@@ -39,15 +43,35 @@ object LinkedInBffAuth {
     /** Redirect URI đăng ký ở LinkedIn Developer Portal và gửi trong request đăng nhập. */
     fun bffRedirectUri(baseUrl: String): String = normalizeBaseUrl(baseUrl) + CALLBACK_PATH
 
+    /** Danh sách được cấu hình chỉ là yêu cầu OAuth, không chứng minh token đã được cấp quyền. */
+    fun requestedScope(readScopes: String): String {
+        val scopes = parseScopes(readScopes)
+        require(scopes.all { it in READ_SCOPES }) { "Unsupported LinkedIn comment read scope" }
+        return (listOf(SCOPE) + scopes.sorted()).joinToString(" ")
+    }
+
+    fun needsReadReconnect(accountId: String, granted: String?, configured: String): Boolean {
+        val required = if (accountId.startsWith("urn:li:organization")) {
+            "r_organization_social_feed"
+        } else "r_member_social_feed"
+        return required in parseScopes(configured) && required !in parseScopes(granted)
+    }
+
+    private fun parseScopes(raw: String?) = raw.orEmpty().split(Regex("[,\\s]+"))
+        .filter(String::isNotBlank).toSet()
+
+    private val READ_SCOPES = setOf("r_member_social_feed", "r_organization_social_feed")
+
     fun authorizationUrl(
         clientId: String,
         baseUrl: String,
         state: String,
+        readScopes: String = "",
     ): String = AUTHORIZATION_ENDPOINT + "?" + listOf(
         "response_type" to "code",
         "client_id" to clientId,
         "redirect_uri" to bffRedirectUri(baseUrl),
-        "scope" to SCOPE,
+        "scope" to requestedScope(readScopes),
         "state" to state,
     ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
 }

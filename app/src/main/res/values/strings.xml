@@ -248,7 +248,7 @@
     <string name="compose_channel_facebook">Facebook Page</string>
     <string name="compose_channel_linkedin">LinkedIn</string>
     <string name="action_continue">Continue</string>
-    <string name="compose_submit_success">Brief created successfully</string>
+    <string name="compose_submit_success">Brief validated.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Professional</string>
@@ -293,6 +293,8 @@
     <string name="preview_linkedin_see_more">…see more</string>
     <string name="preview_linkedin_actions">Like · Comment · Repost · Send</string>
     <string name="preview_placeholder_body">Start typing to preview your post…</string>
+    <string name="preview_draft_image">Draft image</string>
+    <string name="preview_draft_image_unavailable">No image is available for this draft.</string>
     <string name="preview_editor_hint">Edit post content</string>
     <string name="preview_char_count_format">%1$d / %2$d characters</string>
     <string name="preview_char_excess_format">Exceeds limit by %1$d characters</string>
@@ -371,6 +373,25 @@
     <string name="publish_status_open_post">Open original post</string>
     <string name="publish_status_open_failed">No app on this device can open this link.</string>
     <string name="publish_status_retrying">Will retry automatically. %1$s</string>
+    <!-- #111: xác nhận "Bài đã lên", thông báo theo kênh, TalkBack -->
+    <string name="publish_status_confirm_published_dialog_title">Mark this post as live?</string>
+    <string name="publish_status_confirm_published_dialog_message">Only continue if you can see the post on the channel. After this, the app will not publish this post again.</string>
+    <string name="publish_status_confirm_published_action">Yes, it is live</string>
+    <string name="publish_status_publish_all_partial">%1$s, %2$s. Tap Retry on the failed channels.</string>
+    <string name="publish_status_publish_all_failed">%1$s. Tap Retry on the failed channels.</string>
+    <plurals name="publish_status_channels_queued">
+        <item quantity="one">%d channel is in the publishing queue</item>
+        <item quantity="other">%d channels are in the publishing queue</item>
+    </plurals>
+    <plurals name="publish_status_channels_failed">
+        <item quantity="one">%d channel failed</item>
+        <item quantity="other">%d channels failed</item>
+    </plurals>
+    <string name="publish_status_cd_publish">Publish to %1$s</string>
+    <string name="publish_status_cd_retry">Retry publishing to %1$s</string>
+    <string name="publish_status_cd_open_post">Open original post on %1$s</string>
+    <string name="publish_status_cd_confirm_published">The post is live on %1$s</string>
+    <string name="publish_status_cd_requeue">The post is not live on %1$s, publish again</string>
     <string name="publish_error_network_unavailable">Could not reach the network.</string>
     <string name="publish_error_rate_limited">The channel is limiting how often you can post.</string>
     <string name="publish_error_server_error">The channel is having temporary problems.</string>
@@ -385,4 +406,71 @@
     <string name="publish_error_storage">Could not save to the device storage.</string>
     <string name="publish_error_unknown">The channel returned an error.</string>
     <string name="publish_status_action_failed">Could not update the publishing queue. Please try again.</string>
+
+    <!-- Hộp thư bình luận (F6, #41) -->
+    <string name="comment_inbox_filter_channel">Channel</string>
+    <string name="comment_inbox_filter_post">Post</string>
+    <string name="comment_inbox_filter_status">Status</string>
+    <string name="comment_inbox_all_channels">All channels</string>
+    <string name="comment_inbox_all_posts">All posts</string>
+    <string name="comment_inbox_all_statuses">All statuses</string>
+    <string name="comment_inbox_channel_post">%1$s · Post %2$s</string>
+    <string name="comment_inbox_channel_post_excerpt">%1$s · %2$s</string>
+    <string name="comment_inbox_status_new">New</string>
+    <string name="comment_inbox_status_replied">Replied</string>
+    <string name="comment_inbox_status_ignored">Ignored</string>
+    <string name="comment_inbox_unknown_author">Unknown author</string>
+    <string name="comment_inbox_clear_filters">Clear filters</string>
+    <string name="comment_inbox_previous_page">Previous page</string>
+    <string name="comment_inbox_next_page">Next page</string>
+    <string name="comment_inbox_retry">Retry</string>
+    <string name="comment_inbox_empty">No comments yet.</string>
+    <string name="comment_inbox_no_results">No comments match these filters.</string>
+    <string name="comment_inbox_load_failed">Could not load comments.</string>
+
+    <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) -->
+    <string name="usage_title">Tokens &amp; cost</string>
+    <string name="usage_settings_description">See how many LLM tokens you used and the estimated cost by day and month.</string>
+    <string name="usage_settings_manage">View usage</string>
+    <string name="usage_description">Counts every completed LLM call made with your API keys on this device. Cost is an estimate based on the price list checked on %1$s and may differ from your provider\'s invoice. Prompts and replies are not stored here.</string>
+    <string name="usage_loading">Loading usage</string>
+    <string name="usage_load_failed">Could not load usage statistics. Please try again.</string>
+    <string name="usage_empty">No LLM calls recorded yet. Usage appears here after the agent writes a post or classifies a comment.</string>
+    <string name="usage_today">Today</string>
+    <string name="usage_this_month">This month</string>
+    <string name="usage_tokens_detail">%1$s tokens (input %2$s · output %3$s)</string>
+    <string name="usage_tokens_short">%1$s tokens</string>
+    <plurals name="usage_calls">
+        <item quantity="one">%1$s call</item>
+        <item quantity="other">%1$s calls</item>
+    </plurals>
+    <string name="usage_cost_label">Estimated cost: %1$s</string>
+    <string name="usage_cost_unknown">unknown (model not in the price list)</string>
+    <plurals name="usage_cost_partial">
+        <item quantity="one">%1$s, excluding %2$s call with unknown price</item>
+        <item quantity="other">%1$s, excluding %2$s calls with unknown price</item>
+    </plurals>
+    <string name="usage_row_detail">%1$s · %2$s · %3$s</string>
+    <string name="usage_history_title">History</string>
+    <string name="usage_by_day">By day</string>
+    <string name="usage_by_month">By month</string>
+    <string name="usage_history_empty">No usage in this period.</string>
+    <string name="usage_breakdown_title">This month by provider, model and task</string>
+    <string name="usage_breakdown_row_title">%1$s · %2$s</string>
+    <string name="usage_breakdown_row_detail">%1$s · %2$s</string>
+    <string name="usage_provider_anthropic">Anthropic</string>
+    <string name="usage_provider_openrouter">OpenRouter</string>
+    <string name="usage_clear">Clear statistics</string>
+    <string name="usage_clear_confirm_title">Clear all usage statistics?</string>
+    <string name="usage_clear_confirm_message">This deletes the token and cost history stored on this device. It cannot be undone and does not change your provider\'s billing.</string>
+    <string name="usage_clear_confirm">Clear</string>
+    <string name="usage_cleared">Usage statistics cleared.</string>
+    <string name="usage_clear_failed">Could not clear usage statistics. Please try again.</string>
+
+    <!-- #73: chế độ Demo -->
+    <string name="settings_demo_title">Demo mode</string>
+    <string name="settings_demo_switch">Use demo mode</string>
+    <string name="settings_demo_description">Try the app with sample content. No API key is needed, no LLM provider is called and nothing is charged. Drafts still need your approval before publishing.</string>
+    <string name="settings_demo_active">Demo mode is on: AI content is sample text, not written by a real model.</string>
+    <string name="settings_demo_save_failed">Could not save the demo mode setting. Please try again.</string>
 </resources>

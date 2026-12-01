@@ -184,7 +184,7 @@ class AppDatabaseTest {
                     nextAttemptAtMillis = 4,
                 )
                 assertEquals(expectedPost, migrated.postDao().getById("p1"))
-                assertEquals(4, migrated.openHelper.readableDatabase.version)
+                assertEquals(5, migrated.openHelper.readableDatabase.version)
                 assertNull(migrated.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
                 migrated.channelCleanupDao().deferProtectedPosts(ChannelType.FACEBOOK)
                 migrated.openHelper.readableDatabase.query(
@@ -205,10 +205,10 @@ class AppDatabaseTest {
     }
 
     @Test
-    fun migrationFromVersionThreeKeepsPostsAndStartsReconcileCountAtZero() = runTest {
+    fun migrationFromVersionFourKeepsPostsAndStartsReconcileCountAtZero() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val name = "reconcile-v3.db"
-        val oldSchema = JSONObject(File("schemas/${AppDatabase::class.java.name}/3.json").readText())
+        val name = "reconcile-v4.db"
+        val oldSchema = JSONObject(File("schemas/${AppDatabase::class.java.name}/4.json").readText())
             .getJSONObject("database")
         val path = context.getDatabasePath(name)
         path.parentFile?.mkdirs()
@@ -224,7 +224,7 @@ class AppDatabaseTest {
                         "createdAtMillis, updatedAtMillis, attemptStartedAtMillis, outcomeUnknown) " +
                         "VALUES ('p1', 'd1', 'FACEBOOK', 'PUBLISHING', 'key', 1, 2, 3, 2, 1)",
                 )
-                oldDb.version = 3
+                oldDb.version = 4
             }
 
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
@@ -233,7 +233,7 @@ class AppDatabaseTest {
                 assertNotNull(post)
                 assertTrue("Dữ liệu cũ giữ nguyên", post!!.outcomeUnknown)
                 assertEquals("Bài cũ chưa từng được tự đăng lại", 0, post.reconcileRequeueCount)
-                assertEquals(4, migrated.openHelper.readableDatabase.version)
+                assertEquals(5, migrated.openHelper.readableDatabase.version)
             } finally {
                 migrated.close()
             }

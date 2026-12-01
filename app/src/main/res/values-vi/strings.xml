@@ -595,4 +595,23 @@
     <string name="agent_error_content_blocked">Nhà cung cấp LLM đã chặn nội dung theo chính sách an toàn.</string>
     <string name="agent_error_provider">Nhà cung cấp LLM đang gặp sự cố tạm thời.</string>
     <string name="agent_error_unknown">Đã xảy ra lỗi không mong muốn khi sinh nội dung.</string>
+
+    <!-- Feature F4: Viết lại từng đoạn & sinh lại ảnh (Issue #35) -->
+    <string name="preview_action_regenerate_image">Sinh lại ảnh</string>
+    <string name="preview_regenerating_image">Đang sinh ảnh mới…</string>
+    <string name="preview_regenerate_image_success">Đã sinh ảnh mới. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_regenerate_image_failed">Không thể sinh lại ảnh. Ảnh cũ vẫn được giữ nguyên.</string>
+    <string name="preview_rewrite_title">Viết lại từng đoạn bằng AI</string>
+    <string name="preview_rewrite_subtitle">Chọn một đoạn văn và kiểu viết lại bạn muốn áp dụng.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Đoạn %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Hãy nhập ít nhất một đoạn văn để dùng tính năng viết lại bằng AI.</string>
+    <string name="preview_rewrite_shorter">Ngắn hơn</string>
+    <string name="preview_rewrite_longer">Dài hơn</string>
+    <string name="preview_rewrite_formal">Trang trọng hơn</string>
+    <string name="preview_rewrite_casual">Thân mật hơn</string>
+    <string name="preview_rewrite_new_hook">Đổi hook</string>
+    <string name="preview_rewriting_paragraph">Đang viết lại đoạn đã chọn…</string>
+    <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
+    <string name="preview_action_cancel">Hủy</string>
 </resources>

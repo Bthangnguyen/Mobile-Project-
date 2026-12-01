@@ -603,4 +603,23 @@
     <string name="agent_error_content_blocked">The LLM provider blocked this content by safety policy.</string>
     <string name="agent_error_provider">The LLM provider returned a temporary server error.</string>
     <string name="agent_error_unknown">An unexpected error occurred while generating content.</string>
+
+    <!-- Feature F4: Rewrite paragraph & regenerate image (Issue #35) -->
+    <string name="preview_action_regenerate_image">Regenerate image</string>
+    <string name="preview_regenerating_image">Generating a new image…</string>
+    <string name="preview_regenerate_image_success">New image generated. Please review and approve again before publishing.</string>
+    <string name="preview_regenerate_image_failed">Could not regenerate the image. Your existing image was kept.</string>
+    <string name="preview_rewrite_title">AI paragraph rewrite</string>
+    <string name="preview_rewrite_subtitle">Pick a paragraph and choose how you want AI to rewrite it.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Paragraph %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Add at least one paragraph to use AI rewrite.</string>
+    <string name="preview_rewrite_shorter">Shorter</string>
+    <string name="preview_rewrite_longer">Longer</string>
+    <string name="preview_rewrite_formal">More formal</string>
+    <string name="preview_rewrite_casual">More casual</string>
+    <string name="preview_rewrite_new_hook">New hook</string>
+    <string name="preview_rewriting_paragraph">Rewriting selected paragraph…</string>
+    <string name="preview_rewrite_success">Paragraph updated. Please review and approve again before publishing.</string>
+    <string name="preview_rewrite_failed">Could not rewrite the paragraph. Your existing text was kept.</string>
+    <string name="preview_action_cancel">Cancel</string>
 </resources>

@@ -1,8 +1,12 @@
 package com.lttbdd.socialagent.feature.review
 
 import androidx.lifecycle.SavedStateHandle
+import com.lttbdd.socialagent.core.ai.ContentAgent
+import com.lttbdd.socialagent.core.model.AgentEvent
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.RewriteInstruction
+import com.lttbdd.socialagent.core.model.TopicBrief
 import com.lttbdd.socialagent.feature.review.hook.FakeOpeningLineSuggester
 import com.lttbdd.socialagent.feature.review.hook.OpeningParseResult
 import com.lttbdd.socialagent.feature.review.hook.OpeningSuggestionException
@@ -10,6 +14,8 @@ import com.lttbdd.socialagent.feature.review.hook.OpeningSuggestionUiState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -31,6 +37,7 @@ class DraftPreviewOpeningSuggestionTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var repository: RecordingDraftEditorRepository
     private lateinit var suggester: FakeOpeningLineSuggester
+    private lateinit var contentAgent: GatedRewriteContentAgent
 
     private val facebookText = "Câu mở đầu cũ\n\nThân bài có emoji 🚀 và #HashtagViệt"
 
@@ -43,6 +50,7 @@ class DraftPreviewOpeningSuggestionTest {
             ),
         )
         suggester = FakeOpeningLineSuggester()
+        contentAgent = GatedRewriteContentAgent()
     }
 
     @After
@@ -53,6 +61,7 @@ class DraftPreviewOpeningSuggestionTest {
     private fun TestScope.createViewModel(draftId: String = "draft-fb"): DraftPreviewViewModel {
         val viewModel = DraftPreviewViewModel(
             repository,
+            contentAgent,
             suggester,
             SavedStateHandle(mapOf(DraftPreviewViewModel.ARG_DRAFT_ID to draftId)),
         )
@@ -325,6 +334,54 @@ class DraftPreviewOpeningSuggestionTest {
         viewModel.onOpeningSelected(5)
         assertEquals(facebookText, viewModel.uiState.value.editedText)
         assertTrue(viewModel.openingSuggestion.value is OpeningSuggestionUiState.Ready)
+    }
+
+    @Test
+    fun `while a paragraph rewrite is running, suggesting and selecting do nothing`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onSuggestOpeningClicked()
+        advanceUntilIdle()
+        assertTrue(viewModel.openingSuggestion.value is OpeningSuggestionUiState.Ready)
+
+        // Bắt đầu viết lại đoạn (#35): lúc này ô soạn thảo không nhận thay đổi.
+        val rewriteGate = CompletableDeferred<Unit>()
+        contentAgent.rewriteGate = rewriteGate
+        viewModel.onRewriteParagraphClicked(RewriteInstruction.SHORTER)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isRewritingParagraph)
+        assertFalse(viewModel.uiState.value.canSuggestOpening)
+
+        // Chọn phương án bị bỏ qua: không đổi nội dung, không đóng hộp chọn (nên không báo "đã thay").
+        viewModel.onOpeningSelected(0)
+        assertEquals(facebookText, viewModel.uiState.value.editedText)
+        assertTrue(viewModel.openingSuggestion.value is OpeningSuggestionUiState.Ready)
+
+        // Bấm gợi ý lại cũng không gọi thêm LLM.
+        viewModel.onSuggestOpeningClicked()
+        advanceUntilIdle()
+        assertEquals(1, suggester.calls.size)
+
+        rewriteGate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isRewritingParagraph)
+        assertTrue(viewModel.uiState.value.canSuggestOpening)
+    }
+
+    /** ContentAgent giả: viết lại đoạn treo tới khi [rewriteGate] hoàn tất rồi trả [rewriteResult]. */
+    private class GatedRewriteContentAgent : ContentAgent {
+        var rewriteGate: CompletableDeferred<Unit>? = null
+        var rewriteResult = "Câu mở đầu đã viết lại"
+
+        override fun generate(brief: TopicBrief): Flow<AgentEvent> = emptyFlow()
+
+        override fun regenerate(brief: TopicBrief, channel: ChannelType): Flow<AgentEvent> = emptyFlow()
+
+        override suspend fun rewriteParagraph(draft: Draft, paragraph: String, instruction: RewriteInstruction): String {
+            rewriteGate?.await()
+            return rewriteResult
+        }
+
+        override suspend fun regenerateImage(draft: Draft): String = error("Không dùng trong test")
     }
 
     /** Repository giả đếm số lần ghi để kiểm tra chọn phương án không ghi DB. */

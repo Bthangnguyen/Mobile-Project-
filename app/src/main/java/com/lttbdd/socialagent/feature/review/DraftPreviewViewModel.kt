@@ -5,8 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lttbdd.socialagent.R
+import com.lttbdd.socialagent.core.ai.ContentAgent
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import com.lttbdd.socialagent.data.review.PrePublishWarning
 import com.lttbdd.socialagent.data.review.PrePublishWarningAnalyzer
@@ -17,6 +19,7 @@ import com.lttbdd.socialagent.feature.review.hook.OpeningSuggestionUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -26,16 +29,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
  * ViewModel quản lý xem trước theo giao diện từng kênh, chỉnh sửa thủ công và đếm ký tự
- * theo giới hạn [ChannelType.maxChars] (F4, Issue #34), cùng xem và sửa alt text của ảnh (Issue #64)
+ * theo giới hạn [ChannelType.maxChars] (F4, Issue #34), viết lại từng đoạn và sinh lại ảnh
+ * qua hợp đồng [ContentAgent] (F4, Issue #35), cùng xem và sửa alt text của ảnh (Issue #64)
  * và gợi ý 3 phương án câu mở đầu (Issue #63).
  */
 @HiltViewModel
 class DraftPreviewViewModel @Inject constructor(
     private val repository: DraftEditorRepository,
+    private val contentAgent: ContentAgent,
     private val openingLineSuggester: OpeningLineSuggester,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -50,6 +56,9 @@ class DraftPreviewViewModel @Inject constructor(
 
     private val _events = Channel<DraftPreviewEvent>(Channel.BUFFERED)
     val events: Flow<DraftPreviewEvent> = _events.receiveAsFlow()
+
+    private var rewriteJob: Job? = null
+    private var regenerateImageJob: Job? = null
 
     /** Lần lưu alt text đang chạy (#64), dùng để bỏ qua lần bấm "Lưu alt text" thứ hai khi lần đầu chưa xong. */
     private var altTextSaveJob: Job? = null
@@ -104,12 +113,15 @@ class DraftPreviewViewModel @Inject constructor(
                 editedText = activeText,
                 editedAltText = activeAltText,
                 showBlankError = false,
+                selectedParagraphIndex = 0,
             )
         }
     }
 
     /** Tải lại bản nháp mới nhất từ DB sau khi người dùng khôi phục phiên bản ở màn Lịch sử (#62). */
     fun reloadDraftFromStorage() {
+        rewriteJob?.cancel()
+        regenerateImageJob?.cancel()
         savedStateHandle.remove<String>(KEY_EDITED_TEXT)
         savedStateHandle.remove<String>(KEY_EDITED_ALT_TEXT)
         loadDraft()
@@ -119,7 +131,10 @@ class DraftPreviewViewModel @Inject constructor(
     fun onTextChanged(newText: String) {
         var didUpdate = false
         _uiState.update { current ->
-            if (current.isEditingLockedByPublishing || newText == current.editedText) {
+            if (current.isEditingLockedByPublishing ||
+                current.isRewritingParagraph ||
+                newText == current.editedText
+            ) {
                 return@update current
             }
             didUpdate = true
@@ -131,11 +146,292 @@ class DraftPreviewViewModel @Inject constructor(
                 editedText = newText,
                 editedAltText = current.editedAltText,
                 showBlankError = true,
+                selectedParagraphIndex = current.selectedParagraphIndex,
+                isRewritingParagraph = current.isRewritingParagraph,
+                isRegeneratingImage = current.isRegeneratingImage,
             )
         }
         if (didUpdate) {
             persistEditedTextSafely(newText)
         }
+    }
+
+    /** Chọn đoạn văn cần viết lại bằng AI (#35). */
+    fun onParagraphSelected(index: Int) {
+        _uiState.update { current ->
+            if (current.isRewritingParagraph || index !in current.paragraphs.indices) {
+                return@update current
+            }
+            current.copy(selectedParagraphIndex = index)
+        }
+    }
+
+    /**
+     * Yêu cầu AI viết lại duy nhất đoạn đang chọn theo [instruction] (#35).
+     * Khi thành công: thay thế đúng đoạn đã chọn, lưu vào Room (ghi lịch sử + thu hồi duyệt).
+     * Khi lỗi: giữ nguyên nội dung cũ và báo lỗi an toàn.
+     */
+    fun onRewriteParagraphClicked(instruction: RewriteInstruction) {
+        val current = _uiState.value
+        val draft = current.draft ?: return
+        if (current.isEditingLockedByPublishing) {
+            _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
+            return
+        }
+        if (current.isRewritingParagraph) return
+
+        val targetParagraph = current.selectedParagraph
+        if (targetParagraph == null || targetParagraph.text.isBlank()) {
+            _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_empty_paragraph))
+            return
+        }
+
+        val draftId = draft.id
+        val baseEditedText = current.editedText
+        val requestDraft = draft.copy(text = baseEditedText)
+
+        _uiState.update { it.copy(isRewritingParagraph = true, canSave = false) }
+
+        rewriteJob = viewModelScope.launch {
+            try {
+                val rewritten = contentAgent.rewriteParagraph(
+                    draft = requestDraft,
+                    paragraph = targetParagraph.text,
+                    instruction = instruction,
+                )
+                val updatedText = DraftParagraphEditor.replaceParagraph(
+                    originalText = baseEditedText,
+                    target = targetParagraph,
+                    rewrittenParagraph = rewritten,
+                )
+                if (updatedText == null) {
+                    finishRewriteWithoutSaving()
+                    _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_failed))
+                    return@launch
+                }
+
+                // Tránh ghi đè nếu người dùng đã chuyển sang bản nháp khác trong lúc chờ AI.
+                val latest = _uiState.value
+                if (latest.draft?.id != draftId) {
+                    finishRewriteWithoutSaving()
+                    return@launch
+                }
+
+                when (val saveResult = repository.saveEditedDraft(draftId, updatedText)) {
+                    is DraftSaveResult.Saved -> {
+                        val saved = saveResult.draft
+                        persistEditedTextSafely(saved.text)
+                        _uiState.update { state ->
+                            buildState(
+                                isLoading = false,
+                                isEditingLockedByPublishing = false,
+                                draft = saved,
+                                selectedChannel = state.selectedChannel,
+                                editedText = saved.text,
+                                editedAltText = state.editedAltText,
+                                showBlankError = false,
+                                selectedParagraphIndex = targetParagraph.index,
+                                isRewritingParagraph = false,
+                                isRegeneratingImage = state.isRegeneratingImage,
+                            )
+                        }
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_success))
+                    }
+                    is DraftSaveResult.SavedWithoutHistory -> {
+                        val saved = saveResult.draft
+                        persistEditedTextSafely(saved.text)
+                        _uiState.update { state ->
+                            buildState(
+                                isLoading = false,
+                                isEditingLockedByPublishing = false,
+                                draft = saved,
+                                selectedChannel = state.selectedChannel,
+                                editedText = saved.text,
+                                editedAltText = state.editedAltText,
+                                showBlankError = false,
+                                selectedParagraphIndex = targetParagraph.index,
+                                isRewritingParagraph = false,
+                                isRegeneratingImage = state.isRegeneratingImage,
+                            )
+                        }
+                        _events.trySend(
+                            DraftPreviewEvent.ShowMessage(R.string.preview_save_success_without_history),
+                        )
+                    }
+                    DraftSaveResult.BlockedOverLimit -> {
+                        persistEditedTextSafely(updatedText)
+                        _uiState.update { state ->
+                            buildState(
+                                isLoading = false,
+                                isEditingLockedByPublishing = state.isEditingLockedByPublishing,
+                                draft = state.draft,
+                                selectedChannel = state.selectedChannel,
+                                editedText = updatedText,
+                                editedAltText = state.editedAltText,
+                                showBlankError = false,
+                                selectedParagraphIndex = targetParagraph.index,
+                                isRewritingParagraph = false,
+                                isRegeneratingImage = state.isRegeneratingImage,
+                            )
+                        }
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_error_over_limit))
+                    }
+                    DraftSaveResult.BlockedByActivePublish -> {
+                        _uiState.update { it.copy(isRewritingParagraph = false) }
+                        lockEditingByActivePublish()
+                    }
+                    DraftSaveResult.BlockedBlankContent -> {
+                        finishRewriteWithoutSaving()
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_failed))
+                    }
+                    DraftSaveResult.NotFound -> {
+                        _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
+                    }
+                    DraftSaveResult.BlockedNoImage, is DraftSaveResult.StorageError -> {
+                        finishRewriteWithoutSaving()
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_failed))
+                    }
+                }
+            } catch (ce: CancellationException) {
+                finishRewriteWithoutSaving()
+                throw ce
+            } catch (_: Exception) {
+                finishRewriteWithoutSaving()
+                _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_rewrite_failed))
+            }
+        }
+    }
+
+    /** Huỷ lượt viết lại đoạn đang chạy. */
+    fun onCancelRewriteClicked() {
+        rewriteJob?.cancel()
+        rewriteJob = null
+        finishRewriteWithoutSaving()
+    }
+
+    private fun finishRewriteWithoutSaving() {
+        _uiState.update { state ->
+            val draft = state.draft
+            state.copy(
+                isRewritingParagraph = false,
+                canSave = draft != null &&
+                    !state.isEditingLockedByPublishing &&
+                    DraftCharacterCounter.canSave(state.editedText, draft.channel),
+            )
+        }
+    }
+
+    /**
+     * Sinh lại ảnh minh họa cho bản nháp qua [ContentAgent.regenerateImage] (#35).
+     * Khi thành công: lưu URI ảnh mới xuống Room (thu hồi duyệt, dọn ảnh cũ) và giữ nguyên
+     * văn bản người dùng đang sửa dở (nếu có).
+     */
+    fun onRegenerateImageClicked() {
+        val current = _uiState.value
+        val draft = current.draft ?: return
+        if (current.isEditingLockedByPublishing) {
+            _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
+            return
+        }
+        if (current.isRegeneratingImage) return
+
+        val draftId = draft.id
+        val requestDraft = draft.copy(text = current.editedText.ifBlank { draft.text })
+
+        _uiState.update { it.copy(isRegeneratingImage = true) }
+
+        regenerateImageJob = viewModelScope.launch {
+            try {
+                val newImageUri = contentAgent.regenerateImage(requestDraft).trim()
+                if (newImageUri.isEmpty()) {
+                    _uiState.update { it.copy(isRegeneratingImage = false) }
+                    _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_regenerate_image_failed))
+                    return@launch
+                }
+
+                val latest = _uiState.value
+                if (latest.draft?.id != draftId) {
+                    withContext(NonCancellable) {
+                        repository.discardUncommittedImage(newImageUri)
+                    }
+                    _uiState.update { it.copy(isRegeneratingImage = false) }
+                    return@launch
+                }
+
+                when (val saveResult = repository.saveRegeneratedImage(draftId, newImageUri)) {
+                    is DraftSaveResult.Saved -> {
+                        val saved = saveResult.draft
+                        val syncedAltText = saved.imageAltText.orEmpty()
+                        persistEditedAltTextSafely(syncedAltText)
+                        _uiState.update { state ->
+                            buildState(
+                                isLoading = false,
+                                isEditingLockedByPublishing = false,
+                                draft = saved,
+                                selectedChannel = state.selectedChannel,
+                                editedText = state.editedText,
+                                editedAltText = syncedAltText,
+                                showBlankError = state.textErrorRes == R.string.preview_error_empty,
+                                cachedWarnings = state.prePublishWarnings,
+                                selectedParagraphIndex = state.selectedParagraphIndex,
+                                isRewritingParagraph = state.isRewritingParagraph,
+                                isRegeneratingImage = false,
+                            )
+                        }
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_regenerate_image_success))
+                    }
+                    is DraftSaveResult.SavedWithoutHistory -> {
+                        val saved = saveResult.draft
+                        val syncedAltText = saved.imageAltText.orEmpty()
+                        persistEditedAltTextSafely(syncedAltText)
+                        _uiState.update { state ->
+                            buildState(
+                                isLoading = false,
+                                isEditingLockedByPublishing = false,
+                                draft = saved,
+                                selectedChannel = state.selectedChannel,
+                                editedText = state.editedText,
+                                editedAltText = syncedAltText,
+                                showBlankError = state.textErrorRes == R.string.preview_error_empty,
+                                cachedWarnings = state.prePublishWarnings,
+                                selectedParagraphIndex = state.selectedParagraphIndex,
+                                isRewritingParagraph = state.isRewritingParagraph,
+                                isRegeneratingImage = false,
+                            )
+                        }
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_regenerate_image_success))
+                    }
+                    DraftSaveResult.BlockedByActivePublish -> {
+                        _uiState.update { it.copy(isRegeneratingImage = false) }
+                        lockEditingByActivePublish()
+                    }
+                    DraftSaveResult.NotFound -> {
+                        _uiState.value = DraftPreviewUiState(isLoading = false, isDraftNotFound = true)
+                    }
+                    DraftSaveResult.BlockedBlankContent,
+                    DraftSaveResult.BlockedOverLimit,
+                    DraftSaveResult.BlockedNoImage,
+                    is DraftSaveResult.StorageError,
+                    -> {
+                        _uiState.update { it.copy(isRegeneratingImage = false) }
+                        _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_regenerate_image_failed))
+                    }
+                }
+            } catch (ce: CancellationException) {
+                _uiState.update { it.copy(isRegeneratingImage = false) }
+                throw ce
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isRegeneratingImage = false) }
+                _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_regenerate_image_failed))
+            }
+        }
+    }
+
+    /** Huỷ lượt sinh lại ảnh đang chạy. */
+    fun onCancelRegenerateImageClicked() {
+        regenerateImageJob?.cancel()
+        regenerateImageJob = null
+        _uiState.update { it.copy(isRegeneratingImage = false) }
     }
 
     /** Cập nhật alt text người dùng đang sửa (Issue #64) và tính lại bộ đếm ký tự. */
@@ -155,6 +451,9 @@ class DraftPreviewViewModel @Inject constructor(
                 editedAltText = newAltText,
                 showBlankError = current.textErrorRes == R.string.preview_error_empty,
                 cachedWarnings = current.prePublishWarnings,
+                selectedParagraphIndex = current.selectedParagraphIndex,
+                isRewritingParagraph = current.isRewritingParagraph,
+                isRegeneratingImage = current.isRegeneratingImage,
             )
         }
         if (didUpdate) {
@@ -180,6 +479,9 @@ class DraftPreviewViewModel @Inject constructor(
                 editedAltText = current.editedAltText,
                 showBlankError = current.textErrorRes == R.string.preview_error_empty,
                 cachedWarnings = current.prePublishWarnings,
+                selectedParagraphIndex = current.selectedParagraphIndex,
+                isRewritingParagraph = current.isRewritingParagraph,
+                isRegeneratingImage = current.isRegeneratingImage,
             )
         }
         if (didUpdate) {
@@ -191,7 +493,7 @@ class DraftPreviewViewModel @Inject constructor(
     fun onResetEdits() {
         var restoredText: String? = null
         _uiState.update { current ->
-            if (current.isEditingLockedByPublishing) return@update current
+            if (current.isEditingLockedByPublishing || current.isRewritingParagraph) return@update current
             val originalText = current.draft?.text.orEmpty()
             restoredText = originalText
             buildState(
@@ -202,6 +504,9 @@ class DraftPreviewViewModel @Inject constructor(
                 editedText = originalText,
                 editedAltText = current.editedAltText,
                 showBlankError = false,
+                selectedParagraphIndex = current.selectedParagraphIndex,
+                isRewritingParagraph = current.isRewritingParagraph,
+                isRegeneratingImage = current.isRegeneratingImage,
             )
         }
         restoredText?.let { persistEditedTextSafely(it) }
@@ -213,6 +518,7 @@ class DraftPreviewViewModel @Inject constructor(
     fun onSaveClicked() {
         val current = _uiState.value
         val draft = current.draft ?: return
+        if (current.isRewritingParagraph) return
         if (current.isEditingLockedByPublishing) {
             _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
             return
@@ -232,29 +538,39 @@ class DraftPreviewViewModel @Inject constructor(
                 is DraftSaveResult.Saved -> {
                     val saved = result.draft
                     persistEditedTextSafely(saved.text)
-                    _uiState.value = buildState(
-                        isLoading = false,
-                        isEditingLockedByPublishing = false,
-                        draft = saved,
-                        selectedChannel = current.selectedChannel,
-                        editedText = saved.text,
-                        editedAltText = _uiState.value.editedAltText,
-                        showBlankError = false,
-                    )
+                    _uiState.update { state ->
+                        buildState(
+                            isLoading = false,
+                            isEditingLockedByPublishing = false,
+                            draft = saved,
+                            selectedChannel = state.selectedChannel,
+                            editedText = saved.text,
+                            editedAltText = state.editedAltText,
+                            showBlankError = false,
+                            selectedParagraphIndex = state.selectedParagraphIndex,
+                            isRewritingParagraph = state.isRewritingParagraph,
+                            isRegeneratingImage = state.isRegeneratingImage,
+                        )
+                    }
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_success))
                 }
                 is DraftSaveResult.SavedWithoutHistory -> {
                     val saved = result.draft
                     persistEditedTextSafely(saved.text)
-                    _uiState.value = buildState(
-                        isLoading = false,
-                        isEditingLockedByPublishing = false,
-                        draft = saved,
-                        selectedChannel = current.selectedChannel,
-                        editedText = saved.text,
-                        editedAltText = _uiState.value.editedAltText,
-                        showBlankError = false,
-                    )
+                    _uiState.update { state ->
+                        buildState(
+                            isLoading = false,
+                            isEditingLockedByPublishing = false,
+                            draft = saved,
+                            selectedChannel = state.selectedChannel,
+                            editedText = saved.text,
+                            editedAltText = state.editedAltText,
+                            showBlankError = false,
+                            selectedParagraphIndex = state.selectedParagraphIndex,
+                            isRewritingParagraph = state.isRewritingParagraph,
+                            isRegeneratingImage = state.isRegeneratingImage,
+                        )
+                    }
                     _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_save_success_without_history))
                 }
                 DraftSaveResult.BlockedByActivePublish -> lockEditingByActivePublish()
@@ -358,7 +674,8 @@ class DraftPreviewViewModel @Inject constructor(
         val option = ready.options.getOrNull(index) ?: return
         val current = _uiState.value
         val draft = current.draft ?: return
-        if (current.isEditingLockedByPublishing) return
+        // Đang viết lại đoạn (#35) thì onTextChanged bỏ qua mọi thay đổi: không báo "đã thay" khi thực ra chưa thay.
+        if (current.isEditingLockedByPublishing || current.isRewritingParagraph) return
 
         val newText = OpeningLine.replace(current.editedText, option.text)
         if (DraftCharacterCounter.evaluate(newText, draft.channel).isOverLimit) return
@@ -375,8 +692,11 @@ class DraftPreviewViewModel @Inject constructor(
      */
     fun onUndoOpeningReplace() {
         val undo = openingUndo ?: return
+        val current = _uiState.value
+        // Đang viết lại đoạn (#35) thì ô soạn thảo không nhận thay đổi: giữ lại undo, không làm gì.
+        if (current.isRewritingParagraph) return
         openingUndo = null
-        if (_uiState.value.editedText != undo.textAfter) return
+        if (current.editedText != undo.textAfter) return
         onTextChanged(undo.textBefore)
     }
 
@@ -392,12 +712,10 @@ class DraftPreviewViewModel @Inject constructor(
         shownOpeningOptions = emptyList()
     }
 
-    /** Đổi trạng thái gợi ý và tính lại [DraftPreviewUiState.canSuggestOpening] (tắt nút khi đang sinh). */
+    /** Đổi trạng thái gợi ý và cập nhật [DraftPreviewUiState.isSuggestingOpening] (tắt nút khi đang sinh). */
     private fun setOpeningSuggestion(state: OpeningSuggestionUiState) {
         _openingSuggestion.value = state
-        _uiState.update {
-            it.copy(canSuggestOpening = canSuggestOpening(it.draft, it.isEditingLockedByPublishing, it.editedText))
-        }
+        _uiState.update { it.copy(isSuggestingOpening = state is OpeningSuggestionUiState.Loading) }
     }
 
     private fun toOptionUi(sourceText: String, draft: Draft, option: String): OpeningOptionUi =
@@ -421,6 +739,9 @@ class DraftPreviewViewModel @Inject constructor(
                 editedText = current.editedText,
                 editedAltText = savedAltText,
                 showBlankError = current.textErrorRes == R.string.preview_error_empty,
+                selectedParagraphIndex = current.selectedParagraphIndex,
+                isRewritingParagraph = current.isRewritingParagraph,
+                isRegeneratingImage = current.isRegeneratingImage,
             )
         }
         _events.trySend(DraftPreviewEvent.ShowMessage(messageRes))
@@ -437,6 +758,9 @@ class DraftPreviewViewModel @Inject constructor(
                 editedText = it.editedText,
                 editedAltText = it.editedAltText,
                 showBlankError = false,
+                selectedParagraphIndex = it.selectedParagraphIndex,
+                isRewritingParagraph = it.isRewritingParagraph,
+                isRegeneratingImage = it.isRegeneratingImage,
             )
         }
         _events.trySend(DraftPreviewEvent.ShowMessage(R.string.preview_publishing_locked_warning))
@@ -471,6 +795,9 @@ class DraftPreviewViewModel @Inject constructor(
         editedAltText: String,
         showBlankError: Boolean,
         cachedWarnings: List<PrePublishWarning>? = null,
+        selectedParagraphIndex: Int = 0,
+        isRewritingParagraph: Boolean = false,
+        isRegeneratingImage: Boolean = false,
     ): DraftPreviewUiState {
         val previewCount = DraftCharacterCounter.evaluate(editedText, selectedChannel)
         val draftChannelOverLimit = draft != null &&
@@ -483,15 +810,23 @@ class DraftPreviewViewModel @Inject constructor(
         val hasUnsavedChanges = draft != null && !isEditingLockedByPublishing && editedText != draft.text
         val canSave = draft != null &&
             !isEditingLockedByPublishing &&
+            !isRewritingParagraph &&
             DraftCharacterCounter.canSave(editedText, draft.channel)
+        val paragraphs = DraftParagraphEditor.splitParagraphs(editedText)
+        val clampedParagraphIndex = if (paragraphs.isEmpty()) {
+            0
+        } else {
+            selectedParagraphIndex.coerceIn(0, paragraphs.lastIndex)
+        }
 
         // Alt text (Issue #64): chỉ có ý nghĩa khi bản nháp có ảnh; so sánh sau chuẩn hoá để khoảng trắng thừa
         // không bị coi là thay đổi.
         val hasImage = draft?.imageUri != null
+        val savedAltText = draft?.imageAltText
         val altTextCount = ImageAltTextCounter.evaluate(editedAltText)
         val hasUnsavedAltTextChanges = hasImage &&
             !isEditingLockedByPublishing &&
-            ImageAltTextRules.normalize(editedAltText) != draft?.imageAltText
+            ImageAltTextRules.normalize(editedAltText) != savedAltText
 
         return DraftPreviewUiState(
             isLoading = isLoading,
@@ -505,9 +840,13 @@ class DraftPreviewViewModel @Inject constructor(
             canSave = canSave,
             textErrorRes = errorRes,
             prePublishWarnings = cachedWarnings ?: PrePublishWarningAnalyzer.analyze(editedText),
-            canSuggestOpening = canSuggestOpening(draft, isEditingLockedByPublishing, editedText),
+            paragraphs = paragraphs,
+            selectedParagraphIndex = clampedParagraphIndex,
+            isRewritingParagraph = isRewritingParagraph,
+            isRegeneratingImage = isRegeneratingImage,
+            isSuggestingOpening = _openingSuggestion.value is OpeningSuggestionUiState.Loading,
             hasImage = hasImage,
-            isAltTextMissing = hasImage && draft?.imageAltText == null,
+            isAltTextMissing = hasImage && savedAltText == null,
             editedAltText = editedAltText,
             altTextCount = altTextCount,
             hasUnsavedAltTextChanges = hasUnsavedAltTextChanges,
@@ -515,16 +854,6 @@ class DraftPreviewViewModel @Inject constructor(
             altTextErrorRes = if (altTextCount.isOverLimit) R.string.preview_alt_text_error_over_limit else null,
         )
     }
-
-    /**
-     * Điều kiện bật nút Gợi ý câu mở đầu (#63): có bản nháp, không bị khoá vì đang đăng, nội dung không rỗng
-     * và không có yêu cầu gợi ý đang chạy dở.
-     */
-    private fun canSuggestOpening(draft: Draft?, isEditingLockedByPublishing: Boolean, editedText: String): Boolean =
-        draft != null &&
-            !isEditingLockedByPublishing &&
-            editedText.isNotBlank() &&
-            _openingSuggestion.value !is OpeningSuggestionUiState.Loading
 
     companion object {
         const val ARG_DRAFT_ID = "draftId"

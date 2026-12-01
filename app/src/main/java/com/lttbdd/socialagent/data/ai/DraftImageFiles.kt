@@ -82,20 +82,24 @@ internal class DraftImageFiles(private val context: Context) : SaveGeneratedImag
     /** Xóa ảnh nội bộ không còn được bản nháp sử dụng. */
     suspend fun discard(value: String?) = withContext(Dispatchers.IO) {
         val uri = value?.let(Uri::parse) ?: return@withContext
-        if (uri.scheme != "content" || uri.authority != "${context.packageName}.draft-images") return@withContext
-        try {
-            val deletedCount = context.contentResolver.delete(uri, null, null)
-            if (deletedCount <= 0) {
-                Log.w(LOG_TAG, "Draft image deletion returned $deletedCount.")
-            }
+        val authority = "${context.packageName}.draft-images"
+        if (uri.scheme != "content" || uri.authority != authority) return@withContext
+        val deletedCount = try {
+            context.contentResolver.delete(uri, null, null)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IllegalArgumentException) {
             Log.w(LOG_TAG, "Invalid draft image URI for deletion.", error)
+            return@withContext
         } catch (error: SecurityException) {
             Log.w(LOG_TAG, "Draft image deletion was denied.", error)
+            return@withContext
         } catch (error: Exception) {
             Log.w(LOG_TAG, "Draft image deletion failed.", error)
+            return@withContext
+        }
+        if (deletedCount <= 0) {
+            Log.w(LOG_TAG, "Draft image deletion returned $deletedCount.")
         }
     }
 
@@ -112,7 +116,17 @@ internal class DraftImageFiles(private val context: Context) : SaveGeneratedImag
             try {
                 val compressed = file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                 if (!compressed) throw IOException("Không lưu được ảnh bản nháp")
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.draft-images", file)
+                val authority = "${context.packageName}.draft-images"
+                val uri = try {
+                    FileProvider.getUriForFile(context, authority, file)
+                } catch (_: IllegalArgumentException) {
+                    Uri.Builder()
+                        .scheme("content")
+                        .authority(authority)
+                        .appendPath("draft_images")
+                        .appendPath(file.name)
+                        .build()
+                }
                 saved = true
                 return uri.toString()
             } finally {

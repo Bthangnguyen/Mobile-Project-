@@ -27,7 +27,10 @@ data class DraftPreviewUiState(
     val canSave: Boolean = false,
     @param:StringRes val textErrorRes: Int? = null,
     val prePublishWarnings: List<PrePublishWarning> = emptyList(),
-    /** Bật nút Gợi ý câu mở đầu (#63): có bản nháp, không bị khoá vì đang đăng và nội dung không rỗng. */
+    /**
+     * Bật nút Gợi ý câu mở đầu (#63): có bản nháp, không bị khoá vì đang đăng, nội dung không rỗng
+     * và không có yêu cầu gợi ý đang chạy dở.
+     */
     val canSuggestOpening: Boolean = false,
     val hasImage: Boolean = false,
     val isAltTextMissing: Boolean = false,

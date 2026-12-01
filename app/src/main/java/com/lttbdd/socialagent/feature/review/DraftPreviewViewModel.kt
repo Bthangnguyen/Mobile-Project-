@@ -288,9 +288,9 @@ class DraftPreviewViewModel @Inject constructor(
         val sourceText = current.editedText
         val currentOpening = OpeningLine.find(sourceText)
         val avoid = shownOpeningOptions
-        _openingSuggestion.value = OpeningSuggestionUiState.Loading(currentOpening)
+        setOpeningSuggestion(OpeningSuggestionUiState.Loading(currentOpening))
         openingJob = viewModelScope.launch {
-            _openingSuggestion.value = try {
+            val result = try {
                 val options = openingLineSuggester.suggest(sourceText, draft.channel, avoid)
                 // Đã đóng hộp chọn trong lúc chờ thì không cập nhật state nữa.
                 ensureActive()
@@ -305,6 +305,7 @@ class DraftPreviewViewModel @Inject constructor(
                 // Không hiển thị chi tiết lỗi: thông điệp có thể chứa dữ liệu nhà cung cấp.
                 OpeningSuggestionUiState.Error(currentOpening)
             }
+            setOpeningSuggestion(result)
         }
     }
 
@@ -387,8 +388,16 @@ class DraftPreviewViewModel @Inject constructor(
     }
 
     private fun hideOpeningSuggestions() {
-        _openingSuggestion.value = OpeningSuggestionUiState.Hidden
+        setOpeningSuggestion(OpeningSuggestionUiState.Hidden)
         shownOpeningOptions = emptyList()
+    }
+
+    /** Đổi trạng thái gợi ý và tính lại [DraftPreviewUiState.canSuggestOpening] (tắt nút khi đang sinh). */
+    private fun setOpeningSuggestion(state: OpeningSuggestionUiState) {
+        _openingSuggestion.value = state
+        _uiState.update {
+            it.copy(canSuggestOpening = canSuggestOpening(it.draft, it.isEditingLockedByPublishing, it.editedText))
+        }
     }
 
     private fun toOptionUi(sourceText: String, draft: Draft, option: String): OpeningOptionUi =
@@ -496,7 +505,7 @@ class DraftPreviewViewModel @Inject constructor(
             canSave = canSave,
             textErrorRes = errorRes,
             prePublishWarnings = cachedWarnings ?: PrePublishWarningAnalyzer.analyze(editedText),
-            canSuggestOpening = draft != null && !isEditingLockedByPublishing && editedText.isNotBlank(),
+            canSuggestOpening = canSuggestOpening(draft, isEditingLockedByPublishing, editedText),
             hasImage = hasImage,
             isAltTextMissing = hasImage && draft?.imageAltText == null,
             editedAltText = editedAltText,
@@ -506,6 +515,16 @@ class DraftPreviewViewModel @Inject constructor(
             altTextErrorRes = if (altTextCount.isOverLimit) R.string.preview_alt_text_error_over_limit else null,
         )
     }
+
+    /**
+     * Điều kiện bật nút Gợi ý câu mở đầu (#63): có bản nháp, không bị khoá vì đang đăng, nội dung không rỗng
+     * và không có yêu cầu gợi ý đang chạy dở.
+     */
+    private fun canSuggestOpening(draft: Draft?, isEditingLockedByPublishing: Boolean, editedText: String): Boolean =
+        draft != null &&
+            !isEditingLockedByPublishing &&
+            editedText.isNotBlank() &&
+            _openingSuggestion.value !is OpeningSuggestionUiState.Loading
 
     companion object {
         const val ARG_DRAFT_ID = "draftId"

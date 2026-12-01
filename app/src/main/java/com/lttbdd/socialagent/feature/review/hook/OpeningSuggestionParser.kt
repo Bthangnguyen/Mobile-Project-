@@ -51,7 +51,8 @@ object OpeningSuggestionParser {
         Regex("""`"""),
     )
 
-    private val lineBreaks = charArrayOf('\n', '\r', ' ', ' ')
+    /** Xuống dòng thường và xuống dòng Unicode (LINE SEPARATOR U+2028, PARAGRAPH SEPARATOR U+2029). */
+    private val lineBreaks = charArrayOf('\n', '\r', '\u2028', '\u2029')
     private val whitespaceRun = Regex("""\s+""")
 
     fun parse(raw: String, currentOpening: String?): OpeningParseResult {

@@ -77,7 +77,8 @@ class OpeningSuggestionParserTest {
         assertEquals(OpeningOptionRejection.BLANK, reject(""))
         assertEquals(OpeningOptionRejection.MULTI_LINE, reject("Dòng một\nDòng hai"))
         assertEquals(OpeningOptionRejection.MULTI_LINE, reject("Dòng một\r\nDòng hai"))
-        assertEquals(OpeningOptionRejection.MULTI_LINE, reject("Dòng một Dòng hai"))
+        assertEquals(OpeningOptionRejection.MULTI_LINE, reject("Dòng một\u2028Dòng hai"))
+        assertEquals(OpeningOptionRejection.MULTI_LINE, reject("Dòng một\u2029Dòng hai"))
     }
 
     @Test

@@ -104,6 +104,42 @@ class DraftPreviewOpeningSuggestionTest {
     }
 
     @Test
+    fun `suggest button is disabled while loading and enabled again after result, error or dismiss`() = runTest {
+        val viewModel = createViewModel()
+
+        // Có kết quả
+        suggester.gate = CompletableDeferred()
+        viewModel.onSuggestOpeningClicked()
+        assertFalse(viewModel.uiState.value.canSuggestOpening)
+        suggester.gate?.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canSuggestOpening)
+
+        // Lỗi
+        suggester.gate = CompletableDeferred()
+        suggester.results += Result.failure(java.io.IOException("offline"))
+        viewModel.onSuggestOpeningClicked()
+        assertFalse(viewModel.uiState.value.canSuggestOpening)
+        suggester.gate?.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(viewModel.openingSuggestion.value is OpeningSuggestionUiState.Error)
+        assertTrue(viewModel.uiState.value.canSuggestOpening)
+
+        // Đóng sheet khi đang sinh
+        suggester.gate = CompletableDeferred()
+        viewModel.onSuggestOpeningClicked()
+        assertFalse(viewModel.uiState.value.canSuggestOpening)
+        viewModel.onOpeningSuggestionDismissed()
+        assertTrue(viewModel.uiState.value.canSuggestOpening)
+
+        // Sửa tay trong lúc đang sinh cũng không bật lại nút
+        viewModel.onSuggestOpeningClicked()
+        viewModel.onTextChanged("Nội dung khác\nThân bài")
+        assertFalse(viewModel.uiState.value.canSuggestOpening)
+        viewModel.onOpeningSuggestionDismissed()
+    }
+
+    @Test
     fun `request uses the real draft channel and the current editor text`() = runTest {
         val viewModel = createViewModel()
         viewModel.onChannelPreviewSelected(ChannelType.LINKEDIN)

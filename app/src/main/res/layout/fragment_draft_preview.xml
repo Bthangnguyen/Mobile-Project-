@@ -145,6 +145,49 @@
                         android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
                         android:visibility="gone" />
 
+                    <!-- Sinh lại ảnh minh họa (F4, Issue #35) -->
+                    <LinearLayout
+                        android:id="@+id/layoutImageActions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_small"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                            android:id="@+id/btnRegenerateImage"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/preview_action_regenerate_image" />
+
+                        <com.lttbdd.socialagent.core.ui.components.AppLoading
+                            android:id="@+id/progressRegenerateImage"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginStart="@dimen/component_spacing_small"
+                            android:indeterminate="true"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tvRegeneratingImage"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/component_spacing_small"
+                            android:layout_weight="1"
+                            android:accessibilityLiveRegion="polite"
+                            android:text="@string/preview_regenerating_image"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                            android:visibility="gone" />
+
+                        <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                            android:id="@+id/btnCancelRegenerateImage"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/component_spacing_xsmall"
+                            android:text="@string/preview_action_cancel"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
                     <com.lttbdd.socialagent.core.ui.components.AppDivider
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -211,6 +254,142 @@
                 android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
                 android:textColor="@color/brand_on_surface_variant"
                 android:visibility="gone" />
+
+            <!-- Viết lại từng đoạn bằng AI (F4, Issue #35) -->
+            <com.lttbdd.socialagent.core.ui.components.AppCard
+                android:id="@+id/cardAiRewrite"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/preview_rewrite_title"
+                        android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_xsmall"
+                        android:text="@string/preview_rewrite_subtitle"
+                        android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupParagraphs"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_small"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/tvRewriteEmptyParagraph"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_small"
+                        android:text="@string/preview_rewrite_empty_paragraph"
+                        android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/tvSelectedParagraphPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_xsmall"
+                        android:ellipsize="end"
+                        android:maxLines="3"
+                        android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                        android:textColor="@color/brand_on_surface_variant"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupRewriteInstructions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_small">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipRewriteShorter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="false"
+                            android:text="@string/preview_rewrite_shorter" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipRewriteLonger"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="false"
+                            android:text="@string/preview_rewrite_longer" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipRewriteFormal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="false"
+                            android:text="@string/preview_rewrite_formal" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipRewriteCasual"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="false"
+                            android:text="@string/preview_rewrite_casual" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipRewriteNewHook"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="false"
+                            android:text="@string/preview_rewrite_new_hook" />
+                    </com.google.android.material.chip.ChipGroup>
+
+                    <LinearLayout
+                        android:id="@+id/layoutRewriteProgress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing_small"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <com.lttbdd.socialagent.core.ui.components.AppLoading
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:indeterminate="true" />
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/component_spacing_small"
+                            android:layout_weight="1"
+                            android:accessibilityLiveRegion="polite"
+                            android:text="@string/preview_rewriting_paragraph"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+                        <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                            android:id="@+id/btnCancelRewrite"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/preview_action_cancel" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.lttbdd.socialagent.core.ui.components.AppCard>
+
+            <!-- Gợi ý 3 phương án câu mở đầu (#63) -->
+            <com.lttbdd.socialagent.core.ui.components.SecondaryButton
+                android:id="@+id/btnSuggestOpening"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing"
+                android:enabled="false"
+                android:text="@string/preview_opening_suggest_action" />
 
             <!-- Cảnh báo nội dung trước khi đăng (F4, Issue #65) -->
             <com.lttbdd.socialagent.core.ui.components.AppCard

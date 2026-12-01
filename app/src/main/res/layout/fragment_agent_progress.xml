@@ -36,6 +36,18 @@
                 android:layout_weight="1"
                 android:text="@string/agent_progress_title"
                 android:textAppearance="@style/TextAppearance.SocialAgent.Headline" />
+
+            <!-- Hủy lần chạy, chỉ hiện khi đang chạy (Issue #30) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCancelRun"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingHorizontal="@dimen/component_spacing_small"
+                android:text="@string/agent_progress_cancel_run"
+                android:textColor="@color/brand_error"
+                android:visibility="gone" />
         </LinearLayout>
 
         <com.google.android.material.textview.MaterialTextView

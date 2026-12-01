@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -14,13 +15,15 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import com.lttbdd.socialagent.R
-import com.lttbdd.socialagent.core.ui.components.ai.AgentStepStatus
+import com.lttbdd.socialagent.core.ui.components.AppDialog
 import com.lttbdd.socialagent.databinding.FragmentAgentProgressBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
 /**
  * Màn hình hiển thị tiến độ từng bước và stream nội dung trực tiếp của AI Agent (F2, Issue #29).
+ * Khi đang chạy: nút Hủy và nút Back (trên màn hoặc của hệ thống) hỏi xác nhận trước khi hủy;
+ * mỗi kênh lỗi hoặc đã hủy có nút Chạy lại riêng (Issue #30).
  */
 @AndroidEntryPoint
 class AgentProgressFragment : Fragment() {
@@ -31,6 +34,13 @@ class AgentProgressFragment : Fragment() {
     private val viewModel: AgentProgressViewModel by viewModels()
 
     private lateinit var channelAdapter: AgentChannelProgressAdapter
+
+    /** Chỉ bật khi đang chạy: chặn thoát ngay và hỏi xác nhận hủy. Khi không chạy thì Back thoát như cũ. */
+    private val confirmCancelOnBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            showCancelConfirmation()
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -43,6 +53,7 @@ class AgentProgressFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, confirmCancelOnBack)
         setupRecyclerView()
         setupListeners()
         observeUiState()
@@ -64,6 +75,7 @@ class AgentProgressFragment : Fragment() {
                     navController.navigate(R.id.action_agent_progress_to_draft_preview, args)
                 }
             },
+            onRetryChannelClicked = viewModel::retryChannel,
         )
         binding.rvChannelProgress.apply {
             layoutManager = LinearLayoutManager(requireContext())
@@ -75,7 +87,14 @@ class AgentProgressFragment : Fragment() {
 
     private fun setupListeners() {
         binding.btnBack.setOnClickListener {
-            findNavController().navigateUp()
+            if (viewModel.uiState.value.isRunning) {
+                showCancelConfirmation()
+            } else {
+                findNavController().navigateUp()
+            }
+        }
+        binding.btnCancelRun.setOnClickListener {
+            showCancelConfirmation()
         }
         binding.btnBackToCompose.setOnClickListener {
             findNavController().navigateUp()
@@ -101,7 +120,24 @@ class AgentProgressFragment : Fragment() {
         }
     }
 
+    /** Hộp thoại xác nhận hủy; người dùng đồng ý thì hủy toàn bộ lần chạy, kể cả các kênh đang chạy lại. */
+    private fun showCancelConfirmation() {
+        val state = viewModel.uiState.value
+        if (!state.isRunning || state.isCancelling) return
+        AppDialog.show(
+            context = requireContext(),
+            titleRes = R.string.agent_progress_cancel_dialog_title,
+            messageRes = R.string.agent_progress_cancel_dialog_message,
+            positiveActionRes = R.string.agent_progress_cancel_dialog_confirm,
+            negativeActionRes = R.string.agent_progress_cancel_dialog_keep,
+            onPositiveAction = viewModel::cancelGeneration,
+        )
+    }
+
     private fun renderUiState(state: AgentProgressUiState) {
+        confirmCancelOnBack.isEnabled = state.isRunning
+        binding.btnCancelRun.visibility = if (state.isRunning && !state.isCancelling) View.VISIBLE else View.GONE
+
         if (state.missingBrief) {
             binding.cardMissingBrief.visibility = View.VISIBLE
             binding.cardBriefSummary.visibility = View.GONE
@@ -130,20 +166,31 @@ class AgentProgressFragment : Fragment() {
         )
 
         // Danh sách tiến độ và stream theo từng kênh
-        channelAdapter.submitProgress(state.briefStatus, state.channels)
+        channelAdapter.submitProgress(
+            briefStatus = state.briefStatus,
+            items = state.channels,
+            retryEnabled = !state.isCancelling,
+        )
 
-        // Hành động cuối phiên
-        val isFinished = state.runStatus == AgentRunStatus.COMPLETED ||
-            state.runStatus == AgentRunStatus.PARTIAL_FAILURE ||
-            state.runStatus == AgentRunStatus.FAILED
-        binding.layoutBottomActions.visibility = if (isFinished) View.VISIBLE else View.GONE
+        // Hành động cuối phiên (kể cả khi đã hủy: vẫn mở được bản nháp đã xong)
+        binding.layoutBottomActions.visibility = if (state.isFinished) View.VISIBLE else View.GONE
         binding.btnOpenPosts.visibility = if (state.hasAnySavedDraft) View.VISIBLE else View.GONE
     }
 
     private fun overallStatusText(state: AgentProgressUiState): String = when (state.runStatus) {
         AgentRunStatus.IDLE -> getString(R.string.agent_progress_waiting)
-        AgentRunStatus.RUNNING -> getString(
-            R.string.agent_progress_status_running_count,
+        AgentRunStatus.RUNNING -> if (state.isCancelling) {
+            getString(R.string.agent_progress_status_cancelling)
+        } else {
+            getString(
+                R.string.agent_progress_status_running_count,
+                state.completedChannelCount,
+                state.channels.size,
+            )
+        }
+
+        AgentRunStatus.CANCELLED -> getString(
+            R.string.agent_progress_status_cancelled,
             state.completedChannelCount,
             state.channels.size,
         )

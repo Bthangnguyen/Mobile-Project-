@@ -311,6 +311,26 @@
     <string name="preview_discard_dialog_message">Bạn đang có nội dung chỉnh sửa chưa lưu. Thoát ngay sẽ mất các thay đổi này.</string>
     <string name="preview_discard_action">Bỏ thay đổi</string>
     <string name="preview_stay_action">Ở lại</string>
+    <string name="preview_opening_suggest_action">Gợi ý câu mở đầu</string>
+    <string name="preview_opening_sheet_title">Chọn câu mở đầu</string>
+    <string name="preview_opening_sheet_subtitle">AI gợi ý 3 phương án. Chọn một phương án chỉ đổi nội dung đang soạn; bấm Lưu chỉnh sửa để giữ lại.</string>
+    <string name="preview_opening_current_label">Câu mở đầu hiện tại</string>
+    <string name="preview_opening_loading">Đang viết 3 phương án…</string>
+    <string name="preview_opening_error">Không tạo được gợi ý. Kiểm tra kết nối mạng và API key rồi thử lại.</string>
+    <string name="preview_opening_retry">Thử lại</string>
+    <string name="preview_opening_regenerate">Sinh 3 phương án khác</string>
+    <string name="preview_opening_keep">Giữ nguyên</string>
+    <string name="preview_opening_option_label">Phương án %1$d</string>
+    <plurals name="preview_opening_option_char_count">
+        <item quantity="other">%1$d ký tự</item>
+    </plurals>
+    <string name="preview_opening_option_over_limit">Dùng câu này bài sẽ vượt giới hạn ký tự của kênh</string>
+    <plurals name="preview_opening_option_description">
+        <item quantity="other">Phương án %1$d: %2$s. %3$d ký tự.</item>
+    </plurals>
+    <string name="preview_opening_replaced">Đã thay câu mở đầu</string>
+    <string name="preview_opening_undo">Hoàn tác</string>
+
     <string name="preview_action_history">Lịch sử phiên bản</string>
     <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
     <string name="preview_alt_text_title">Alt text cho ảnh</string>
@@ -563,6 +583,18 @@
     <string name="agent_stream_final_content">Nội dung bản nháp hoàn chỉnh</string>
     <string name="agent_stream_stopped_on_error">Đã dừng do gặp lỗi</string>
     <string name="agent_stream_image_prompt_label">Mô tả ảnh</string>
+
+    <!-- F2 Hủy giữa chừng & chạy lại từng kênh (Issue #30) -->
+    <string name="agent_progress_cancel_run">Hủy</string>
+    <string name="agent_progress_cancel_dialog_title">Hủy tạo bài?</string>
+    <string name="agent_progress_cancel_dialog_message">Các kênh đang chạy sẽ dừng và nội dung đang viết dở sẽ không được lưu. Bản nháp đã xong vẫn được giữ lại.</string>
+    <string name="agent_progress_cancel_dialog_confirm">Hủy tạo bài</string>
+    <string name="agent_progress_cancel_dialog_keep">Tiếp tục chạy</string>
+    <string name="agent_progress_status_cancelling">Đang hủy…</string>
+    <string name="agent_progress_status_cancelled">Đã hủy. Kênh đã xong: %1$d/%2$d. Bạn có thể mở bản nháp đã xong hoặc chạy lại kênh đã hủy.</string>
+    <string name="agent_progress_cancelled">Đã hủy</string>
+    <string name="agent_progress_retry_channel">Chạy lại kênh này</string>
+    <string name="agent_stream_stopped_on_cancel">Đã dừng vì bạn hủy. Nội dung dở này chưa được lưu.</string>
     <string name="agent_error_with_step">Lỗi ở bước %1$s: %2$s</string>
     <string name="agent_error_save_draft_failed">Đã sinh bản nháp nhưng không thể lưu xuống thiết bị.</string>
     <string name="agent_error_history_save_failed">Bản nháp đã được lưu, nhưng chưa thể ghi vào lịch sử phiên bản.</string>
@@ -583,4 +615,23 @@
     <string name="agent_error_budget_unavailable">Chưa đọc được trần ngân sách LLM nên tạm dừng lượt gọi tốn phí. Mở Cài đặt → Token &amp; chi phí để kiểm tra.</string>
     <string name="agent_error_budget_exceeded">Đã chạm trần ngân sách LLM. Mở Cài đặt → Token &amp; chi phí để nâng trần.</string>
     <string name="agent_error_unknown">Đã xảy ra lỗi không mong muốn khi sinh nội dung.</string>
+
+    <!-- Feature F4: Viết lại từng đoạn & sinh lại ảnh (Issue #35) -->
+    <string name="preview_action_regenerate_image">Sinh lại ảnh</string>
+    <string name="preview_regenerating_image">Đang sinh ảnh mới…</string>
+    <string name="preview_regenerate_image_success">Đã sinh ảnh mới. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_regenerate_image_failed">Không thể sinh lại ảnh. Ảnh cũ vẫn được giữ nguyên.</string>
+    <string name="preview_rewrite_title">Viết lại từng đoạn bằng AI</string>
+    <string name="preview_rewrite_subtitle">Chọn một đoạn văn và kiểu viết lại bạn muốn áp dụng.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Đoạn %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Hãy nhập ít nhất một đoạn văn để dùng tính năng viết lại bằng AI.</string>
+    <string name="preview_rewrite_shorter">Ngắn hơn</string>
+    <string name="preview_rewrite_longer">Dài hơn</string>
+    <string name="preview_rewrite_formal">Trang trọng hơn</string>
+    <string name="preview_rewrite_casual">Thân mật hơn</string>
+    <string name="preview_rewrite_new_hook">Đổi hook</string>
+    <string name="preview_rewriting_paragraph">Đang viết lại đoạn đã chọn…</string>
+    <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
+    <string name="preview_action_cancel">Hủy</string>
 </resources>

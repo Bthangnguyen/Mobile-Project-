@@ -96,7 +96,8 @@ internal fun openAiStreamFailure(code: String?): LlmFailure = when {
     code == "rate_limit_exceeded" || code == "insufficient_quota" -> LlmFailure.RATE_LIMIT
     code == "server_error" -> LlmFailure.SERVER
     code == "vector_store_timeout" -> LlmFailure.TIMEOUT
-    code == "invalid_prompt" || code == "content_filter" || code.endsWith("content_policy_violation") ->
+    code == "invalid_prompt" || code == "content_filter" ||
+        code.endsWith("_policy") || code.endsWith("_policy_violation") ->
         LlmFailure.CONTENT_BLOCKED
     code.startsWith("invalid_") || code.startsWith("image_") || code == "context_length_exceeded" ||
         code == "empty_image_file" || code == "unsupported_image_media_type" || code == "failed_to_download_image" ->

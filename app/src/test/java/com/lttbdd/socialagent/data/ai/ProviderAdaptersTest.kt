@@ -171,6 +171,10 @@ class ProviderAdaptersTest {
                 LlmFailure.CONTENT_BLOCKED,
             """{"type":"response.failed","response":{"error":{"code":"image_content_policy_violation"}}}""" to
                 LlmFailure.CONTENT_BLOCKED,
+            """{"type":"response.failed","response":{"error":{"code":"bio_policy"}}}""" to
+                LlmFailure.CONTENT_BLOCKED,
+            """{"type":"response.failed","response":{"error":{"code":"misalignment_policy_violation"}}}""" to
+                LlmFailure.CONTENT_BLOCKED,
             """{"type":"response.failed","response":{"error":{"code":"invalid_image_url"}}}""" to
                 LlmFailure.INVALID_REQUEST,
             """{"type":"error","code":"context_length_exceeded"}""" to LlmFailure.INVALID_REQUEST,

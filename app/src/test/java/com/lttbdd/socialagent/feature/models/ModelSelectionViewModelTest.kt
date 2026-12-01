@@ -310,8 +310,12 @@ class ModelSelectionViewModelTest {
             ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
             fallback,
         )
+        runCurrent()
+        assertFalse("Đang trong các lượt tự thử lại thì chưa đánh dấu hết lượt", recovering.uiState.value.fallbackReadRetriesExhausted)
+
         advanceUntilIdle()
         assertFalse(recovering.uiState.value.fallbackEnabled)
+        assertTrue("Hết 5 lượt tự thử thì báo dừng và chờ mở lại màn hình", recovering.uiState.value.fallbackReadRetriesExhausted)
 
         fallback.observeFailure = null
         fallback.enabled.value = true
@@ -319,6 +323,7 @@ class ModelSelectionViewModelTest {
         advanceUntilIdle()
 
         assertTrue(recovering.uiState.value.fallbackEnabled)
+        assertFalse(recovering.uiState.value.fallbackReadRetriesExhausted)
     }
 
     private fun task(task: LlmTask) = viewModel.uiState.value.tasks.getValue(task)

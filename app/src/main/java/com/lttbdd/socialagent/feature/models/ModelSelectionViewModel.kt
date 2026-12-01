@@ -64,8 +64,10 @@ data class ModelSelectionUiState(
     val fallbackSaving: Boolean = false,
     /** Lần ghi gần nhất thất bại; [fallbackEnabled] vẫn là giá trị đang lưu nên công tắc quay về giá trị cũ. */
     val fallbackSaveFailed: Boolean = false,
-    /** Không đọc được giá trị đang lưu: công tắc bị khóa và màn hình báo đang thử đọc lại. */
+    /** Không đọc được giá trị đang lưu: công tắc bị khóa và màn hình báo lỗi đọc. */
     val fallbackReadFailed: Boolean = false,
+    /** Đã hết số lần tự thử đọc lại ([ModelSelectionViewModel.FALLBACK_MAX_RETRIES]) và đang chờ mở lại màn hình. */
+    val fallbackReadRetriesExhausted: Boolean = false,
 )
 
 @HiltViewModel
@@ -91,6 +93,7 @@ class ModelSelectionViewModel @Inject constructor(
      */
     private fun observeFallback() {
         if (fallbackObserver?.isActive == true) return
+        _uiState.update { it.copy(fallbackReadRetriesExhausted = false) }
         fallbackObserver = viewModelScope.launch {
             var attempt = 0
             while (true) {
@@ -100,7 +103,12 @@ class ModelSelectionViewModel @Inject constructor(
                             if (enabled == null) {
                                 it.copy(fallbackReadFailed = true)
                             } else {
-                                it.copy(fallbackEnabled = enabled, fallbackLoaded = true, fallbackReadFailed = false)
+                                it.copy(
+                                    fallbackEnabled = enabled,
+                                    fallbackLoaded = true,
+                                    fallbackReadFailed = false,
+                                    fallbackReadRetriesExhausted = false,
+                                )
                             }
                         }
                     }
@@ -110,7 +118,10 @@ class ModelSelectionViewModel @Inject constructor(
                     _uiState.update { it.copy(fallbackReadFailed = true) }
                 }
                 // Luồng chỉ kết thúc khi đọc lỗi: chờ một chút rồi đọc lại.
-                if (++attempt > FALLBACK_MAX_RETRIES) break
+                if (++attempt > FALLBACK_MAX_RETRIES) {
+                    _uiState.update { it.copy(fallbackReadRetriesExhausted = true) }
+                    break
+                }
                 delay(FALLBACK_RETRY_MILLIS)
             }
         }

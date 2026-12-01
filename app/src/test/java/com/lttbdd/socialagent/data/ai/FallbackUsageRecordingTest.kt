@@ -120,7 +120,16 @@ class FallbackUsageRecordingTest {
     @Test
     fun `OpenAI rejecting the prompt is not sent to the backup provider`() = runTest {
         main.set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna"))
-        for (code in listOf("invalid_prompt", "image_content_policy_violation", "context_length_exceeded")) {
+        for (
+            code in listOf(
+                "invalid_prompt",
+                "image_content_policy_violation",
+                "bio_policy",
+                "misalignment_policy_violation",
+                "context_length_exceeded",
+                "something_new",
+            )
+        ) {
             openAiTransport.frames = listOf(
                 """{"type":"response.failed","response":{"error":{"code":"$code"}}}""",
             )
@@ -132,7 +141,7 @@ class FallbackUsageRecordingTest {
                 assertTrue(code, error.failure !in FallbackLlmClient.FALLBACK_FAILURES)
             }
         }
-        assertEquals("Prompt bị từ chối không được gửi sang Gemini", 0, gemini.calls)
+        assertEquals("Prompt bị từ chối hoặc mã lỗi lạ không được gửi sang Gemini", 0, gemini.calls)
         assertTrue(recorder.records.isEmpty())
     }
 

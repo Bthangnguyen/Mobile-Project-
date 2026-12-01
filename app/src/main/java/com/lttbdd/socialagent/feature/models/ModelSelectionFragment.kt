@@ -103,6 +103,8 @@ class ModelSelectionFragment : Fragment() {
             // Đang ghi thì giữ nguyên lựa chọn người dùng vừa bấm; ghi xong (hoặc lỗi) thì về đúng giá trị đang lưu.
             if (!state.fallbackSaving) binding.fallbackSwitch.isChecked = state.fallbackEnabled
             val messageRes = when {
+                state.fallbackReadFailed && state.fallbackReadRetriesExhausted ->
+                    R.string.models_fallback_read_failed_exhausted
                 state.fallbackReadFailed -> R.string.models_fallback_read_failed
                 state.fallbackSaveFailed -> R.string.models_fallback_save_failed
                 else -> null

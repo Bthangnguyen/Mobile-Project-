@@ -109,14 +109,16 @@ class FallbackLlmClient(
     private fun fixed(configuration: LlmModelConfiguration?) = LlmConfigurationSource { configuration }
 
     companion object {
-        /** Lỗi thuộc phía nhà cung cấp chính: nhà cung cấp khác có thể vẫn trả lời được. */
+        /**
+         * Lỗi đã xác định rõ thuộc phía nhà cung cấp chính: nhà cung cấp khác có thể vẫn trả lời được.
+         * Không gồm [LlmFailure.PROVIDER] (mã lỗi lạ/chưa phân loại) để tránh gửi lại prompt đã bị chặn sang bên thứ ba.
+         */
         val FALLBACK_FAILURES: Set<LlmFailure> = setOf(
             LlmFailure.SERVER,
             LlmFailure.RATE_LIMIT,
             LlmFailure.TIMEOUT,
             LlmFailure.AUTHENTICATION,
             LlmFailure.PERMISSION,
-            LlmFailure.PROVIDER,
         )
     }
 }

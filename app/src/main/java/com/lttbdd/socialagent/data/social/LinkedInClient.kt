@@ -141,7 +141,7 @@ internal class LinkedInClient(
         val request = Request.Builder()
             .url(uploadUrl)
             .header("Authorization", "Bearer $accessToken")
-            .put(source)
+            .put(source.singleAttempt())
             .build()
         return http.execute(request) { response, now ->
             if (response.isSuccessful) null else UploadStep.Stop(uploadError(response, now))

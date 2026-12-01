@@ -135,6 +135,12 @@ internal suspend fun <T : Any> readPublishDestination(read: suspend () -> T?): R
     Result.failure(e)
 }
 
+/**
+ * Phản hồi của request tạo bài: 429 trả lỗi thử lại được và giữ `Retry-After`.
+ * 5xx ném [IOException] để hàng đợi chờ xác nhận, vì POST có thể đã tạo bài.
+ * Đây là khác biệt có chủ đích với AC ban đầu của #110, cần chủ ticket xác nhận trước merge.
+ * Các bước upload LinkedIn chưa tạo bài dùng ánh xạ riêng và có thể thử lại khi gặp 5xx.
+ */
 internal fun checkPublishHttpStatus(status: Int, header: String?, now: Long): PublishResult.RetryableError? {
     // Máy chủ có thể đã tạo bài trước khi trả lỗi 5xx. Hàng đợi xử lý IOException
     // tại đây như kết quả chưa rõ và giữ bài ở trạng thái chờ xác nhận.

@@ -154,6 +154,7 @@ class SocialPublishClientsTest {
         assertEquals(UPLOAD_URL, upload.url.toString())
         assertEquals("Bearer test-member", upload.header("Authorization"))
         assertEquals("image-bytes", upload.bodyText())
+        assertTrue(requireNotNull(upload.body).isOneShot())
 
         assertEquals("GET", status.method)
         assertEquals("/rest/images/urn%3Ali%3Aimage%3AC4E10AQFoyyAjHPMQuQ", status.url.encodedPath)

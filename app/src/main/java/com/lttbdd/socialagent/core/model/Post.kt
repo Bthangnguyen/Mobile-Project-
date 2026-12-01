@@ -35,7 +35,8 @@ sealed interface ReconcileResult {
 
     /**
      * Đã kiểm tra và chắc chắn chưa có bài. Hàng đợi chỉ dùng kết quả này khi đã qua thời gian chờ feed
-     * kể từ lần gọi API gần nhất, và tự đăng lại đúng một lần với cùng idempotencyKey; lần sau chờ người dùng.
+     * kể từ lúc bài chuyển sang "không rõ kết quả", và tự đăng lại đúng một lần với cùng idempotencyKey;
+     * lần sau chờ người dùng.
      */
     data object NotFound : ReconcileResult
 

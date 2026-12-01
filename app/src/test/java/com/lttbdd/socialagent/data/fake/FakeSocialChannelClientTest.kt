@@ -11,7 +11,8 @@ import org.junit.Test
 
 class FakeSocialChannelClientTest {
 
-    private val client = FakeSocialChannelClient(ChannelType.FACEBOOK, latencyMillis = 0)
+    private var nowMillis = 10_000L
+    private val client = FakeSocialChannelClient(ChannelType.FACEBOOK, latencyMillis = 0, clock = { nowMillis })
     private val draft = Draft(id = "d1", topicId = "t1", channel = ChannelType.FACEBOOK, text = "Hello")
 
     @Test
@@ -51,6 +52,38 @@ class FakeSocialChannelClientTest {
         assertEquals(
             ReconcileResult.NotFound,
             client.findPublishedPost(draft.copy(id = "d2"), sinceMillis = 0),
+        )
+    }
+
+    @Test
+    fun `post published before the search window is not found`() = runTest {
+        client.publish(draft, idempotencyKey = "key-1")
+
+        assertEquals(
+            ReconcileResult.NotFound,
+            client.findPublishedPost(draft, sinceMillis = nowMillis + 1),
+        )
+    }
+
+    @Test
+    fun `post published exactly at the start of the search window is found`() = runTest {
+        val published = client.publish(draft, idempotencyKey = "key-1") as PublishResult.Success
+
+        assertEquals(
+            ReconcileResult.Found(published.remotePostId, published.url),
+            client.findPublishedPost(draft, sinceMillis = nowMillis),
+        )
+    }
+
+    @Test
+    fun `replaying the same key keeps the original publish time`() = runTest {
+        val published = client.publish(draft, idempotencyKey = "key-1") as PublishResult.Success
+        nowMillis += 60_000
+        client.publish(draft, idempotencyKey = "key-1")
+
+        assertEquals(
+            ReconcileResult.Found(published.remotePostId, published.url),
+            client.findPublishedPost(draft, sinceMillis = nowMillis - 60_000),
         )
     }
 

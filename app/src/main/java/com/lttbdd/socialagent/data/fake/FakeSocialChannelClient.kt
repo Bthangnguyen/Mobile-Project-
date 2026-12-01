@@ -13,16 +13,22 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Kênh giả, không gọi mạng. Dùng để dựng UI và test trước khi có FacebookClient/LinkedInClient thật.
  * Tuân thủ đúng hợp đồng: cùng idempotencyKey thì trả lại bài đã đăng, không tạo bài mới.
+ *
+ * [clock] cho phép test điều khiển thời điểm đăng bài để kiểm tra cửa sổ tìm kiếm của [findPublishedPost].
  */
 class FakeSocialChannelClient(
     override val type: ChannelType,
     private val latencyMillis: Long = 500,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : SocialChannelClient {
+
+    /** Bài đã đăng kèm thời điểm đăng, để đối soát lọc theo `sinceMillis`. */
+    private class PublishedPost(val result: PublishResult.Success, val publishedAtMillis: Long)
 
     private val publishedByKey = ConcurrentHashMap<String, PublishResult.Success>()
 
     /** Bài đã đăng theo bản nháp, để [findPublishedPost] đối soát được (#94). */
-    private val publishedByDraft = ConcurrentHashMap<String, PublishResult.Success>()
+    private val publishedByDraft = ConcurrentHashMap<String, PublishedPost>()
 
     val publishedCount: Int get() = publishedByKey.size
 
@@ -33,15 +39,19 @@ class FakeSocialChannelClient(
         val result = publishedByKey.getOrPut(idempotencyKey) {
             PublishResult.Success(remotePostId = remoteId, url = "https://example.com/${type.name.lowercase()}/$remoteId")
         }
-        publishedByDraft[draft.id] = result
+        publishedByDraft[draft.id] = PublishedPost(result, publishedAtMillis = clock())
         return result
     }
 
-    /** Bản nháp đã đăng qua client này thì [ReconcileResult.Found], chưa đăng thì [ReconcileResult.NotFound]. */
+    /**
+     * Bản nháp đã đăng qua client này **sau** [sinceMillis] thì [ReconcileResult.Found]; chưa đăng, hoặc đăng
+     * trước mốc tìm kiếm thì [ReconcileResult.NotFound] (giống feed thật chỉ được đọc trong cửa sổ thời gian).
+     */
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long): ReconcileResult {
         delay(latencyMillis)
         val published = publishedByDraft[draft.id] ?: return ReconcileResult.NotFound
-        return ReconcileResult.Found(remotePostId = published.remotePostId, url = published.url)
+        if (published.publishedAtMillis < sinceMillis) return ReconcileResult.NotFound
+        return ReconcileResult.Found(remotePostId = published.result.remotePostId, url = published.result.url)
     }
 
     override suspend fun fetchComments(remotePostId: String): List<Comment> {

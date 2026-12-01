@@ -889,6 +889,80 @@ class PublishQueueRepositoryTest {
     }
 
     @Test
+    fun `reconcile waits from the moment the post became unknown, not from the API call start`() = runTest {
+        saveDraft()
+        val repo = repository()
+        val id = queuedId(repo)
+        val delay = PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        // Request treo lâu hơn cả thời gian chờ feed rồi mới timeout: bài vừa lên server nhưng feed chưa kịp hiện.
+        facebook.onPublish = { nowMillis += delay + 30_000 }
+        facebook.next(SocketTimeoutException("read timed out after a long wait"))
+        facebook.reconcile = ReconcileResult.NotFound
+
+        repo.processQueue()
+        facebook.onPublish = null
+        assertTrue(post(id).outcomeUnknown)
+        assertEquals(1, facebook.calls)
+
+        // Lượt kế tiếp ngay sau khi timeout: lần gọi API đầu đã cách hơn 2 phút, nhưng bài mới "không rõ" được 0 giây.
+        repo.processQueue()
+
+        assertTrue("NotFound ngay sau timeout chưa đủ tin: không đăng lại", post(id).outcomeUnknown)
+        assertEquals(1, facebook.calls)
+        assertEquals("Vẫn đối soát (Found vẫn được nhận ngay)", 1, facebook.reconcileSince.size)
+
+        nowMillis += delay - 1
+        repo.processQueue()
+        assertTrue("Còn thiếu 1 ms nữa mới đủ thời gian chờ", post(id).outcomeUnknown)
+        assertEquals(1, facebook.calls)
+
+        nowMillis += 1
+        repo.processQueue()
+        assertEquals("Đủ thời gian chờ kể từ lúc không rõ kết quả thì mới đăng lại", PostStatus.PUBLISHED, post(id).status)
+        assertEquals(2, facebook.calls)
+        assertEquals("Dùng lại idempotencyKey cũ", 1, facebook.keys.toSet().size)
+    }
+
+    @Test
+    fun `reconcile found after a slow request is accepted immediately`() = runTest {
+        saveDraft()
+        val repo = repository()
+        val id = queuedId(repo)
+        facebook.onPublish = { nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS + 30_000 }
+        facebook.next(SocketTimeoutException("read timed out after a long wait"))
+        facebook.reconcile = ReconcileResult.Found("fb-7", "https://facebook.com/fb-7")
+
+        repo.processQueue()
+        facebook.onPublish = null
+        repo.processQueue()
+
+        assertEquals(PostStatus.PUBLISHED, post(id).status)
+        assertEquals("fb-7", post(id).remotePostId)
+        assertEquals("Tìm thấy bài thì không đăng lại", 1, facebook.calls)
+    }
+
+    @Test
+    fun `stale post marked unknown is not republished by an immediate not found`() = runTest {
+        saveDraft()
+        db.postDao().insertIfAbsent(
+            existingPost("stale", PostStatus.PUBLISHING, createdAt = 1)
+                .copy(attemptStartedAtMillis = nowMillis - PublishQueueRepository.STALE_PUBLISHING_MILLIS - 1),
+        )
+        facebook.reconcile = ReconcileResult.NotFound
+
+        repository().processQueue()
+
+        assertTrue("Vừa bị đánh dấu không rõ kết quả: chưa đủ thời gian chờ feed", post("stale").outcomeUnknown)
+        assertEquals(0, facebook.calls)
+
+        nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        repository().processQueue()
+
+        assertEquals(PostStatus.PUBLISHED, post("stale").status)
+        assertEquals(1, facebook.calls)
+    }
+
+    @Test
     fun `reconcile republishes only once across repeated unknown outcomes`() = runTest {
         val repo = repository()
         val id = unknownPost(repo)
@@ -1006,6 +1080,9 @@ class PublishQueueRepositoryTest {
         val calls get() = keys.size
         var gate: CompletableDeferred<Unit>? = null
 
+        /** Chạy ngay trước khi trả kết quả đã xếp sẵn: test dùng để giả lập request treo lâu rồi mới timeout. */
+        var onPublish: (() -> Unit)? = null
+
         fun next(outcome: Any) {
             script.addLast(outcome)
         }
@@ -1013,6 +1090,7 @@ class PublishQueueRepositoryTest {
         override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult {
             keys += idempotencyKey
             gate?.await()
+            onPublish?.invoke()
             return when (val outcome = script.removeFirstOrNull()) {
                 null -> PublishResult.Success("auto-${keys.size}", "https://example.com/${keys.size}")
                 is Throwable -> throw outcome

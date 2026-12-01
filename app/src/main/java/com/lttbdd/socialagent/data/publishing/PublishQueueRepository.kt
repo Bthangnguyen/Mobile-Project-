@@ -210,10 +210,11 @@ class PublishQueueRepository @Inject constructor(
                     postDao.resolveUnknownByReconcile(post.id, result.remotePostId, result.url, clock.nowMillis())
                 ReconcileResult.NotFound -> {
                     val now = clock.nowMillis()
-                    // Chỉ tin "không thấy bài" khi đã qua thời gian chờ feed kể từ lần gọi API gần nhất: lượt chạy
-                    // đến sớm (enqueue bài khác, retry 30s) có thể chưa thấy bài vừa lên và gây đăng trùng.
-                    val lastAttempt = post.attemptStartedAtMillis ?: post.updatedAtMillis
-                    if (now - lastAttempt >= RECONCILE_DELAY_MILLIS) {
+                    // Chỉ tin "không thấy bài" khi đã qua thời gian chờ feed kể từ lúc bài chuyển sang "không rõ kết
+                    // quả" (updatedAtMillis): lượt chạy đến sớm (enqueue bài khác, retry 30s) có thể chưa thấy bài vừa
+                    // lên và gây đăng trùng. Không tính từ attemptStartedAtMillis vì request có thể treo rất lâu rồi
+                    // mới timeout, khi đó bài vừa lên server nhưng feed chưa kịp hiện (review #118).
+                    if (now - post.updatedAtMillis >= RECONCILE_DELAY_MILLIS) {
                         // Chỉ tự đăng lại đúng MAX_RECONCILE_REQUEUES lần; sau đó chờ người dùng xác nhận.
                         postDao.requeueUnknownAfterReconcile(post.id, now, MAX_RECONCILE_REQUEUES)
                     }

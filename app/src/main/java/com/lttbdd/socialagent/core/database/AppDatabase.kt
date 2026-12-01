@@ -24,6 +24,7 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
  * cần migration để chuyển dữ liệu cũ.
  *
  * Version 4 (#74) chỉ thêm bảng `llm_usage`, nên dùng AutoMigration và giữ nguyên dữ liệu cũ.
+ * Version 5 (#94) chỉ thêm cột `posts.reconcileRequeueCount` (mặc định 0), nên dùng AutoMigration.
  */
 @Database(
     entities = [
@@ -35,11 +36,12 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
         DeferredChannelPostCleanup::class,
         LlmUsageEntity::class,
     ],
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
     ],
     exportSchema = true,
 )

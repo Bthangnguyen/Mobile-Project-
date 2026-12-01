@@ -147,6 +147,75 @@ interface PostDao {
         published: PostStatus = PostStatus.PUBLISHED,
     ): Int
 
+    /**
+     * Đối soát tự động (#94) tìm thấy bài không rõ kết quả trên kênh: chuyển sang [PostStatus.PUBLISHED] và lưu
+     * `remotePostId`/link. Ràng buộc theo đúng lần đăng (`attemptCount`, `attemptStartedAtMillis`, `updatedAtMillis`)
+     * mà worker đã đọc trước khi gọi feed, để kết quả đối soát cũ không ghi đè lần đăng mới hoặc thao tác người dùng.
+     */
+    @Query(
+        """
+        UPDATE posts
+        SET status = :published, remotePostId = :remotePostId, url = :url, outcomeUnknown = 0, errorMessage = NULL,
+            updatedAtMillis = :nowMillis
+        WHERE id = :id AND status = :publishing AND outcomeUnknown = 1 AND remotePostId IS NULL
+          AND attemptCount = :expectedAttemptCount
+          AND attemptStartedAtMillis IS :expectedAttemptStartedAtMillis
+          AND updatedAtMillis = :expectedUpdatedAtMillis
+        """,
+    )
+    suspend fun resolveUnknownByReconcile(
+        id: String,
+        remotePostId: String,
+        url: String,
+        nowMillis: Long,
+        expectedAttemptCount: Int,
+        expectedAttemptStartedAtMillis: Long?,
+        expectedUpdatedAtMillis: Long,
+        publishing: PostStatus = PostStatus.PUBLISHING,
+        published: PostStatus = PostStatus.PUBLISHED,
+    ): Int
+
+    /** Bài không rõ kết quả đang chờ đối soát hoặc người dùng xác nhận (#94). */
+    @Query(
+        """
+        SELECT * FROM posts
+        WHERE status = :publishing AND outcomeUnknown = 1 AND remotePostId IS NULL
+        ORDER BY createdAtMillis
+        """,
+    )
+    suspend fun getUnknownOutcome(publishing: PostStatus = PostStatus.PUBLISHING): List<PostEntity>
+
+    /**
+     * Đối soát không tìm thấy bài (#94): đưa lại hàng đợi và tăng [PostEntity.reconcileRequeueCount].
+     * Chỉ cập nhật khi:
+     * - số lần đã tự đăng lại còn dưới [maxRequeues] (hai lượt chạy song song không vượt giới hạn);
+     * - bản ghi vẫn thuộc đúng lần đăng mà worker đã đọc trước khi gọi feed;
+     * - bài không mang dấu dọn dữ liệu trì hoãn khi ngắt kết nối kênh (tránh xóa bản ghi chờ xác nhận).
+     */
+    @Query(
+        """
+        UPDATE posts
+        SET status = :queued, outcomeUnknown = 0, errorMessage = NULL, updatedAtMillis = :nowMillis,
+            reconcileRequeueCount = reconcileRequeueCount + 1
+        WHERE id = :id AND status = :publishing AND outcomeUnknown = 1 AND remotePostId IS NULL
+          AND reconcileRequeueCount < :maxRequeues
+          AND attemptCount = :expectedAttemptCount
+          AND attemptStartedAtMillis IS :expectedAttemptStartedAtMillis
+          AND updatedAtMillis = :expectedUpdatedAtMillis
+          AND NOT EXISTS (SELECT 1 FROM deferred_channel_post_cleanup WHERE postId = :id)
+        """,
+    )
+    suspend fun requeueUnknownAfterReconcile(
+        id: String,
+        nowMillis: Long,
+        maxRequeues: Int,
+        expectedAttemptCount: Int,
+        expectedAttemptStartedAtMillis: Long?,
+        expectedUpdatedAtMillis: Long,
+        publishing: PostStatus = PostStatus.PUBLISHING,
+        queued: PostStatus = PostStatus.QUEUED,
+    ): Int
+
     /** Người dùng xác nhận bài CHƯA được đăng: đưa lại hàng đợi. Cùng điều kiện với [resolveUnknownAsPublished]. */
     @Query(
         """

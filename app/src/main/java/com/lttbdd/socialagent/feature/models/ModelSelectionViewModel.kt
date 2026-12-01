@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,6 +64,8 @@ data class ModelSelectionUiState(
     val fallbackSaving: Boolean = false,
     /** Lần ghi gần nhất thất bại; [fallbackEnabled] vẫn là giá trị đang lưu nên công tắc quay về giá trị cũ. */
     val fallbackSaveFailed: Boolean = false,
+    /** Không đọc được giá trị đang lưu: công tắc bị khóa và màn hình báo đang thử đọc lại. */
+    val fallbackReadFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -80,22 +83,35 @@ class ModelSelectionViewModel @Inject constructor(
     }
 
     /**
-     * Giá trị công tắc đến từ [FallbackPreferenceStore.observe], không đọc một lần rồi giữ lại, nên không bao giờ
-     * lệch với giá trị đang lưu (mà [com.lttbdd.socialagent.data.ai.FallbackLlmClient] đọc để quyết định có tính phí
-     * ở nhà cung cấp phụ hay không). Gọi lại khi luồng đã kết thúc (ví dụ lỗi đọc) để tiếp tục theo dõi.
+     * Giá trị công tắc đến từ [FallbackPreferenceStore.observeSetting], không đọc một lần rồi giữ lại, nên không lệch
+     * với giá trị đang lưu (mà [com.lttbdd.socialagent.data.ai.FallbackLlmClient] đọc để quyết định có tính phí ở nhà
+     * cung cấp phụ hay không). Không đọc được thì khóa công tắc, báo lỗi và tự đọc lại sau [FALLBACK_RETRY_MILLIS],
+     * tối đa [FALLBACK_MAX_RETRIES] lần, thay vì hiện "tắt" như một giá trị thật. Hết lượt thì [refresh] (mỗi lần
+     * màn hình hiện lại) bắt đầu theo dõi lại.
      */
     private fun observeFallback() {
         if (fallbackObserver?.isActive == true) return
         fallbackObserver = viewModelScope.launch {
-            try {
-                fallbackPreference.observe().collect { enabled ->
-                    _uiState.update { it.copy(fallbackEnabled = enabled, fallbackLoaded = true) }
+            var attempt = 0
+            while (true) {
+                try {
+                    fallbackPreference.observeSetting().collect { enabled ->
+                        _uiState.update {
+                            if (enabled == null) {
+                                it.copy(fallbackReadFailed = true)
+                            } else {
+                                it.copy(fallbackEnabled = enabled, fallbackLoaded = true, fallbackReadFailed = false)
+                            }
+                        }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(fallbackReadFailed = true) }
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // Không đọc được thì coi như tắt (cùng quy ước với store): không bao giờ hiện bật khi chưa chắc.
-                _uiState.update { it.copy(fallbackEnabled = false, fallbackLoaded = true) }
+                // Luồng chỉ kết thúc khi đọc lỗi: chờ một chút rồi đọc lại.
+                if (++attempt > FALLBACK_MAX_RETRIES) break
+                delay(FALLBACK_RETRY_MILLIS)
             }
         }
     }
@@ -107,7 +123,11 @@ class ModelSelectionViewModel @Inject constructor(
     fun onFallbackToggled(enabled: Boolean) {
         val state = _uiState.value
         // Công tắc đang bị khóa ở UI trong hai trường hợp đầu; bỏ qua luôn ở đây để không phụ thuộc UI.
-        if (!state.fallbackLoaded || state.fallbackSaving || enabled == state.fallbackEnabled) return
+        if (!state.fallbackLoaded || state.fallbackReadFailed || state.fallbackSaving ||
+            enabled == state.fallbackEnabled
+        ) {
+            return
+        }
         _uiState.update { it.copy(fallbackSaving = true, fallbackSaveFailed = false) }
         viewModelScope.launch {
             var saved = false
@@ -298,5 +318,13 @@ class ModelSelectionViewModel @Inject constructor(
         ModelValidation.INVALID_FORMAT -> ModelSelectionMessage.INVALID_FORMAT
         ModelValidation.UNSUPPORTED_PROVIDER -> ModelSelectionMessage.UNSUPPORTED_PROVIDER
         ModelValidation.INCOMPATIBLE_WITH_TASK -> ModelSelectionMessage.INCOMPATIBLE
+    }
+
+    companion object {
+        /** Thời gian chờ trước khi đọc lại công tắc sau lỗi đọc DataStore. */
+        const val FALLBACK_RETRY_MILLIS = 3_000L
+
+        /** Số lần tự đọc lại liên tiếp trước khi chờ [refresh]. */
+        const val FALLBACK_MAX_RETRIES = 5
     }
 }

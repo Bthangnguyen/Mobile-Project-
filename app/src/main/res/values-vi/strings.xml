@@ -418,6 +418,7 @@
     <string name="models_fallback_switch">Tự chuyển nhà cung cấp phụ khi nhà cung cấp chính lỗi</string>
     <string name="models_fallback_description">Khi nhà cung cấp chính lỗi máy chủ, vượt giới hạn, hết thời gian chờ hoặc lỗi key trước khi trả về nội dung, ứng dụng thử lại một lần với nhà cung cấp còn lại đã có key, dùng model gợi ý của nhà cung cấp đó. Lượt gọi này dùng key của bạn và tính phí ở nhà cung cấp đó.</string>
     <string name="models_fallback_save_failed">Không lưu được cài đặt nhà cung cấp phụ. Công tắc đã quay về trạng thái trước đó. Vui lòng thử lại.</string>
+    <string name="models_fallback_read_failed">Chưa đọc được cài đặt này. Đang thử đọc lại…</string>
 
     <!-- Hộp thư bình luận (F6, #41) -->
     <string name="comment_inbox_filter_channel">Kênh</string>

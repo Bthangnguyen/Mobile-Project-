@@ -3,9 +3,9 @@ package com.lttbdd.socialagent.di
 import android.content.Context
 import com.lttbdd.socialagent.core.ai.LlmClient
 import com.lttbdd.socialagent.data.ai.ApiKeySource
+import com.lttbdd.socialagent.data.ai.CatalogFallbackProviderSelector
 import com.lttbdd.socialagent.data.ai.DataStoreFallbackPreferenceStore
 import com.lttbdd.socialagent.data.ai.DataStoreTaskModelSelectionStore
-import com.lttbdd.socialagent.data.ai.FallbackConfigurationSource
 import com.lttbdd.socialagent.data.ai.FallbackLlmClient
 import com.lttbdd.socialagent.data.ai.FallbackPreferenceStore
 import com.lttbdd.socialagent.data.ai.GeminiClient
@@ -84,15 +84,14 @@ object LlmModule {
             .build()
         val transport = OkHttpSseTransport(EventSources.createFactory(http))
         val adapters = setOf(OpenAiClient(transport), GeminiClient(transport))
-        // #72: router thứ hai dùng cấu hình nhà cung cấp phụ; chỉ được gọi khi người dùng bật và router chính lỗi.
-        val fallbackConfigurations = FallbackConfigurationSource(configurations, keyAvailability)
-        // #74: cả hai router đều ghi usage cuối của lượt gọi thật (UsageModule), nên lượt chuyển sang
-        // nhà cung cấp phụ được ghi đúng provider/model đã thực sự dùng. Lượt thất bại ở router chính
-        // không có usage cuối nên không bị ghi trùng.
+        // #72: mỗi lượt gọi dựng router theo cấu hình cố định (chính, rồi phụ nếu cần), nên lượt phụ chọn theo đúng
+        // nhà cung cấp lượt chính đã dùng. #74: mọi router đều ghi usage cuối của lượt gọi thật (UsageModule), nên
+        // lượt chuyển sang nhà cung cấp phụ được ghi đúng provider/model đã thực sự dùng; lượt thất bại ở router
+        // chính không có usage cuối nên không bị ghi trùng.
         val real = FallbackLlmClient(
-            primary = RoutingLlmClient(configurations, keys, adapters, usageRecorder),
-            fallback = RoutingLlmClient(fallbackConfigurations, keys, adapters, usageRecorder),
-            fallbackConfigurations = fallbackConfigurations,
+            configurations = configurations,
+            selector = CatalogFallbackProviderSelector(keyAvailability),
+            router = { source -> RoutingLlmClient(source, keys, adapters, usageRecorder) },
             preference = fallbackPreference,
         )
         // Chế độ Demo (#73): bật thì dùng LLM giả, không cần key và không gọi nhà cung cấp (kể cả nhà cung cấp phụ).

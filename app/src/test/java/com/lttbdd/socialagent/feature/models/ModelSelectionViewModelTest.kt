@@ -17,8 +17,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -238,7 +240,7 @@ class ModelSelectionViewModelTest {
     }
 
     @Test
-    fun `read failure shows the switch as off and unlocked instead of crashing`() = runTest(dispatcher) {
+    fun `read failure locks the switch and reports it instead of showing off as a real value`() = runTest(dispatcher) {
         // Dựng lại ViewModel với store lỗi ngay từ đầu.
         fallback.observeFailure = IOException("unreadable")
         val failing = ModelSelectionViewModel(
@@ -247,8 +249,58 @@ class ModelSelectionViewModelTest {
         )
         advanceUntilIdle()
 
-        assertTrue(failing.uiState.value.fallbackLoaded)
-        assertFalse(failing.uiState.value.fallbackEnabled)
+        val state = failing.uiState.value
+        assertTrue(state.fallbackReadFailed)
+        assertFalse("Chưa biết giá trị thật nên công tắc vẫn khóa", state.fallbackLoaded)
+
+        failing.onFallbackToggled(true)
+        advanceUntilIdle()
+        assertTrue(fallback.saved.isEmpty())
+    }
+
+    @Test
+    fun `a transient read failure recovers on its own without a refresh`() = runTest(dispatcher) {
+        fallback.observeFailure = IOException("unreadable")
+        val recovering = ModelSelectionViewModel(
+            ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
+            fallback,
+        )
+        runCurrent()
+        assertTrue(recovering.uiState.value.fallbackReadFailed)
+
+        // Kho phục hồi và giá trị đang lưu là bật (router lúc này cũng đọc được "bật").
+        fallback.observeFailure = null
+        fallback.enabled.value = true
+        advanceTimeBy(ModelSelectionViewModel.FALLBACK_RETRY_MILLIS + 1)
+        runCurrent()
+
+        val state = recovering.uiState.value
+        assertFalse(state.fallbackReadFailed)
+        assertTrue(state.fallbackLoaded)
+        assertTrue(state.fallbackEnabled)
+    }
+
+    @Test
+    fun `the store reporting an unreadable value locks the switch but keeps the last known value`() = runTest(dispatcher) {
+        val setting = MutableStateFlow<Boolean?>(true)
+        val flaky = object : FallbackPreferenceStore {
+            override fun observe(): Flow<Boolean> = flow { emit(setting.value ?: false) }
+            override fun observeSetting(): Flow<Boolean?> = setting
+            override suspend fun setEnabled(enabled: Boolean) = Unit
+        }
+        val vm = ModelSelectionViewModel(ModelSelectionRepository(store, TaskModelResolver(store, keys), keys), flaky)
+        runCurrent()
+        assertTrue(vm.uiState.value.fallbackEnabled)
+
+        setting.value = null
+        runCurrent()
+
+        assertTrue(vm.uiState.value.fallbackReadFailed)
+        assertTrue("Không hiện tắt khi chưa chắc", vm.uiState.value.fallbackEnabled)
+
+        setting.value = true
+        runCurrent()
+        assertFalse(vm.uiState.value.fallbackReadFailed)
     }
 
     @Test

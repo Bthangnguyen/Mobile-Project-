@@ -28,18 +28,26 @@ class FallbackUsageRecordingTest {
         set(LlmTask.CLASSIFY_COMMENT, LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash-lite"))
     }
     private val availability = FakeKeyAvailability(LlmProvider.GEMINI, LlmProvider.OPENAI)
-    private val fallbackConfigurations = FallbackConfigurationSource(main, availability)
     private val preference = MutableFallbackPreference(enabled = true)
     private val recorder = RecordingUsage()
+    private val openAiTransport = FakeSseTransport()
     private val gemini = FakeAdapter(LlmProvider.GEMINI, reply = "gemini", usage = TokenUsage(10, 2, Double.NaN))
     private val openAi = FakeAdapter(LlmProvider.OPENAI, reply = "QUESTION", usage = TokenUsage(30, 1, Double.NaN))
     private val keys = ApiKeySource { syntheticKey() }
     private val adapters = setOf<ProviderAdapter>(gemini, openAi)
 
     private val client = FallbackLlmClient(
-        primary = RoutingLlmClient(main, keys, adapters, recorder),
-        fallback = RoutingLlmClient(fallbackConfigurations, keys, adapters, recorder),
-        fallbackConfigurations = fallbackConfigurations,
+        configurations = main,
+        selector = CatalogFallbackProviderSelector(availability),
+        router = { source -> RoutingLlmClient(source, keys, adapters, recorder) },
+        preference = preference,
+    )
+
+    /** Router dùng [OpenAiClient] thật với SSE giả cho OpenAI, adapter giả cho Gemini. */
+    private val clientWithRealOpenAi = FallbackLlmClient(
+        configurations = main,
+        selector = CatalogFallbackProviderSelector(availability),
+        router = { source -> RoutingLlmClient(source, keys, setOf(gemini, OpenAiClient(openAiTransport)), recorder) },
         preference = preference,
     )
 
@@ -95,6 +103,50 @@ class FallbackUsageRecordingTest {
         assertEquals(0, openAi.calls)
     }
 
+    @Test
+    fun `backup never goes back to the provider that just failed when the selection changes mid-call`() = runTest {
+        gemini.failure = LlmFailure.SERVER
+        // Trong lúc Gemini đang xử lý, người dùng đổi model chính sang OpenAI.
+        gemini.onCall = { main.set(LlmTask.WRITE_POST, openAiModel(LlmTask.WRITE_POST)) }
+
+        val chunks = client.streamChat(chatRequest()).toList()
+
+        assertEquals("QUESTION", chunks.joinToString("") { it.delta })
+        assertEquals("Không gọi lại Gemini vừa lỗi", 1, gemini.calls)
+        assertEquals(1, openAi.calls)
+        assertEquals(openAiModel(LlmTask.WRITE_POST), recorder.records.single().configuration)
+    }
+
+    @Test
+    fun `OpenAI rejecting the prompt is not sent to the backup provider`() = runTest {
+        main.set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna"))
+        for (code in listOf("invalid_prompt", "image_content_policy_violation", "context_length_exceeded")) {
+            openAiTransport.frames = listOf(
+                """{"type":"response.failed","response":{"error":{"code":"$code"}}}""",
+            )
+
+            try {
+                clientWithRealOpenAi.streamChat(chatRequest()).toList()
+                throw AssertionError("Phải báo lỗi với $code")
+            } catch (error: LlmException) {
+                assertTrue(code, error.failure !in FallbackLlmClient.FALLBACK_FAILURES)
+            }
+        }
+        assertEquals("Prompt bị từ chối không được gửi sang Gemini", 0, gemini.calls)
+        assertTrue(recorder.records.isEmpty())
+    }
+
+    @Test
+    fun `a provider-side OpenAI failure still switches to the backup provider`() = runTest {
+        main.set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna"))
+        openAiTransport.frames = listOf("""{"type":"response.failed","response":{"error":{"code":"server_error"}}}""")
+
+        val chunks = clientWithRealOpenAi.streamChat(chatRequest()).toList()
+
+        assertEquals("gemini", chunks.joinToString("") { it.delta })
+        assertEquals(1, gemini.calls)
+    }
+
     private data class Recorded(val task: LlmTask, val configuration: LlmModelConfiguration, val usage: TokenUsage)
 
     private class RecordingUsage : LlmUsageRecorder {
@@ -123,6 +175,7 @@ class FallbackUsageRecordingTest {
     ) : ProviderAdapter {
         var calls = 0
         var failure: LlmFailure? = null
+        var onCall: () -> Unit = {}
 
         override fun streamChat(
             request: ChatRequest,
@@ -130,6 +183,7 @@ class FallbackUsageRecordingTest {
             apiKey: String,
         ): Flow<ChatChunk> = flow {
             calls++
+            onCall()
             failure?.let { throw LlmException(it) }
             emit(ChatChunk(reply))
             emit(ChatChunk("", usage))

@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -124,6 +125,16 @@ class DataStoreFallbackPreferenceStoreTest {
 
         assertFalse(store.isEnabled())
         assertFalse(store.observe().first())
+    }
+
+    @Test
+    fun `the screen sees an unreadable value as unknown, not as off`() = runBlocking {
+        val failing = DataStoreFallbackPreferenceStore(ThrowingDataStore(readError = IOException("unreadable")))
+        assertNull(failing.observeSetting().first())
+
+        val store = newStore()
+        store.setEnabled(true)
+        assertEquals(true, store.observeSetting().first())
     }
 
     @Test

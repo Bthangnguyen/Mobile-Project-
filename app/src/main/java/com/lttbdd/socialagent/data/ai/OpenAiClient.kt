@@ -72,14 +72,7 @@ class OpenAiClient(private val transport: SseTransport) : ProviderAdapter {
                 "response.incomplete" -> throw LlmException(LlmFailure.INCOMPLETE_RESPONSE)
                 "response.failed", "error" -> {
                     val error = event.optionalObject("response")?.optionalObject("error") ?: event
-                    throw LlmException(
-                        when (error["code"].textOrNull()) {
-                            "invalid_api_key" -> LlmFailure.AUTHENTICATION
-                            "rate_limit_exceeded", "insufficient_quota" -> LlmFailure.RATE_LIMIT
-                            "server_error" -> LlmFailure.SERVER
-                            else -> LlmFailure.PROVIDER
-                        },
-                    )
+                    throw LlmException(openAiStreamFailure(error["code"].textOrNull()))
                 }
                 "response.refusal.delta", "response.refusal.done" -> throw LlmException(LlmFailure.CONTENT_BLOCKED)
                 // Các event lifecycle/metadata không chứa delta cần bỏ qua để tránh nối text hai lần.
@@ -90,4 +83,23 @@ class OpenAiClient(private val transport: SseTransport) : ProviderAdapter {
         if (!hasText) throw LlmException(LlmFailure.EMPTY_RESPONSE)
         usage?.let { emit(ChatChunk(delta = "", usage = it)) }
     }
+}
+
+/**
+ * Ánh xạ mã lỗi trong stream của Responses API. Lỗi do nội dung hoặc dữ liệu đầu vào (prompt bị từ chối, ảnh sai,
+ * vượt ngữ cảnh) phải tách khỏi [LlmFailure.PROVIDER]: gửi lại cùng prompt sang nhà cung cấp khác (#72) không giúp gì
+ * và có thể chuyển nội dung đã bị chặn sang bên thứ ba.
+ */
+internal fun openAiStreamFailure(code: String?): LlmFailure = when {
+    code == null -> LlmFailure.PROVIDER
+    code == "invalid_api_key" -> LlmFailure.AUTHENTICATION
+    code == "rate_limit_exceeded" || code == "insufficient_quota" -> LlmFailure.RATE_LIMIT
+    code == "server_error" -> LlmFailure.SERVER
+    code == "vector_store_timeout" -> LlmFailure.TIMEOUT
+    code == "invalid_prompt" || code == "content_filter" || code.endsWith("content_policy_violation") ->
+        LlmFailure.CONTENT_BLOCKED
+    code.startsWith("invalid_") || code.startsWith("image_") || code == "context_length_exceeded" ||
+        code == "empty_image_file" || code == "unsupported_image_media_type" || code == "failed_to_download_image" ->
+        LlmFailure.INVALID_REQUEST
+    else -> LlmFailure.PROVIDER
 }

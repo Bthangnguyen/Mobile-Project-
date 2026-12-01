@@ -13,6 +13,7 @@ import com.lttbdd.socialagent.core.model.LlmTask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -27,11 +28,20 @@ class FallbackLlmClientTest {
     private val preference = FakeFallbackPreference(enabled = true)
     private val primary = ScriptedClient("primary")
     private val secondary = ScriptedClient("secondary")
+    private var primaryConfiguration: LlmModelConfiguration? = LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash")
     private var fallbackConfiguration: LlmModelConfiguration? = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna")
+    private var configurationReads = 0
+    private val selectorInputs = mutableListOf<LlmModelConfiguration>()
     private val client = FallbackLlmClient(
-        primary = primary,
-        fallback = secondary,
-        fallbackConfigurations = { fallbackConfiguration },
+        configurations = {
+            configurationReads++
+            primaryConfiguration
+        },
+        selector = { _, main ->
+            selectorInputs += main
+            fallbackConfiguration
+        },
+        router = { source -> RoutedClient(source) },
         preference = preference,
     )
 
@@ -186,45 +196,73 @@ class FallbackLlmClientTest {
     }
 
     @Test
+    fun `missing main configuration keeps the router error and never switches`() = runTest {
+        primaryConfiguration = null
+
+        expectFailure(LlmFailure.MISSING_CONFIGURATION) { stream() }
+        assertEquals(0, secondary.calls)
+    }
+
+    @Test
+    fun `backup is chosen from the configuration the main call used, read once`() = runTest {
+        primary.failure = LlmFailure.SERVER
+        // Người dùng đổi lựa chọn trong lúc lượt chính đang chạy.
+        primary.onCall = { primaryConfiguration = LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna") }
+
+        assertEquals(listOf("secondary"), stream())
+
+        assertEquals(1, configurationReads)
+        assertEquals(listOf(LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash")), selectorInputs)
+    }
+
+    @Test
     fun `success never calls the backup provider`() = runTest {
         assertEquals(listOf("primary"), stream())
         assertEquals(0, secondary.calls)
     }
 
-    // ---------- Nguồn cấu hình nhà cung cấp phụ ----------
+    // ---------- Chọn nhà cung cấp phụ ----------
 
     @Test
     fun `backup is the other provider with a key and its first suggested model`() = runTest {
-        val main = InMemoryLlmConfiguration().apply {
-            set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash"))
-            set(LlmTask.CLASSIFY_COMMENT, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna"))
-        }
-        val keys = FakeKeyAvailability(LlmProvider.GEMINI, LlmProvider.OPENAI)
-        val source = FallbackConfigurationSource(main, keys)
+        val selector = CatalogFallbackProviderSelector(FakeKeyAvailability(LlmProvider.GEMINI, LlmProvider.OPENAI))
 
         assertEquals(
             LlmModelConfiguration(LlmProvider.OPENAI, LlmModelCatalog.firstSuggestion(LlmProvider.OPENAI, LlmTask.WRITE_POST)!!),
-            source.configurationFor(LlmTask.WRITE_POST),
+            selector.backupFor(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash")),
         )
         assertEquals(
             LlmModelConfiguration(
                 LlmProvider.GEMINI,
                 LlmModelCatalog.firstSuggestion(LlmProvider.GEMINI, LlmTask.CLASSIFY_COMMENT)!!,
             ),
-            source.configurationFor(LlmTask.CLASSIFY_COMMENT),
+            selector.backupFor(LlmTask.CLASSIFY_COMMENT, LlmModelConfiguration(LlmProvider.OPENAI, "gpt-6-luna")),
         )
     }
 
     @Test
-    fun `no backup when the other provider has no key or the task is not configured`() = runTest {
-        val main = InMemoryLlmConfiguration().apply {
-            set(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash"))
-        }
-        val keys = FakeKeyAvailability(LlmProvider.GEMINI)
-        val source = FallbackConfigurationSource(main, keys)
+    fun `no backup when the other provider has no key`() = runTest {
+        val selector = CatalogFallbackProviderSelector(FakeKeyAvailability(LlmProvider.GEMINI))
 
-        assertNull("Nhà cung cấp còn lại chưa có key", source.configurationFor(LlmTask.WRITE_POST))
-        assertNull("Loại việc chưa có cấu hình chính", source.configurationFor(LlmTask.CLASSIFY_COMMENT))
+        assertNull(selector.backupFor(LlmTask.WRITE_POST, LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash")))
+    }
+
+    /** Router giả: cấu hình Gemini vào [primary], provider khác vào [secondary], thiếu cấu hình thì lỗi như router thật. */
+    private inner class RoutedClient(private val source: LlmConfigurationSource) : LlmClient {
+        private suspend fun pick(task: LlmTask): ScriptedClient {
+            val configuration = source.configurationFor(task) ?: throw LlmException(LlmFailure.MISSING_CONFIGURATION)
+            return if (configuration.provider == LlmProvider.GEMINI) primary else secondary
+        }
+
+        override fun streamChat(request: ChatRequest): Flow<ChatChunk> = flow {
+            emitAll(pick(request.task).streamChat(request))
+        }
+
+        override suspend fun classifyComment(comment: Comment): CommentCategory =
+            pick(LlmTask.CLASSIFY_COMMENT).classifyComment(comment)
+
+        override suspend fun draftReply(comment: Comment, postText: String): String =
+            pick(LlmTask.WRITE_POST).draftReply(comment, postText)
     }
 
     private class FakeFallbackPreference(enabled: Boolean) : FallbackPreferenceStore {
@@ -242,8 +280,10 @@ class FallbackLlmClientTest {
         var failure: LlmFailure? = null
         var chunksBeforeFailure = 0
         var cancel = false
+        var onCall: () -> Unit = {}
 
         private fun fail() {
+            onCall()
             if (cancel) throw CancellationException("cancelled")
             failure?.let { throw LlmException(it) }
         }

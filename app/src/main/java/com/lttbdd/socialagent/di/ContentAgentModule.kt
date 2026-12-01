@@ -17,6 +17,8 @@ import com.lttbdd.socialagent.data.ai.SavingContentAgent
 import com.lttbdd.socialagent.data.ai.llmChannelSubAgents
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.review.DraftReviewRepository
+import com.lttbdd.socialagent.data.usage.BudgetCheck
+import com.lttbdd.socialagent.data.usage.BudgetGuard
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -39,6 +41,7 @@ object ContentAgentModule {
         keys: ApiKeySource,
         demoMode: DemoModeStore,
         logRecorder: AgentLogRecorder,
+        budgetGuard: BudgetGuard,
     ): ContentAgent {
         val http = OkHttpClient.Builder()
             .followRedirects(false)
@@ -54,7 +57,8 @@ object ContentAgentModule {
             ProviderImageApi(http),
             files,
             files,
-            remoteAllowed = { !demoMode.isEnabled() },
+            // Trần ngân sách (#71): chạm trần thì không gọi API ảnh có phí, dùng template cục bộ.
+            remoteAllowed = { !demoMode.isEnabled() && budgetGuard.check() is BudgetCheck.Allowed },
         )
         val rewriter = LlmParagraphRewriter(llm)
         val agent = ContentAgentImpl(

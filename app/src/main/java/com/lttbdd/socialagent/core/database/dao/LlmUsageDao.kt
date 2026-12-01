@@ -28,4 +28,11 @@ interface LlmUsageDao {
     /** Xóa toàn bộ thống kê theo yêu cầu người dùng. Trả về số dòng đã xóa. */
     @Query("DELETE FROM llm_usage")
     suspend fun deleteAll(): Int
+
+    /**
+     * Xóa đúng các dòng theo [ids] đã chụp (#71): lượt LLM mới ghi xen vào giữa không bị xóa mất.
+     * Trả về số dòng đã xóa.
+     */
+    @Query("DELETE FROM llm_usage WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>): Int
 }

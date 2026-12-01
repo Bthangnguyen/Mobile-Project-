@@ -3,12 +3,15 @@ package com.lttbdd.socialagent.di
 import android.content.Context
 import com.lttbdd.socialagent.core.ai.LlmClient
 import com.lttbdd.socialagent.data.ai.ApiKeySource
+import com.lttbdd.socialagent.data.ai.BudgetLlmClient
 import com.lttbdd.socialagent.data.ai.CatalogFallbackProviderSelector
 import com.lttbdd.socialagent.data.ai.DataStoreFallbackPreferenceStore
 import com.lttbdd.socialagent.data.ai.DataStoreTaskModelSelectionStore
 import com.lttbdd.socialagent.data.ai.FallbackLlmClient
 import com.lttbdd.socialagent.data.ai.FallbackPreferenceStore
 import com.lttbdd.socialagent.data.ai.GeminiClient
+import com.lttbdd.socialagent.data.ai.LlmBudgetDecision
+import com.lttbdd.socialagent.data.ai.LlmBudgetGate
 import com.lttbdd.socialagent.data.ai.LlmConfigurationSource
 import com.lttbdd.socialagent.data.ai.LlmUsageRecorder
 import com.lttbdd.socialagent.data.ai.OkHttpSseTransport
@@ -22,6 +25,9 @@ import com.lttbdd.socialagent.data.apikeys.KeyStorageStatus
 import com.lttbdd.socialagent.data.demo.DemoAwareLlmClient
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.fake.FakeLlmClient
+import com.lttbdd.socialagent.data.usage.BudgetCheck
+import com.lttbdd.socialagent.data.usage.BudgetGuard
+import com.lttbdd.socialagent.data.usage.UsagePeriod
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -73,6 +79,7 @@ object LlmModule {
         fallbackPreference: FallbackPreferenceStore,
         usageRecorder: LlmUsageRecorder,
         demoMode: DemoModeStore,
+        budgetGuard: BudgetGuard,
     ): LlmClient {
         // Client riêng cho LLM, không ảnh hưởng HTTP/DI của mảng khác. Không có interceptor ghi log.
         val http = OkHttpClient.Builder()
@@ -94,8 +101,23 @@ object LlmModule {
             router = { source -> RoutingLlmClient(source, keys, adapters, usageRecorder) },
             preference = fallbackPreference,
         )
+        // Trần ngân sách (#71): bọc ngoài FallbackLlmClient để khi chạm trần không gọi cả nhà cung cấp chính lẫn phụ,
+        // và đặt bên trong DemoAwareLlmClient nên chế độ Demo (#73) không bị chặn.
+        val budgeted = BudgetLlmClient(
+            real,
+            LlmBudgetGate {
+                when (val check = budgetGuard.check()) {
+                    BudgetCheck.Allowed -> LlmBudgetDecision.ALLOWED
+                    is BudgetCheck.Exceeded -> when (check.period) {
+                        UsagePeriod.TODAY -> LlmBudgetDecision.DAILY_EXCEEDED
+                        UsagePeriod.THIS_MONTH -> LlmBudgetDecision.MONTHLY_EXCEEDED
+                    }
+                    BudgetCheck.Unavailable -> LlmBudgetDecision.UNAVAILABLE
+                }
+            },
+        )
         // Chế độ Demo (#73): bật thì dùng LLM giả, không cần key và không gọi nhà cung cấp (kể cả nhà cung cấp phụ).
         // Lượt gọi Demo không đi qua router nên không được ghi vào thống kê token/chi phí.
-        return DemoAwareLlmClient(real = real, demo = FakeLlmClient(), demoMode = demoMode)
+        return DemoAwareLlmClient(real = budgeted, demo = FakeLlmClient(), demoMode = demoMode)
     }
 }

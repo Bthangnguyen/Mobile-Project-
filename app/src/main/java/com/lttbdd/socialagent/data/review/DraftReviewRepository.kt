@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.lttbdd.socialagent.core.database.AppDatabase
 import com.lttbdd.socialagent.core.database.dao.DraftDao
+import com.lttbdd.socialagent.core.database.entity.DraftEntity
 import com.lttbdd.socialagent.core.database.toEntity
 import com.lttbdd.socialagent.core.database.toModel
 import com.lttbdd.socialagent.core.model.Draft
@@ -94,6 +95,16 @@ interface DraftReviewRepository {
         updateDraftContent(draftId, newText)
 
     /**
+     * Lưu alt text của ảnh do người dùng sửa (Issue #64). Alt text được đăng kèm ảnh nên đổi alt text là đổi nội
+     * dung sẽ đăng: thu hồi duyệt qua [DraftApprovalGuard.onDraftContentEdited] và ghi phiên bản
+     * [DraftVersionSource.MANUAL_EDIT] (#62) gồm nội dung hiện tại cùng alt text mới.
+     *
+     * [altText] được chuẩn hoá bằng [ImageAltTextRules.normalize]: `null` hoặc chuỗi trắng nghĩa là không có alt
+     * text. Alt text không đổi thì không ghi gì và giữ nguyên trạng thái duyệt. Giới hạn độ dài do bên gọi kiểm tra.
+     */
+    suspend fun updateImageAltText(draftId: String, altText: String?): DraftContentUpdateResult
+
+    /**
      * Người dùng phê duyệt tường minh bản nháp.
      * Chỉ chấp nhận khi nội dung hiện tại trong DB vẫn khớp đúng [expectedText] mà người dùng đã xem;
      * nếu nội dung đã đổi thì trả [DraftApprovalResult.ContentChanged] để yêu cầu xem lại.
@@ -155,6 +166,7 @@ class RoomDraftReviewRepository internal constructor(
                     text = unapprovedDraft.text,
                     source = DraftVersionSource.AI_GENERATED,
                     createdAtMillis = now,
+                    imageAltText = unapprovedDraft.imageAltText,
                 )
             }
             Result.success(unapprovedDraft)
@@ -209,35 +221,85 @@ class RoomDraftReviewRepository internal constructor(
                     updatedAtMillis = now,
                 )
                 draftDao.upsert(updatedEntity)
-                val savedDraft = updatedEntity.toModel()
-                try {
-                    // Nếu bản nháp tồn tại từ trước khi có lịch sử phiên bản, lưu bản chụp gốc trước bản mới.
-                    if (freshEntity.text.isNotBlank() && draftVersionStore.getVersions(draftId).isEmpty()) {
-                        draftVersionStore.recordVersion(
-                            draftId = draftId,
-                            text = freshEntity.text,
-                            source = DraftVersionSource.INITIAL,
-                            createdAtMillis = freshEntity.updatedAtMillis,
-                        )
-                    }
-                    draftVersionStore.recordVersion(
-                        draftId = draftId,
-                        text = editedModel.text,
-                        source = source,
-                        createdAtMillis = now,
-                    )
-                    DraftContentUpdateResult.Updated(savedDraft)
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (historyError: Exception) {
-                    DraftContentUpdateResult.UpdatedWithoutHistory(savedDraft, historyError)
-                }
+                recordEditHistory(previous = freshEntity, saved = updatedEntity, source = source)
             }
         }
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {
         DraftContentUpdateResult.StorageError(e)
+    }
+
+    override suspend fun updateImageAltText(
+        draftId: String,
+        altText: String?,
+    ): DraftContentUpdateResult = try {
+        val freshEntity = draftDao.getById(draftId)
+        val normalized = ImageAltTextRules.normalize(altText)
+        when {
+            freshEntity == null -> DraftContentUpdateResult.NotFound
+            // Không đổi gì thì không thu hồi duyệt và không ghi lịch sử.
+            freshEntity.imageAltText == normalized -> DraftContentUpdateResult.Updated(freshEntity.toModel())
+            else -> {
+                val editedModel = DraftApprovalGuard.onDraftContentEdited(
+                    freshEntity.toModel().copy(imageAltText = normalized),
+                )
+                val updatedEntity = freshEntity.copy(
+                    imageAltText = editedModel.imageAltText,
+                    approved = editedModel.approved,
+                    updatedAtMillis = System.currentTimeMillis(),
+                )
+                draftDao.upsert(updatedEntity)
+                recordEditHistory(
+                    previous = freshEntity,
+                    saved = updatedEntity,
+                    source = DraftVersionSource.MANUAL_EDIT,
+                )
+            }
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        DraftContentUpdateResult.StorageError(e)
+    }
+
+    /**
+     * Ghi lịch sử phiên bản (#62) sau khi Room đã lưu [saved]. Lỗi ghi lịch sử không hoàn tác bản nháp đã lưu mà
+     * trả [DraftContentUpdateResult.UpdatedWithoutHistory] để bên gọi báo cho người dùng.
+     */
+    private suspend fun recordEditHistory(
+        previous: DraftEntity,
+        saved: DraftEntity,
+        source: DraftVersionSource,
+    ): DraftContentUpdateResult {
+        val savedDraft = saved.toModel()
+        return try {
+            // Nếu bản nháp tồn tại từ trước khi có lịch sử phiên bản, lưu bản chụp gốc trước bản mới.
+            if (previous.text.isNotBlank() && draftVersionStore.getVersions(saved.id).isEmpty()) {
+                draftVersionStore.recordVersion(
+                    draftId = saved.id,
+                    text = previous.text,
+                    source = DraftVersionSource.INITIAL,
+                    createdAtMillis = previous.updatedAtMillis,
+                    imageAltText = previous.imageAltText,
+                )
+            }
+            // Phiên bản nội dung trống không khôi phục được (#62) nên không ghi.
+            if (saved.text.isNotBlank()) {
+                draftVersionStore.recordVersion(
+                    draftId = saved.id,
+                    text = saved.text,
+                    source = source,
+                    createdAtMillis = saved.updatedAtMillis,
+                    imageAltText = saved.imageAltText,
+                )
+            }
+            DraftContentUpdateResult.Updated(savedDraft)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (historyError: Exception) {
+            DraftContentUpdateResult.UpdatedWithoutHistory(savedDraft, historyError)
+        }
     }
 
     override suspend fun approveDraft(

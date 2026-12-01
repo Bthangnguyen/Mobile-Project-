@@ -40,6 +40,13 @@ interface DraftEditorRepository {
      * rồi ủy quyền ghi và thu hồi duyệt qua [DraftReviewRepository.updateDraftContent] (#33).
      */
     suspend fun saveEditedDraft(draftId: String, newText: String): DraftSaveResult
+
+    /**
+     * Lưu URI ảnh minh họa vừa sinh lại cho bản nháp (F4, Issue #35), thu hồi trạng thái duyệt
+     * và dọn tệp ảnh cũ sau khi lưu thành công (hoặc dọn ảnh mới nếu bị chặn/lỗi).
+     */
+    suspend fun saveRegeneratedImage(draftId: String, newImageUri: String): DraftSaveResult =
+        DraftSaveResult.StorageError(UnsupportedOperationException("saveRegeneratedImage not implemented"))
 }
 
 @Singleton
@@ -80,6 +87,36 @@ class RoomDraftEditorRepository @Inject constructor(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
+            DraftSaveResult.StorageError(e)
+        }
+    }
+
+    override suspend fun saveRegeneratedImage(draftId: String, newImageUri: String): DraftSaveResult {
+        return try {
+            val trimmedUri = newImageUri.trim()
+            if (trimmedUri.isEmpty()) {
+                return DraftSaveResult.BlockedBlankContent
+            }
+            if (draftDao.getById(draftId) == null) {
+                draftReviewRepository.discardUncommittedImage(trimmedUri)
+                return DraftSaveResult.NotFound
+            }
+            if (hasActivePublishingPosts(draftId)) {
+                draftReviewRepository.discardUncommittedImage(trimmedUri)
+                return DraftSaveResult.BlockedByActivePublish
+            }
+            when (val updateResult = draftReviewRepository.updateDraftImage(draftId, trimmedUri)) {
+                is DraftContentUpdateResult.Updated -> DraftSaveResult.Saved(updateResult.draft)
+                is DraftContentUpdateResult.UpdatedWithoutHistory ->
+                    DraftSaveResult.SavedWithoutHistory(updateResult.draft, updateResult.cause)
+                DraftContentUpdateResult.EmptyContent -> DraftSaveResult.BlockedBlankContent
+                DraftContentUpdateResult.NotFound -> DraftSaveResult.NotFound
+                is DraftContentUpdateResult.StorageError -> DraftSaveResult.StorageError(updateResult.cause)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            draftReviewRepository.discardUncommittedImage(newImageUri)
             DraftSaveResult.StorageError(e)
         }
     }

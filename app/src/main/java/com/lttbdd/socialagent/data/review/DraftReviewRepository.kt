@@ -94,6 +94,16 @@ interface DraftReviewRepository {
         updateDraftContent(draftId, newText)
 
     /**
+     * Cập nhật ảnh minh họa mới cho bản nháp (F4, Issue #35), tự động thu hồi trạng thái duyệt
+     * (`approved = false`) qua [DraftApprovalGuard.onDraftContentEdited] và dọn tệp ảnh cũ sau khi commit.
+     */
+    suspend fun updateDraftImage(draftId: String, newImageUri: String): DraftContentUpdateResult =
+        DraftContentUpdateResult.StorageError(UnsupportedOperationException("updateDraftImage not implemented"))
+
+    /** Dọn tệp ảnh mồ côi khi thao tác cập nhật ảnh bị chặn trước khi lưu xuống DB. */
+    suspend fun discardUncommittedImage(imageUri: String) = Unit
+
+    /**
      * Người dùng phê duyệt tường minh bản nháp.
      * Chỉ chấp nhận khi nội dung hiện tại trong DB vẫn khớp đúng [expectedText] mà người dùng đã xem;
      * nếu nội dung đã đổi thì trả [DraftApprovalResult.ContentChanged] để yêu cầu xem lại.
@@ -186,6 +196,62 @@ class RoomDraftReviewRepository internal constructor(
         newText = newText,
         source = DraftVersionSource.RESTORED,
     )
+
+    override suspend fun updateDraftImage(
+        draftId: String,
+        newImageUri: String,
+    ): DraftContentUpdateResult = try {
+        val trimmedUri = newImageUri.trim()
+        if (trimmedUri.isEmpty()) {
+            DraftContentUpdateResult.EmptyContent
+        } else {
+            val committed = database.withTransaction {
+                val freshEntity = draftDao.getById(draftId) ?: return@withTransaction null
+                val now = System.currentTimeMillis()
+                val editedModel = DraftApprovalGuard.onDraftContentEdited(
+                    freshEntity.toModel().copy(imageUri = trimmedUri),
+                )
+                val updatedEntity = freshEntity.copy(
+                    imageUri = editedModel.imageUri,
+                    approved = editedModel.approved,
+                    updatedAtMillis = now,
+                )
+                draftDao.upsert(updatedEntity)
+                updatedEntity.toModel() to freshEntity.imageUri
+            }
+            if (committed == null) {
+                discardImageSafely(trimmedUri)
+                DraftContentUpdateResult.NotFound
+            } else {
+                val (savedDraft, previousImageUri) = committed
+                if (previousImageUri != null && previousImageUri != trimmedUri) {
+                    discardImageSafely(previousImageUri)
+                }
+                DraftContentUpdateResult.Updated(savedDraft)
+            }
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        discardImageSafely(newImageUri)
+        DraftContentUpdateResult.StorageError(e)
+    }
+
+    override suspend fun discardUncommittedImage(imageUri: String) {
+        if (imageUri.isNotBlank()) {
+            discardImageSafely(imageUri)
+        }
+    }
+
+    private suspend fun discardImageSafely(imageUri: String) {
+        try {
+            discardImage(imageUri)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // Dọn file ảnh là thao tác phụ; không làm thất bại kết quả nghiệp vụ chính.
+        }
+    }
 
     private suspend fun updateDraftContentInternal(
         draftId: String,

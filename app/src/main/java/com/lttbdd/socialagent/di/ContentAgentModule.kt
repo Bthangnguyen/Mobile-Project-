@@ -10,12 +10,15 @@ import com.lttbdd.socialagent.data.ai.ContentAgentImpl
 import com.lttbdd.socialagent.data.ai.DraftImageFiles
 import com.lttbdd.socialagent.data.ai.DraftImages
 import com.lttbdd.socialagent.data.ai.LlmConfigurationSource
+import com.lttbdd.socialagent.data.ai.LlmParagraphRewriter
 import com.lttbdd.socialagent.data.ai.LoggingContentAgent
 import com.lttbdd.socialagent.data.ai.ProviderImageApi
 import com.lttbdd.socialagent.data.ai.SavingContentAgent
 import com.lttbdd.socialagent.data.ai.llmChannelSubAgents
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.review.DraftReviewRepository
+import com.lttbdd.socialagent.data.usage.BudgetCheck
+import com.lttbdd.socialagent.data.usage.BudgetGuard
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -38,6 +41,7 @@ object ContentAgentModule {
         keys: ApiKeySource,
         demoMode: DemoModeStore,
         logRecorder: AgentLogRecorder,
+        budgetGuard: BudgetGuard,
     ): ContentAgent {
         val http = OkHttpClient.Builder()
             .followRedirects(false)
@@ -53,15 +57,18 @@ object ContentAgentModule {
             ProviderImageApi(http),
             files,
             files,
-            remoteAllowed = { !demoMode.isEnabled() },
+            // Trần ngân sách (#71): chạm trần thì không gọi API ảnh có phí, dùng template cục bộ.
+            remoteAllowed = { !demoMode.isEnabled() && budgetGuard.check() is BudgetCheck.Allowed },
         )
+        val rewriter = LlmParagraphRewriter(llm)
         val agent = ContentAgentImpl(
             subAgents = llmChannelSubAgents(llm, images),
             // regenerateImage dùng thân bài làm mô tả ảnh và nằm ngoài phiên lưu của SavingContentAgent:
-            // bên gọi phải lưu Draft mới qua saveAgentDraft để ảnh cũ được dọn, nếu không ảnh mới sẽ mồ côi.
+            // bên gọi phải lưu qua DraftEditorRepository.saveRegeneratedImage để ảnh cũ được dọn, tránh mồ côi.
             createImage = { draft ->
                 images.create(ChannelImageRequest(draft.topicId, draft.channel, draft.text, draft.text))
             },
+            rewrite = rewriter::rewrite,
         )
         val savingAgent = SavingContentAgent(agent, discardImage = files::discard) { draft ->
             drafts.saveAgentDraft(draft).getOrThrow()

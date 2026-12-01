@@ -403,7 +403,6 @@ Nếu Meta hỗ trợ cấu hình custom scheme và bỏ qua secret qua `code_ve
    > 3. **Phân loại lỗi mạng khi thất bại:**
    >    - Lỗi chắc chắn **chưa gửi** được request (DNS thất bại `UnknownHostException`, không kết nối được `ConnectException`): cho phép retry theo backoff thông thường.
    >    - Lỗi **không rõ kết quả / có thể đã tới server** (`SocketTimeoutException` sau khi đã gửi body, lỗi khi đọc response stream, HTTP 5xx sau POST, process bị hủy giữa chừng): đánh dấu `outcomeUnknown = true`. **Tuyệt đối không gọi publish lại ngay**.
-   >    - **#110:** Graph code 1/2 cũng là kết quả chưa rõ, kể cả HTTP 200/400. Mapper ném IOException để journal giữ dấu attempt và queue chờ xác nhận. Không tự gửi lại cùng khóa sau restart/requeue; `Retry-After` không mở khóa. Đây là phương án bảo thủ, khác AC retry 5xx cũ và cần chủ issue xác nhận trước merge (xem `docs/issue-110-review-follow-up.md`).
    > 4. **Cơ chế đối soát (Reconciliation) trước khi retry:** Khi Worker chạy lại và gặp bài viết đang ở trạng thái `PUBLISHING` mà chưa có `remotePostId` (hoặc `outcomeUnknown = true`):
    >    - Worker **không được đăng lại ngay**, mà phải gọi đối soát: `GET https://graph.facebook.com/v26.0/{page-id}/feed?since={attemptStartedAt - 60s}&fields=id,message,created_time`.
    >    - So khớp `message` bài đăng và thời gian tạo `created_time`:

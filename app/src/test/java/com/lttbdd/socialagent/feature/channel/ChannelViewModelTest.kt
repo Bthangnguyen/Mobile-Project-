@@ -873,6 +873,15 @@ class ChannelViewModelTest {
         return urls to notices
     }
 
+    @Test
+    fun configuredReadPermissionIsRequestedThroughExistingBffSession() = runTest {
+        viewModel.linkedInCommentReadScopes = "r_member_social_feed"
+        val (urls, notices) = startLinkedIn()
+        assertEquals(1, fakeRepository.sessions.size)
+        assertTrue(urls.single().contains("r_member_social_feed"))
+        assertTrue(notices.isEmpty())
+    }
+
     private fun stateOf(url: String) = Regex("state=([^&]+)").find(url)!!.groupValues[1]
 
     @Test

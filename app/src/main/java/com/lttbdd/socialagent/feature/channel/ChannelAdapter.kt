@@ -8,6 +8,8 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.lttbdd.socialagent.BuildConfig
+import com.lttbdd.socialagent.data.network.LinkedInBffAuth
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.core.model.ChannelType
@@ -74,8 +76,13 @@ class ChannelAdapter(
             val pageAccessIssue = facebookPageAccessIssue(account)
             val pagePermissionRequired = pageAccessIssue == FacebookPageAccessIssue.PERMISSION_REQUIRED
             val pageUnlisted = isFacebookPageUnlisted(account)
-            val showReconnect = needsReconnect || pageUnlisted || account.status == ConnectionStatus.TOKEN_EXPIRED
+            val needsReadReconnect = account.type == ChannelType.LINKEDIN &&
+                LinkedInBffAuth.needsReadReconnect(
+                    account.accountId, getScopeForAccount(account), BuildConfig.LINKEDIN_COMMENT_READ_SCOPES,
+                )
+            val showReconnect = needsReadReconnect || needsReconnect || pageUnlisted || account.status == ConnectionStatus.TOKEN_EXPIRED
             val statusRes = when {
+                needsReadReconnect -> R.string.channel_status_linkedin_read_reconnect
                 needsReconnect -> R.string.channel_status_reconnect_required
                 pagePermissionRequired -> R.string.channel_status_page_permission_required
                 pageUnlisted -> R.string.channel_status_page_unlisted

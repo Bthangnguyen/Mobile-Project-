@@ -3,14 +3,24 @@ package com.lttbdd.socialagent.feature.models
 import com.lttbdd.socialagent.core.model.LlmProvider
 import com.lttbdd.socialagent.core.model.LlmTask
 import com.lttbdd.socialagent.data.ai.FakeKeyAvailability
+import com.lttbdd.socialagent.data.ai.FallbackPreferenceStore
 import com.lttbdd.socialagent.data.ai.FakeTaskModelStore
 import com.lttbdd.socialagent.data.ai.ModelSelectionRepository
 import com.lttbdd.socialagent.data.ai.TaskModelResolver
 import com.lttbdd.socialagent.data.ai.TaskModelSelection
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -26,16 +36,294 @@ class ModelSelectionViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val store = FakeTaskModelStore()
     private val keys = FakeKeyAvailability(LlmProvider.GEMINI, LlmProvider.OPENAI)
-    private val viewModel = ModelSelectionViewModel(ModelSelectionRepository(store, TaskModelResolver(store, keys), keys))
+    private val fallback = FakeFallbackPreference()
+
+    /** Dựng sau `setMain`: `init` của ViewModel đã khởi chạy coroutine theo dõi công tắc (#72). */
+    private lateinit var viewModel: ModelSelectionViewModel
+
+    private class FakeFallbackPreference : FallbackPreferenceStore {
+        val enabled = MutableStateFlow(false)
+        val saved = mutableListOf<Boolean>()
+
+        /** Làm hỏng thao tác ghi (ví dụ `IOException` khi đầy bộ nhớ). */
+        var writeFailure: Throwable? = null
+
+        /** Làm hỏng thao tác đọc/theo dõi. */
+        var observeFailure: Throwable? = null
+
+        /** Giữ thao tác ghi đang treo cho tới khi test hoàn tất, để kiểm tra trạng thái "đang lưu". */
+        var writeGate: CompletableDeferred<Unit>? = null
+
+        /** Giữ giá trị đầu tiên của [observe] cho tới khi test hoàn tất, để kiểm tra trạng thái "chưa tải xong". */
+        var observeGate: CompletableDeferred<Unit>? = null
+
+        override fun observe(): Flow<Boolean> = flow {
+            observeGate?.await()
+            observeFailure?.let { throw it }
+            emitAll(enabled)
+        }
+
+        override suspend fun setEnabled(enabled: Boolean) {
+            writeGate?.await()
+            writeFailure?.let { throw it }
+            saved += enabled
+            this.enabled.value = enabled
+        }
+    }
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
+        viewModel = ModelSelectionViewModel(
+            ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
+            fallback,
+        )
     }
 
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    // ---------- #72: tự chuyển nhà cung cấp phụ ----------
+
+    @Test
+    fun `fallback switch is off by default once the stored value arrives`() = runTest(dispatcher) {
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.fallbackLoaded)
+        assertFalse(viewModel.uiState.value.fallbackEnabled)
+        assertTrue(fallback.saved.isEmpty())
+    }
+
+    @Test
+    fun `fallback switch stays locked and ignores toggles until the stored value arrives`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        fallback.observeGate = gate
+        fallback.enabled.value = true
+        val loading = ModelSelectionViewModel(
+            ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
+            fallback,
+        )
+        advanceUntilIdle()
+
+        // Chưa biết giá trị đang lưu: UI khóa công tắc, và ViewModel cũng không ghi gì dù bị gọi.
+        assertFalse(loading.uiState.value.fallbackLoaded)
+        loading.onFallbackToggled(false)
+        advanceUntilIdle()
+        assertTrue(fallback.saved.isEmpty())
+        assertFalse(loading.uiState.value.fallbackSaving)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(loading.uiState.value.fallbackLoaded)
+        assertTrue("Phải hiện đúng giá trị đang lưu, không phải mặc định tắt", loading.uiState.value.fallbackEnabled)
+    }
+
+    @Test
+    fun `fallback state follows the store without a refresh so there is a single source of truth`() = runTest(dispatcher) {
+        fallback.enabled.value = true
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.fallbackEnabled)
+
+        // Đổi ở nơi khác (ví dụ tiến trình khác ghi): UI theo sau, không cần refresh().
+        fallback.enabled.value = false
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.fallbackEnabled)
+    }
+
+    @Test
+    fun `refresh no longer re-reads the switch so it cannot overwrite a newer value with an old one`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        viewModel.onFallbackToggled(true)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.fallbackEnabled)
+        assertEquals(listOf(true), fallback.saved)
+    }
+
+    @Test
+    fun `toggling fallback saves it once`() = runTest(dispatcher) {
+        advanceUntilIdle()
+
+        viewModel.onFallbackToggled(true)
+        viewModel.onFallbackToggled(true)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.fallbackEnabled)
+        assertFalse(viewModel.uiState.value.fallbackSaving)
+        assertFalse(viewModel.uiState.value.fallbackSaveFailed)
+        assertEquals(listOf(true), fallback.saved)
+    }
+
+    @Test
+    fun `fallback switch is locked while the value is being written`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        fallback.writeGate = CompletableDeferred()
+
+        viewModel.onFallbackToggled(true)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.fallbackSaving)
+        // Giá trị đang lưu chưa đổi cho tới khi ghi xong; lần bấm thứ hai bị bỏ qua.
+        assertFalse(viewModel.uiState.value.fallbackEnabled)
+        viewModel.onFallbackToggled(false)
+        viewModel.onFallbackToggled(true)
+
+        fallback.writeGate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.fallbackSaving)
+        assertTrue(viewModel.uiState.value.fallbackEnabled)
+        assertEquals(listOf(true), fallback.saved)
+    }
+
+    @Test
+    fun `write failure keeps the old value, reports the error and does not crash`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        fallback.writeFailure = IOException("disk full")
+
+        viewModel.onFallbackToggled(true)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse("Lưu lỗi thì công tắc phải về giá trị cũ", state.fallbackEnabled)
+        assertTrue(state.fallbackSaveFailed)
+        assertFalse("Công tắc phải được mở khóa để thử lại", state.fallbackSaving)
+        assertTrue(fallback.saved.isEmpty())
+    }
+
+    @Test
+    fun `failed write can be retried and the error is cleared`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        fallback.writeFailure = IOException("disk full")
+        viewModel.onFallbackToggled(true)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.fallbackSaveFailed)
+
+        fallback.writeFailure = null
+        viewModel.onFallbackToggled(true)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.fallbackEnabled)
+        assertFalse(viewModel.uiState.value.fallbackSaveFailed)
+        assertEquals(listOf(true), fallback.saved)
+    }
+
+    @Test
+    fun `failing to turn fallback off keeps it on`() = runTest(dispatcher) {
+        fallback.enabled.value = true
+        advanceUntilIdle()
+        fallback.writeFailure = IOException("disk full")
+
+        viewModel.onFallbackToggled(false)
+        advanceUntilIdle()
+
+        assertTrue("Chưa tắt được thì vẫn đang bật và phải hiện đúng như vậy", viewModel.uiState.value.fallbackEnabled)
+        assertTrue(viewModel.uiState.value.fallbackSaveFailed)
+    }
+
+    @Test
+    fun `cancellation while saving is not swallowed and is not reported as an error`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        fallback.writeFailure = CancellationException("cancelled")
+
+        viewModel.onFallbackToggled(true)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.fallbackSaveFailed)
+        assertFalse(state.fallbackSaving)
+        assertFalse(state.fallbackEnabled)
+    }
+
+    @Test
+    fun `read failure locks the switch and reports it instead of showing off as a real value`() = runTest(dispatcher) {
+        // Dựng lại ViewModel với store lỗi ngay từ đầu.
+        fallback.observeFailure = IOException("unreadable")
+        val failing = ModelSelectionViewModel(
+            ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
+            fallback,
+        )
+        advanceUntilIdle()
+
+        val state = failing.uiState.value
+        assertTrue(state.fallbackReadFailed)
+        assertFalse("Chưa biết giá trị thật nên công tắc vẫn khóa", state.fallbackLoaded)
+
+        failing.onFallbackToggled(true)
+        advanceUntilIdle()
+        assertTrue(fallback.saved.isEmpty())
+    }
+
+    @Test
+    fun `a transient read failure recovers on its own without a refresh`() = runTest(dispatcher) {
+        fallback.observeFailure = IOException("unreadable")
+        val recovering = ModelSelectionViewModel(
+            ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
+            fallback,
+        )
+        runCurrent()
+        assertTrue(recovering.uiState.value.fallbackReadFailed)
+
+        // Kho phục hồi và giá trị đang lưu là bật (router lúc này cũng đọc được "bật").
+        fallback.observeFailure = null
+        fallback.enabled.value = true
+        advanceTimeBy(ModelSelectionViewModel.FALLBACK_RETRY_MILLIS + 1)
+        runCurrent()
+
+        val state = recovering.uiState.value
+        assertFalse(state.fallbackReadFailed)
+        assertTrue(state.fallbackLoaded)
+        assertTrue(state.fallbackEnabled)
+    }
+
+    @Test
+    fun `the store reporting an unreadable value locks the switch but keeps the last known value`() = runTest(dispatcher) {
+        val setting = MutableStateFlow<Boolean?>(true)
+        val flaky = object : FallbackPreferenceStore {
+            override fun observe(): Flow<Boolean> = flow { emit(setting.value ?: false) }
+            override fun observeSetting(): Flow<Boolean?> = setting
+            override suspend fun setEnabled(enabled: Boolean) = Unit
+        }
+        val vm = ModelSelectionViewModel(ModelSelectionRepository(store, TaskModelResolver(store, keys), keys), flaky)
+        runCurrent()
+        assertTrue(vm.uiState.value.fallbackEnabled)
+
+        setting.value = null
+        runCurrent()
+
+        assertTrue(vm.uiState.value.fallbackReadFailed)
+        assertTrue("Không hiện tắt khi chưa chắc", vm.uiState.value.fallbackEnabled)
+
+        setting.value = true
+        runCurrent()
+        assertFalse(vm.uiState.value.fallbackReadFailed)
+    }
+
+    @Test
+    fun `refresh resumes observing after the stream ended because of a read failure`() = runTest(dispatcher) {
+        fallback.observeFailure = IOException("unreadable")
+        val recovering = ModelSelectionViewModel(
+            ModelSelectionRepository(store, TaskModelResolver(store, keys), keys),
+            fallback,
+        )
+        runCurrent()
+        assertFalse("Đang trong các lượt tự thử lại thì chưa đánh dấu hết lượt", recovering.uiState.value.fallbackReadRetriesExhausted)
+
+        advanceUntilIdle()
+        assertFalse(recovering.uiState.value.fallbackEnabled)
+        assertTrue("Hết 5 lượt tự thử thì báo dừng và chờ mở lại màn hình", recovering.uiState.value.fallbackReadRetriesExhausted)
+
+        fallback.observeFailure = null
+        fallback.enabled.value = true
+        recovering.refresh()
+        advanceUntilIdle()
+
+        assertTrue(recovering.uiState.value.fallbackEnabled)
+        assertFalse(recovering.uiState.value.fallbackReadRetriesExhausted)
     }
 
     private fun task(task: LlmTask) = viewModel.uiState.value.tasks.getValue(task)

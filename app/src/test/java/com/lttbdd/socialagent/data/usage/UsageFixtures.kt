@@ -68,4 +68,12 @@ internal class FakeLlmUsageDao : LlmUsageDao {
         rows.value = emptyList()
         return count
     }
+
+    override suspend fun deleteByIds(ids: List<String>): Int {
+        failOnDelete?.let { throw it }
+        val idSet = ids.toSet()
+        val before = rows.value.size
+        rows.value = rows.value.filterNot { it.id in idSet }
+        return before - rows.value.size
+    }
 }

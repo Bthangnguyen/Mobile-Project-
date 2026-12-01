@@ -139,7 +139,7 @@
     <string name="cap_li_publish_ok">Ready to publish via POST /rest/posts (w_organization_social / w_member_social granted)</string>
     <string name="cap_li_publish_no_perm">Missing required permission: w_organization_social or w_member_social</string>
     <string name="cap_li_read_comments_ok">Ready to read comments via GET /rest/socialActions/{urn}/comments (r_organization_social_feed granted)</string>
-    <string name="cap_li_read_comments_handed_off">Not available through the API for this app (needs LinkedIn Community Management API approval); Social Agent notifies you and you read comments on LinkedIn yourself</string>
+    <string name="cap_li_read_comments_handed_off">LinkedIn restricts comment read access. Until the app is approved and a new connection grants access, read comments directly on LinkedIn.</string>
     <string name="cap_li_reply_ok">Ready to reply via POST /rest/socialActions/{urn}/comments (w_organization_social_feed granted)</string>
     <string name="cap_li_reply_handed_off">Not available through the API for this app (needs LinkedIn Community Management API approval); Social Agent notifies you and you reply on LinkedIn yourself</string>
     <string name="cap_li_mention_handed_off">Mention needs the target person/organization URN and there is no API to look it up; Social Agent hands it off and you add the mention yourself</string>
@@ -196,7 +196,7 @@
 
     <!-- Chọn model theo loại việc, Issue #54. -->
     <string name="models_title">Models by task</string>
-    <string name="models_description">Choose the provider and model for each kind of work. Only providers with a saved API key can be selected, and the app never switches provider on its own.</string>
+    <string name="models_description">Choose the provider and model for each kind of work. Only providers with a saved API key can be selected, and the app only switches provider when you turn on Backup provider.</string>
     <string name="models_manage_keys">Manage API keys</string>
     <string name="models_loading">Loading model settings…</string>
     <string name="models_load_failed">Could not load model settings. Reopen this screen to retry.</string>
@@ -281,7 +281,7 @@
     <string name="review_publish_already_queued">This draft is already waiting in the publishing queue.</string>
     <string name="review_publish_in_progress">This draft is being published or waiting for you to confirm its result.</string>
     <string name="review_publish_already_published">This draft has already been published.</string>
-    <string name="review_publish_destination_required">Could not determine a publishing account. Retry and ensure exactly one eligible account is connected for this channel.</string>
+    <string name="review_publish_destination_required">Connect exactly one eligible account for this channel, then try again. LinkedIn publishing supports Member accounts only; Organization publishing is not supported. Other eligible channels can still be queued.</string>
 
     <!-- Feature F4: Channel Preview, Manual Edit & Character Counter (Issue #34) -->
     <string name="preview_header_title">Preview &amp; Edit Draft</string>
@@ -314,6 +314,28 @@
     <string name="preview_discard_dialog_message">You have unsaved edits. Leaving now will discard them.</string>
     <string name="preview_discard_action">Discard</string>
     <string name="preview_stay_action">Stay</string>
+    <string name="preview_opening_suggest_action">Suggest opening lines</string>
+    <string name="preview_opening_sheet_title">Choose an opening line</string>
+    <string name="preview_opening_sheet_subtitle">AI suggests 3 options. Picking one only changes the editor; tap Save changes to keep it.</string>
+    <string name="preview_opening_current_label">Current opening line</string>
+    <string name="preview_opening_loading">Writing 3 options…</string>
+    <string name="preview_opening_error">Could not create suggestions. Check your connection and API key, then try again.</string>
+    <string name="preview_opening_retry">Try again</string>
+    <string name="preview_opening_regenerate">Suggest 3 more</string>
+    <string name="preview_opening_keep">Keep current</string>
+    <string name="preview_opening_option_label">Option %1$d</string>
+    <plurals name="preview_opening_option_char_count">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <string name="preview_opening_option_over_limit">Using this line would push the post over the channel limit</string>
+    <plurals name="preview_opening_option_description">
+        <item quantity="one">Option %1$d: %2$s. %3$d character.</item>
+        <item quantity="other">Option %1$d: %2$s. %3$d characters.</item>
+    </plurals>
+    <string name="preview_opening_replaced">Opening line replaced</string>
+    <string name="preview_opening_undo">Undo</string>
+
     <string name="preview_action_history">Version history</string>
     <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
     <string name="preview_alt_text_title">Image alt text</string>
@@ -418,7 +440,15 @@
     <string name="publish_error_storage">Could not save to the device storage.</string>
     <string name="publish_error_unknown">The channel returned an error.</string>
     <string name="publish_status_action_failed">Could not update the publishing queue. Please try again.</string>
-    <string name="publish_status_some_destinations_required">Some drafts could not be queued. Each channel needs exactly one eligible account connected to publish.</string>
+    <string name="publish_status_some_destinations_required">Some drafts could not be queued. Connect exactly one eligible account for each channel and try again. LinkedIn supports Member publishing only; Organization publishing is not supported.</string>
+
+    <!-- #72: tự chuyển nhà cung cấp phụ -->
+    <string name="models_fallback_title">Backup provider</string>
+    <string name="models_fallback_switch">Switch to the backup provider when the main one fails</string>
+    <string name="models_fallback_description">If the main provider has a server error, rate limit, timeout or key problem before any text arrives, the app retries once with the other provider that has a key, using its suggested model. That call uses your key and is billed by that provider.</string>
+    <string name="models_fallback_save_failed">Could not save the backup provider setting. The switch went back to its previous state. Please try again.</string>
+    <string name="models_fallback_read_failed">Could not read this setting. Trying again…</string>
+    <string name="models_fallback_read_failed_exhausted">Could not read this setting. Reopen this screen to try again.</string>
 
     <!-- Hộp thư bình luận (F6, #41) -->
     <string name="comment_inbox_filter_channel">Channel</string>
@@ -439,7 +469,11 @@
     <string name="comment_inbox_retry">Retry</string>
     <string name="comment_inbox_empty">No comments yet.</string>
     <string name="comment_inbox_no_results">No comments match these filters.</string>
+    <string name="comment_inbox_refresh">Refresh</string>
+    <string name="comment_inbox_sync_failed">Some comments could not be synced. Saved comments are still available.</string>
     <string name="comment_inbox_load_failed">Could not load comments.</string>
+    <string name="comment_inbox_sync_handed_off">Some posts require read access or a verified publishing account. Check their comments directly on Facebook or LinkedIn.</string>
+    <string name="channel_status_linkedin_read_reconnect">Reconnect to request approved comment read access. LinkedIn must grant the permission in the new token.</string>
 
     <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) -->
     <string name="usage_title">Tokens &amp; cost</string>
@@ -479,6 +513,22 @@
     <string name="usage_clear_confirm">Clear</string>
     <string name="usage_cleared">Usage statistics cleared.</string>
     <string name="usage_clear_failed">Could not clear usage statistics. Please try again.</string>
+    <string name="usage_budget_title">Budget cap</string>
+    <string name="usage_budget_description">When estimated spending reaches a cap, the agent stops making paid AI calls until the next day or month. A call already running is not cut off. Leave a field empty for no cap. Demo mode is never blocked.</string>
+    <string name="usage_budget_daily_label">Daily cap (US$)</string>
+    <string name="usage_budget_monthly_label">Monthly cap (US$)</string>
+    <string name="usage_budget_input_help">For example 0.50. Leave empty for no cap.</string>
+    <string name="usage_budget_invalid">Enter an amount greater than 0 and at most 100,000, or leave empty.</string>
+    <string name="usage_budget_save">Save caps</string>
+    <string name="usage_budget_saved">Budget caps saved.</string>
+    <string name="usage_budget_save_failed">Could not save budget caps. Please try again.</string>
+    <string name="usage_budget_used">Used %1$s of %2$s</string>
+    <string name="usage_budget_warning">%1$s. Over %2$d%% of the cap.</string>
+    <string name="usage_budget_reached">%1$s. %2$s</string>
+    <string name="usage_budget_reached_today">Daily cap reached: paid AI calls are paused until tomorrow or until you raise the cap.</string>
+    <string name="usage_budget_reached_month">Monthly cap reached: paid AI calls are paused until next month or until you raise the cap.</string>
+    <string name="usage_budget_unknown_note">Some calls have no known price. Caps only count calls with a known price.</string>
+    <string name="usage_budget_read_failed">Could not read the budget cap setting, so paid calls are paused. Save new caps or reopen this screen.</string>
 
     <!-- #73: chế độ Demo -->
     <string name="settings_demo_title">Demo mode</string>
@@ -528,5 +578,82 @@
     <string name="agent_log_error_code_format">Error code: %1$s</string>
     <string name="agent_log_cost_unknown">Unknown</string>
     <string name="agent_log_cost_partial_format">%1$s + unknown</string>
-    <string name="publish_error_destination_required">This queued post was saved by an older version without a destination. Check that it has not been posted, confirm the connected account, then tap Retry to queue it again.</string>
+
+    <!-- F2 Agent Progress & Content Streaming (Issue #29) -->
+    <string name="agent_progress_title">AI Agent Progress</string>
+    <string name="agent_progress_back">Back</string>
+    <string name="agent_progress_status_running">Generating content…</string>
+    <string name="agent_progress_status_running_count">Generating content… (%1$d/%2$d channels done)</string>
+    <string name="agent_progress_status_completed">Completed %1$d channel(s). Review drafts before publishing.</string>
+    <string name="agent_progress_status_partial">Completed %1$d/%2$d channels. Some channels failed.</string>
+    <string name="agent_progress_status_failed">Could not generate drafts for the selected channels.</string>
+    <string name="agent_progress_shared_brief_title">Shared Brief</string>
+    <string name="agent_progress_preparing_brief">Preparing shared brief…</string>
+    <string name="agent_progress_missing_brief_title">No topic brief found</string>
+    <string name="agent_progress_missing_brief_message">Enter your topic and channel selection first so the AI Agent can start writing.</string>
+    <string name="agent_progress_back_to_compose">Back to Create</string>
+    <string name="agent_progress_open_drafts">Open Drafts &amp; Approval</string>
+    <string name="agent_progress_create_another">Create another post</string>
+    <string name="agent_progress_review_draft">Review &amp; Approve Draft</string>
+    <string name="agent_stream_waiting_output">Waiting for content stream…</string>
+    <string name="agent_stream_step_outline">Streaming outline…</string>
+    <string name="agent_stream_step_draft">Streaming draft…</string>
+    <string name="agent_stream_step_self_review">Streaming self-reviewed post…</string>
+    <string name="agent_stream_step_image_prompt">Generating image description…</string>
+    <string name="agent_stream_step_image">Generating image…</string>
+    <string name="agent_stream_step_package">Packaging final draft…</string>
+    <string name="agent_stream_final_content">Final draft content</string>
+    <string name="agent_stream_stopped_on_error">Stopped due to an error</string>
+    <string name="agent_stream_image_prompt_label">Image description</string>
+
+    <!-- F2 Cancel run & retry per channel (Issue #30) -->
+    <string name="agent_progress_cancel_run">Cancel</string>
+    <string name="agent_progress_cancel_dialog_title">Cancel generation?</string>
+    <string name="agent_progress_cancel_dialog_message">Channels that are still running will stop and their unfinished content will not be saved. Drafts that already finished are kept.</string>
+    <string name="agent_progress_cancel_dialog_confirm">Cancel generation</string>
+    <string name="agent_progress_cancel_dialog_keep">Keep running</string>
+    <string name="agent_progress_status_cancelling">Cancelling…</string>
+    <string name="agent_progress_status_cancelled">Cancelled. Finished channels: %1$d/%2$d. You can open finished drafts or retry cancelled channels.</string>
+    <string name="agent_progress_cancelled">Cancelled</string>
+    <string name="agent_progress_retry_channel">Retry this channel</string>
+    <string name="agent_stream_stopped_on_cancel">Stopped because you cancelled. This unfinished content was not saved.</string>
+    <string name="agent_error_with_step">Failed at %1$s: %2$s</string>
+    <string name="agent_error_save_draft_failed">Draft was generated, but could not be saved locally.</string>
+    <string name="agent_error_history_save_failed">Draft was saved, but its version history could not be recorded.</string>
+    <string name="agent_error_interrupted">Generation was interrupted while the app was in the background. Return to Create to run again.</string>
+    <string name="agent_error_timeout">The AI request timed out. Please try again.</string>
+    <string name="agent_error_rules_violated">The generated post did not meet this channel’s formatting rules.</string>
+    <string name="agent_error_unsupported_channel">This channel is not supported by the AI Agent yet.</string>
+    <string name="agent_error_channel_not_in_brief">This channel was not selected in the brief.</string>
+    <string name="agent_error_empty_response">The AI provider returned an empty or incomplete response.</string>
+    <string name="agent_error_missing_api_key">No LLM API key is configured. Add one in Settings › LLM API Keys.</string>
+    <string name="agent_error_auth_failed">The LLM API key was rejected. Check your key in Settings › LLM API Keys.</string>
+    <string name="agent_error_rate_limit">The LLM provider rate limit was reached. Try again shortly.</string>
+    <string name="agent_error_network">Network error while contacting the LLM provider.</string>
+    <string name="agent_error_content_blocked">The LLM provider blocked this content by safety policy.</string>
+    <string name="agent_error_provider">The LLM provider returned a temporary server error.</string>
+    <string name="agent_error_budget_daily_exceeded">Today\'s LLM budget cap has been reached. Open Settings → Tokens &amp; cost to raise the cap or wait for tomorrow.</string>
+    <string name="agent_error_budget_monthly_exceeded">This month\'s LLM budget cap has been reached. Open Settings → Tokens &amp; cost to raise the cap or wait for next month.</string>
+    <string name="agent_error_budget_unavailable">Could not verify the LLM budget cap, so paid calls are paused. Open Settings → Tokens &amp; cost to check your settings.</string>
+    <string name="agent_error_budget_exceeded">The LLM budget cap has been reached. Open Settings → Tokens &amp; cost to raise the cap.</string>
+    <string name="agent_error_unknown">An unexpected error occurred while generating content.</string>
+
+    <!-- Feature F4: Rewrite paragraph & regenerate image (Issue #35) -->
+    <string name="preview_action_regenerate_image">Regenerate image</string>
+    <string name="preview_regenerating_image">Generating a new image…</string>
+    <string name="preview_regenerate_image_success">New image generated. Please review and approve again before publishing.</string>
+    <string name="preview_regenerate_image_failed">Could not regenerate the image. Your existing image was kept.</string>
+    <string name="preview_rewrite_title">AI paragraph rewrite</string>
+    <string name="preview_rewrite_subtitle">Pick a paragraph and choose how you want AI to rewrite it.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Paragraph %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Add at least one paragraph to use AI rewrite.</string>
+    <string name="preview_rewrite_shorter">Shorter</string>
+    <string name="preview_rewrite_longer">Longer</string>
+    <string name="preview_rewrite_formal">More formal</string>
+    <string name="preview_rewrite_casual">More casual</string>
+    <string name="preview_rewrite_new_hook">New hook</string>
+    <string name="preview_rewriting_paragraph">Rewriting selected paragraph…</string>
+    <string name="preview_rewrite_success">Paragraph updated. Please review and approve again before publishing.</string>
+    <string name="preview_rewrite_failed">Could not rewrite the paragraph. Your existing text was kept.</string>
+    <string name="preview_action_cancel">Cancel</string>
 </resources>

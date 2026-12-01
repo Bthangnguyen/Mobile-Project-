@@ -186,7 +186,7 @@ object ChannelCapabilityEvaluator {
         }
 
         // Các quyền đọc/trả lời comment và số liệu của LinkedIn chỉ có khi app được duyệt Community Management API
-        // (hoặc cấp riêng cho "select developers"); app không tự xin thêm được nên thiếu quyền thì bàn giao thủ công.
+        // (hoặc cấp riêng cho "select developers"); cấu hình xin thêm quyền chỉ dùng sau phê duyệt; thiếu quyền thật thì bàn giao thủ công.
         // 2. Đọc comment (Read Comments) - Quyền yêu cầu: r_organization_social_feed hoặc r_member_social_feed
         val readCommentsState = if (scopes.contains("r_organization_social_feed") || scopes.contains("r_member_social_feed")) {
             CapabilityItemUiState(

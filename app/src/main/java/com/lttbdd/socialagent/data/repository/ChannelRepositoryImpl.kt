@@ -750,6 +750,20 @@ class ChannelRepositoryImpl @Inject constructor(
         null
     }
 
+    /** Giữ quyền ghi kết quả đồng bộ cho đến khi kiểm tra token và ghi Room xong. */
+    internal suspend fun <T> withConnectedAccountToken(
+        account: ChannelAccount,
+        action: suspend (OAuthToken) -> T,
+    ): T? = accountsMutex.withLock {
+        ensureRestored()
+        if (channelsFlow.value.none { it.type == account.type && it.accountId == account.accountId }) {
+            return@withLock null
+        }
+        val token = readToken(account.type, account.accountId, pendingWrites[account.type to account.accountId])
+            ?: return@withLock null
+        action(token)
+    }
+
     private suspend fun readToken(type: ChannelType, accountId: String, pending: PendingWrite?): OAuthToken? {
         if (pending?.write?.disconnect == true) return null
         val write = pending?.takeIf { it.committed }?.write

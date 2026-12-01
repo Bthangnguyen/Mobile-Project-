@@ -138,7 +138,7 @@
     <string name="cap_li_publish_ok">Sẵn sàng đăng bài qua POST /rest/posts (đã có w_organization_social / w_member_social)</string>
     <string name="cap_li_publish_no_perm">Cần cấp thêm quyền: w_organization_social hoặc w_member_social</string>
     <string name="cap_li_read_comments_ok">Sẵn sàng đọc comment qua GET /rest/socialActions/{urn}/comments (đã có r_organization_social_feed)</string>
-    <string name="cap_li_read_comments_handed_off">App này không đọc được qua API (cần LinkedIn duyệt Community Management API); Social Agent sẽ thông báo và bạn tự đọc bình luận trên LinkedIn</string>
+    <string name="cap_li_read_comments_handed_off">LinkedIn hạn chế quyền đọc bình luận. Khi app chưa được duyệt và kết nối mới chưa cấp quyền, hãy đọc bình luận trực tiếp trên LinkedIn.</string>
     <string name="cap_li_reply_ok">Sẵn sàng trả lời comment qua POST /rest/socialActions/{urn}/comments (đã có w_organization_social_feed)</string>
     <string name="cap_li_reply_handed_off">App này không trả lời được qua API (cần LinkedIn duyệt Community Management API); Social Agent sẽ thông báo và bạn tự trả lời trên LinkedIn</string>
     <string name="cap_li_mention_handed_off">Mention cần URN của người/tổ chức được nhắc và không có API tra cứu URN; Social Agent bàn giao, bạn tự thêm mention</string>
@@ -194,7 +194,7 @@
 
     <!-- Chọn model theo loại việc, Issue #54. -->
     <string name="models_title">Model theo loại việc</string>
-    <string name="models_description">Chọn nhà cung cấp và model cho từng loại việc. Chỉ chọn được nhà cung cấp đã lưu API key, và ứng dụng không tự chuyển sang nhà cung cấp khác.</string>
+    <string name="models_description">Chọn nhà cung cấp và model cho từng loại việc. Chỉ chọn được nhà cung cấp đã lưu API key, và ứng dụng chỉ chuyển sang nhà cung cấp khác khi bạn bật Nhà cung cấp phụ.</string>
     <string name="models_manage_keys">Quản lý API key</string>
     <string name="models_loading">Đang tải cấu hình model…</string>
     <string name="models_load_failed">Không thể tải cấu hình model. Mở lại màn hình này để thử lại.</string>
@@ -279,7 +279,7 @@
     <string name="review_publish_already_queued">Bản nháp này đã nằm trong hàng đợi đăng bài.</string>
     <string name="review_publish_in_progress">Bản nháp này đang được đăng hoặc đang chờ bạn xác nhận kết quả.</string>
     <string name="review_publish_already_published">Bản nháp này đã được đăng trước đó.</string>
-    <string name="review_publish_destination_required">Chưa xác định được tài khoản đăng. Hãy thử lại và bảo đảm kênh chỉ kết nối một tài khoản có thể đăng bài.</string>
+    <string name="review_publish_destination_required">Hãy kết nối đúng một tài khoản đủ điều kiện cho kênh này rồi thử lại. LinkedIn chỉ hỗ trợ đăng bằng tài khoản thành viên; chưa hỗ trợ tài khoản tổ chức. Các kênh đủ điều kiện khác vẫn có thể được xếp hàng.</string>
 
     <!-- Feature F4: Xem trước theo kênh, sửa tay & đếm ký tự (Issue #34) -->
     <string name="preview_header_title">Xem trước &amp; Sửa bài</string>
@@ -312,6 +312,26 @@
     <string name="preview_discard_dialog_message">Bạn đang có nội dung chỉnh sửa chưa lưu. Thoát ngay sẽ mất các thay đổi này.</string>
     <string name="preview_discard_action">Bỏ thay đổi</string>
     <string name="preview_stay_action">Ở lại</string>
+    <string name="preview_opening_suggest_action">Gợi ý câu mở đầu</string>
+    <string name="preview_opening_sheet_title">Chọn câu mở đầu</string>
+    <string name="preview_opening_sheet_subtitle">AI gợi ý 3 phương án. Chọn một phương án chỉ đổi nội dung đang soạn; bấm Lưu chỉnh sửa để giữ lại.</string>
+    <string name="preview_opening_current_label">Câu mở đầu hiện tại</string>
+    <string name="preview_opening_loading">Đang viết 3 phương án…</string>
+    <string name="preview_opening_error">Không tạo được gợi ý. Kiểm tra kết nối mạng và API key rồi thử lại.</string>
+    <string name="preview_opening_retry">Thử lại</string>
+    <string name="preview_opening_regenerate">Sinh 3 phương án khác</string>
+    <string name="preview_opening_keep">Giữ nguyên</string>
+    <string name="preview_opening_option_label">Phương án %1$d</string>
+    <plurals name="preview_opening_option_char_count">
+        <item quantity="other">%1$d ký tự</item>
+    </plurals>
+    <string name="preview_opening_option_over_limit">Dùng câu này bài sẽ vượt giới hạn ký tự của kênh</string>
+    <plurals name="preview_opening_option_description">
+        <item quantity="other">Phương án %1$d: %2$s. %3$d ký tự.</item>
+    </plurals>
+    <string name="preview_opening_replaced">Đã thay câu mở đầu</string>
+    <string name="preview_opening_undo">Hoàn tác</string>
+
     <string name="preview_action_history">Lịch sử phiên bản</string>
     <!-- Feature F4 [N]: Alt text cho ảnh (Issue #64) -->
     <string name="preview_alt_text_title">Alt text cho ảnh</string>
@@ -414,7 +434,15 @@
     <string name="publish_error_storage">Không ghi được vào bộ nhớ máy.</string>
     <string name="publish_error_unknown">Kênh báo lỗi khi đăng bài.</string>
     <string name="publish_status_action_failed">Không cập nhật được hàng đợi đăng bài. Vui lòng thử lại.</string>
-    <string name="publish_status_some_destinations_required">Một số bản nháp chưa được đưa vào hàng đợi. Mỗi kênh cần đúng một tài khoản có thể đăng bài đã kết nối.</string>
+    <string name="publish_status_some_destinations_required">Một số bản nháp chưa được xếp hàng. Hãy kết nối đúng một tài khoản đủ điều kiện cho mỗi kênh rồi thử lại. LinkedIn chỉ hỗ trợ đăng bằng tài khoản thành viên; chưa hỗ trợ tài khoản tổ chức.</string>
+
+    <!-- #72: tự chuyển nhà cung cấp phụ -->
+    <string name="models_fallback_title">Nhà cung cấp phụ</string>
+    <string name="models_fallback_switch">Tự chuyển nhà cung cấp phụ khi nhà cung cấp chính lỗi</string>
+    <string name="models_fallback_description">Khi nhà cung cấp chính lỗi máy chủ, vượt giới hạn, hết thời gian chờ hoặc lỗi key trước khi trả về nội dung, ứng dụng thử lại một lần với nhà cung cấp còn lại đã có key, dùng model gợi ý của nhà cung cấp đó. Lượt gọi này dùng key của bạn và tính phí ở nhà cung cấp đó.</string>
+    <string name="models_fallback_save_failed">Không lưu được cài đặt nhà cung cấp phụ. Công tắc đã quay về trạng thái trước đó. Vui lòng thử lại.</string>
+    <string name="models_fallback_read_failed">Chưa đọc được cài đặt này. Đang thử đọc lại…</string>
+    <string name="models_fallback_read_failed_exhausted">Không đọc được cài đặt này. Hãy mở lại màn hình để thử lại.</string>
 
     <!-- Hộp thư bình luận (F6, #41) -->
     <string name="comment_inbox_filter_channel">Kênh</string>
@@ -435,7 +463,11 @@
     <string name="comment_inbox_retry">Thử lại</string>
     <string name="comment_inbox_empty">Chưa có bình luận.</string>
     <string name="comment_inbox_no_results">Không có bình luận khớp với bộ lọc.</string>
+    <string name="comment_inbox_refresh">Làm mới</string>
+    <string name="comment_inbox_sync_failed">Không thể đồng bộ một số bình luận. Bạn vẫn có thể xem bình luận đã lưu.</string>
     <string name="comment_inbox_load_failed">Không thể tải bình luận.</string>
+    <string name="comment_inbox_sync_handed_off">Một số bài cần quyền đọc hoặc xác định tài khoản đã đăng. Hãy kiểm tra bình luận trực tiếp trên Facebook hoặc LinkedIn.</string>
+    <string name="channel_status_linkedin_read_reconnect">Kết nối lại để xin quyền đọc bình luận đã được phê duyệt. LinkedIn phải cấp quyền trong token mới.</string>
 
     <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) -->
     <string name="usage_title">Token &amp; chi phí</string>
@@ -473,6 +505,22 @@
     <string name="usage_clear_confirm">Xóa</string>
     <string name="usage_cleared">Đã xóa thống kê sử dụng.</string>
     <string name="usage_clear_failed">Không xóa được thống kê sử dụng. Vui lòng thử lại.</string>
+    <string name="usage_budget_title">Trần ngân sách</string>
+    <string name="usage_budget_description">Khi chi phí ước tính chạm trần, agent ngừng gọi AI tốn phí đến ngày hoặc tháng sau. Lệnh đang chạy không bị cắt ngang. Để trống ô nếu không muốn đặt trần. Chế độ Demo không bị chặn.</string>
+    <string name="usage_budget_daily_label">Trần theo ngày (US$)</string>
+    <string name="usage_budget_monthly_label">Trần theo tháng (US$)</string>
+    <string name="usage_budget_input_help">Ví dụ 0,50. Để trống nếu không đặt trần.</string>
+    <string name="usage_budget_invalid">Nhập số tiền lớn hơn 0 và không quá 100.000, hoặc để trống.</string>
+    <string name="usage_budget_save">Lưu trần</string>
+    <string name="usage_budget_saved">Đã lưu trần ngân sách.</string>
+    <string name="usage_budget_save_failed">Không lưu được trần ngân sách. Vui lòng thử lại.</string>
+    <string name="usage_budget_used">Đã dùng %1$s / %2$s</string>
+    <string name="usage_budget_warning">%1$s. Đã quá %2$d%% trần.</string>
+    <string name="usage_budget_reached">%1$s. %2$s</string>
+    <string name="usage_budget_reached_today">Đã chạm trần ngày: tạm dừng gọi AI tốn phí đến ngày mai hoặc khi bạn nâng trần.</string>
+    <string name="usage_budget_reached_month">Đã chạm trần tháng: tạm dừng gọi AI tốn phí đến tháng sau hoặc khi bạn nâng trần.</string>
+    <string name="usage_budget_unknown_note">Có lượt gọi chưa rõ giá. Trần chỉ tính các lượt đã biết giá.</string>
+    <string name="usage_budget_read_failed">Không đọc được cài đặt trần ngân sách nên tạm dừng lượt gọi tốn phí. Hãy lưu lại trần mới hoặc mở lại màn hình.</string>
 
     <!-- #73: chế độ Demo -->
     <string name="settings_demo_title">Chế độ Demo</string>
@@ -522,5 +570,82 @@
     <string name="agent_log_error_code_format">Mã lỗi: %1$s</string>
     <string name="agent_log_cost_unknown">Chưa rõ</string>
     <string name="agent_log_cost_partial_format">%1$s + chưa rõ</string>
-    <string name="publish_error_destination_required">Bài chờ từ phiên bản cũ chưa gắn tài khoản đích. Hãy kiểm tra bài chưa được đăng, xác nhận tài khoản đang kết nối rồi bấm Thử lại để xếp hàng lại.</string>
+
+    <!-- F2 Tiến độ Agent & Stream nội dung (Issue #29) -->
+    <string name="agent_progress_title">Tiến độ AI Agent</string>
+    <string name="agent_progress_back">Quay lại</string>
+    <string name="agent_progress_status_running">Đang sinh nội dung…</string>
+    <string name="agent_progress_status_running_count">Đang sinh nội dung… (xong %1$d/%2$d kênh)</string>
+    <string name="agent_progress_status_completed">Đã hoàn tất %1$d kênh. Hãy duyệt bản nháp trước khi đăng.</string>
+    <string name="agent_progress_status_partial">Đã hoàn tất %1$d/%2$d kênh. Một số kênh gặp lỗi.</string>
+    <string name="agent_progress_status_failed">Không thể sinh bản nháp cho các kênh đã chọn.</string>
+    <string name="agent_progress_shared_brief_title">Brief chung</string>
+    <string name="agent_progress_preparing_brief">Đang lập brief chung…</string>
+    <string name="agent_progress_missing_brief_title">Chưa có thông tin brief</string>
+    <string name="agent_progress_missing_brief_message">Hãy nhập chủ đề và chọn kênh trước để AI Agent bắt đầu viết bài.</string>
+    <string name="agent_progress_back_to_compose">Quay lại Tạo bài</string>
+    <string name="agent_progress_open_drafts">Mở danh sách Duyệt bài</string>
+    <string name="agent_progress_create_another">Tạo bài viết khác</string>
+    <string name="agent_progress_review_draft">Xem &amp; duyệt bản nháp</string>
+    <string name="agent_stream_waiting_output">Đang chờ nội dung stream…</string>
+    <string name="agent_stream_step_outline">Đang stream dàn ý…</string>
+    <string name="agent_stream_step_draft">Đang stream bản nháp…</string>
+    <string name="agent_stream_step_self_review">Đang stream bản tự rà soát…</string>
+    <string name="agent_stream_step_image_prompt">Đang tạo mô tả ảnh…</string>
+    <string name="agent_stream_step_image">Đang sinh ảnh minh họa…</string>
+    <string name="agent_stream_step_package">Đang đóng gói bản nháp…</string>
+    <string name="agent_stream_final_content">Nội dung bản nháp hoàn chỉnh</string>
+    <string name="agent_stream_stopped_on_error">Đã dừng do gặp lỗi</string>
+    <string name="agent_stream_image_prompt_label">Mô tả ảnh</string>
+
+    <!-- F2 Hủy giữa chừng & chạy lại từng kênh (Issue #30) -->
+    <string name="agent_progress_cancel_run">Hủy</string>
+    <string name="agent_progress_cancel_dialog_title">Hủy tạo bài?</string>
+    <string name="agent_progress_cancel_dialog_message">Các kênh đang chạy sẽ dừng và nội dung đang viết dở sẽ không được lưu. Bản nháp đã xong vẫn được giữ lại.</string>
+    <string name="agent_progress_cancel_dialog_confirm">Hủy tạo bài</string>
+    <string name="agent_progress_cancel_dialog_keep">Tiếp tục chạy</string>
+    <string name="agent_progress_status_cancelling">Đang hủy…</string>
+    <string name="agent_progress_status_cancelled">Đã hủy. Kênh đã xong: %1$d/%2$d. Bạn có thể mở bản nháp đã xong hoặc chạy lại kênh đã hủy.</string>
+    <string name="agent_progress_cancelled">Đã hủy</string>
+    <string name="agent_progress_retry_channel">Chạy lại kênh này</string>
+    <string name="agent_stream_stopped_on_cancel">Đã dừng vì bạn hủy. Nội dung dở này chưa được lưu.</string>
+    <string name="agent_error_with_step">Lỗi ở bước %1$s: %2$s</string>
+    <string name="agent_error_save_draft_failed">Đã sinh bản nháp nhưng không thể lưu xuống thiết bị.</string>
+    <string name="agent_error_history_save_failed">Bản nháp đã được lưu, nhưng chưa thể ghi vào lịch sử phiên bản.</string>
+    <string name="agent_error_interrupted">Quá trình tạo bài bị gián đoạn khi ứng dụng chạy nền. Hãy quay lại Tạo bài để chạy lại.</string>
+    <string name="agent_error_timeout">Yêu cầu AI quá thời gian chờ. Vui lòng thử lại.</string>
+    <string name="agent_error_rules_violated">Bài viết sinh ra chưa đáp ứng quy tắc định dạng của kênh này.</string>
+    <string name="agent_error_unsupported_channel">AI Agent chưa hỗ trợ kênh này.</string>
+    <string name="agent_error_channel_not_in_brief">Kênh này không nằm trong danh sách đã chọn.</string>
+    <string name="agent_error_empty_response">Nhà cung cấp LLM trả về phản hồi rỗng hoặc không đầy đủ.</string>
+    <string name="agent_error_missing_api_key">Chưa cấu hình API key LLM. Hãy thêm tại Cài đặt › API Key LLM.</string>
+    <string name="agent_error_auth_failed">API key LLM bị từ chối. Hãy kiểm tra lại tại Cài đặt › API Key LLM.</string>
+    <string name="agent_error_rate_limit">Đã chạm giới hạn tần suất của nhà cung cấp LLM. Hãy thử lại sau ít phút.</string>
+    <string name="agent_error_network">Lỗi mạng khi kết nối tới nhà cung cấp LLM.</string>
+    <string name="agent_error_content_blocked">Nhà cung cấp LLM đã chặn nội dung theo chính sách an toàn.</string>
+    <string name="agent_error_provider">Nhà cung cấp LLM đang gặp sự cố tạm thời.</string>
+    <string name="agent_error_budget_daily_exceeded">Đã chạm trần ngân sách LLM hôm nay. Mở Cài đặt → Token &amp; chi phí để nâng trần hoặc chờ sang ngày mới.</string>
+    <string name="agent_error_budget_monthly_exceeded">Đã chạm trần ngân sách LLM tháng này. Mở Cài đặt → Token &amp; chi phí để nâng trần hoặc chờ sang tháng mới.</string>
+    <string name="agent_error_budget_unavailable">Chưa đọc được trần ngân sách LLM nên tạm dừng lượt gọi tốn phí. Mở Cài đặt → Token &amp; chi phí để kiểm tra.</string>
+    <string name="agent_error_budget_exceeded">Đã chạm trần ngân sách LLM. Mở Cài đặt → Token &amp; chi phí để nâng trần.</string>
+    <string name="agent_error_unknown">Đã xảy ra lỗi không mong muốn khi sinh nội dung.</string>
+
+    <!-- Feature F4: Viết lại từng đoạn & sinh lại ảnh (Issue #35) -->
+    <string name="preview_action_regenerate_image">Sinh lại ảnh</string>
+    <string name="preview_regenerating_image">Đang sinh ảnh mới…</string>
+    <string name="preview_regenerate_image_success">Đã sinh ảnh mới. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_regenerate_image_failed">Không thể sinh lại ảnh. Ảnh cũ vẫn được giữ nguyên.</string>
+    <string name="preview_rewrite_title">Viết lại từng đoạn bằng AI</string>
+    <string name="preview_rewrite_subtitle">Chọn một đoạn văn và kiểu viết lại bạn muốn áp dụng.</string>
+    <string name="preview_rewrite_paragraph_chip_format">Đoạn %1$d: %2$s</string>
+    <string name="preview_rewrite_empty_paragraph">Hãy nhập ít nhất một đoạn văn để dùng tính năng viết lại bằng AI.</string>
+    <string name="preview_rewrite_shorter">Ngắn hơn</string>
+    <string name="preview_rewrite_longer">Dài hơn</string>
+    <string name="preview_rewrite_formal">Trang trọng hơn</string>
+    <string name="preview_rewrite_casual">Thân mật hơn</string>
+    <string name="preview_rewrite_new_hook">Đổi hook</string>
+    <string name="preview_rewriting_paragraph">Đang viết lại đoạn đã chọn…</string>
+    <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
+    <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
+    <string name="preview_action_cancel">Hủy</string>
 </resources>

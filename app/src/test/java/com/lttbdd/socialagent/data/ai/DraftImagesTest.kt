@@ -202,6 +202,53 @@ class DraftImagesTest {
         }
     }
 
+    @Test
+    fun apiImagesAreDrawnFromDescriptionWithoutPresetAltText() = runTest {
+        val images = images(
+            api = ImageApi { _, _, _ -> byteArrayOf(1) },
+            generated = SaveGeneratedImage { _, request -> "content://generated/${request.channel}" },
+            template = RenderImageTemplate { error("Unexpected template") },
+        )
+
+        val image = images.generate(request(ChannelType.FACEBOOK))
+
+        assertEquals(GeneratedImage("content://generated/FACEBOOK"), image)
+        assertTrue(image!!.fromDescription)
+        assertNull(image.altText)
+    }
+
+    @Test
+    fun templateImagesCarryTheirTitleAsAltTextAndAreNotFromDescription() = runTest {
+        val images = images(api = ImageApi { _, _, _ -> null })
+
+        val image = images.generate(request(ChannelType.LINKEDIN))!!
+
+        assertEquals("content://template/LINKEDIN", image.uri)
+        assertEquals(title, image.altText)
+        assertFalse(image.fromDescription)
+        // create() vẫn trả URI như trước cho luồng Sinh lại ảnh.
+        assertEquals("content://template/LINKEDIN", images.create(request(ChannelType.LINKEDIN)))
+    }
+
+    @Test
+    fun templateAltTextUsesFirstPostLineWhenTitleIsBlank() = runTest {
+        val images = images(api = ImageApi { _, _, _ -> error("API lỗi") })
+        val request = ChannelImageRequest("topic", ChannelType.FACEBOOK, "Coffee", "\n  Dòng mở đầu\nThân bài", "")
+
+        val image = images.generate(request)!!
+
+        assertEquals("  Dòng mở đầu", request.templateTitle())
+        assertEquals("Dòng mở đầu", image.altText)
+        assertFalse(image.fromDescription)
+    }
+
+    @Test
+    fun noImageAtAllReturnsNull() = runTest {
+        val images = images(api = ImageApi { _, _, _ -> null }, template = RenderImageTemplate { null })
+
+        assertNull(images.generate(request(ChannelType.FACEBOOK)))
+    }
+
     private fun brief(channels: Set<ChannelType> = ChannelType.entries.toSet()) =
         TopicBrief("topic", title, "Chia sẻ", "Bạn đọc", "Thân thiện", ContentLanguage.VI, channels)
 

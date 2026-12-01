@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.review.DraftContentUpdateResult
 import com.lttbdd.socialagent.data.review.DraftReviewRepository
+import com.lttbdd.socialagent.data.review.ImageAltTextRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -21,6 +22,8 @@ sealed interface DraftSaveResult {
     data object BlockedBlankContent : DraftSaveResult
     data object BlockedOverLimit : DraftSaveResult
     data object BlockedByActivePublish : DraftSaveResult
+    /** Chỉ dùng khi lưu alt text (#64): bản nháp không có ảnh nên không có gì để mô tả. */
+    data object BlockedNoImage : DraftSaveResult
     data class StorageError(val cause: Throwable) : DraftSaveResult
 }
 
@@ -40,6 +43,24 @@ interface DraftEditorRepository {
      * rồi ủy quyền ghi và thu hồi duyệt qua [DraftReviewRepository.updateDraftContent] (#33).
      */
     suspend fun saveEditedDraft(draftId: String, newText: String): DraftSaveResult
+
+    /**
+     * Lưu URI ảnh minh họa vừa sinh lại cho bản nháp (F4, Issue #35), thu hồi trạng thái duyệt,
+     * xóa `imageAltText` cũ và dọn tệp ảnh cũ sau khi lưu thành công (hoặc dọn ảnh mới nếu bị chặn/lỗi).
+     */
+    suspend fun saveRegeneratedImage(draftId: String, newImageUri: String): DraftSaveResult =
+        DraftSaveResult.StorageError(UnsupportedOperationException("saveRegeneratedImage not implemented"))
+
+    /** Dọn tệp ảnh vừa sinh khi thao tác không còn hợp lệ để lưu (ví dụ người dùng đã đổi bản nháp). */
+    suspend fun discardUncommittedImage(imageUri: String) = Unit
+
+    /**
+     * Lưu alt text người dùng sửa cho ảnh của bản nháp (Issue #64). `null` hoặc chuỗi trắng nghĩa là không có alt
+     * text. Kiểm tra như [saveEditedDraft] (chặn khi có bài đang đăng, vượt [ImageAltTextRules.MAX_CHARS]) rồi uỷ
+     * quyền ghi, thu hồi duyệt và ghi lịch sử qua [DraftReviewRepository.updateImageAltText].
+     * Bản nháp không có ảnh thì trả [DraftSaveResult.BlockedNoImage], trừ khi xoá alt text (`null`).
+     */
+    suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult
 }
 
 @Singleton
@@ -69,18 +90,67 @@ class RoomDraftEditorRepository @Inject constructor(
             if (DraftCharacterCounter.evaluate(newText, freshEntity.channel).isOverLimit) {
                 return DraftSaveResult.BlockedOverLimit
             }
-            when (val updateResult = draftReviewRepository.updateDraftContent(draftId, newText)) {
-                is DraftContentUpdateResult.Updated -> DraftSaveResult.Saved(updateResult.draft)
-                is DraftContentUpdateResult.UpdatedWithoutHistory ->
-                    DraftSaveResult.SavedWithoutHistory(updateResult.draft, updateResult.cause)
-                DraftContentUpdateResult.EmptyContent -> DraftSaveResult.BlockedBlankContent
-                DraftContentUpdateResult.NotFound -> DraftSaveResult.NotFound
-                is DraftContentUpdateResult.StorageError -> DraftSaveResult.StorageError(updateResult.cause)
-            }
+            draftReviewRepository.updateDraftContent(draftId, newText).toSaveResult()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             DraftSaveResult.StorageError(e)
         }
+    }
+
+    override suspend fun saveRegeneratedImage(draftId: String, newImageUri: String): DraftSaveResult {
+        return try {
+            val trimmedUri = newImageUri.trim()
+            if (trimmedUri.isEmpty()) {
+                return DraftSaveResult.BlockedBlankContent
+            }
+            if (draftDao.getById(draftId) == null) {
+                draftReviewRepository.discardUncommittedImage(trimmedUri)
+                return DraftSaveResult.NotFound
+            }
+            if (hasActivePublishingPosts(draftId)) {
+                draftReviewRepository.discardUncommittedImage(trimmedUri)
+                return DraftSaveResult.BlockedByActivePublish
+            }
+            draftReviewRepository.updateDraftImage(draftId, trimmedUri).toSaveResult()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            draftReviewRepository.discardUncommittedImage(newImageUri)
+            DraftSaveResult.StorageError(e)
+        }
+    }
+
+    override suspend fun discardUncommittedImage(imageUri: String) {
+        draftReviewRepository.discardUncommittedImage(imageUri)
+    }
+
+    override suspend fun saveImageAltText(draftId: String, altText: String?): DraftSaveResult {
+        return try {
+            val freshEntity = draftDao.getById(draftId) ?: return DraftSaveResult.NotFound
+            if (hasActivePublishingPosts(draftId)) {
+                return DraftSaveResult.BlockedByActivePublish
+            }
+            // Không có ảnh thì không lưu alt text mới; vẫn cho xoá (null) để dọn alt text cũ còn sót.
+            if (freshEntity.imageUri == null && ImageAltTextRules.normalize(altText) != null) {
+                return DraftSaveResult.BlockedNoImage
+            }
+            if (ImageAltTextRules.isOverLimit(altText)) {
+                return DraftSaveResult.BlockedOverLimit
+            }
+            draftReviewRepository.updateImageAltText(draftId, altText).toSaveResult()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            DraftSaveResult.StorageError(e)
+        }
+    }
+
+    private fun DraftContentUpdateResult.toSaveResult(): DraftSaveResult = when (this) {
+        is DraftContentUpdateResult.Updated -> DraftSaveResult.Saved(draft)
+        is DraftContentUpdateResult.UpdatedWithoutHistory -> DraftSaveResult.SavedWithoutHistory(draft, cause)
+        DraftContentUpdateResult.EmptyContent -> DraftSaveResult.BlockedBlankContent
+        DraftContentUpdateResult.NotFound -> DraftSaveResult.NotFound
+        is DraftContentUpdateResult.StorageError -> DraftSaveResult.StorageError(cause)
     }
 }

@@ -6,7 +6,6 @@ import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -285,7 +284,7 @@ class ComposeViewModelTest {
     }
 
     @Test
-    fun `submitting twice emits two BriefSubmitted events with distinct brief ids`() = runTest {
+    fun `rapid duplicate onSubmit calls emit only one event until onSubmitReady resets state`() = runTest {
         viewModel.onTopicChanged("Topic A")
         viewModel.onGoalChanged("Goal A")
         viewModel.onAudienceChanged("Audience A")
@@ -293,16 +292,27 @@ class ComposeViewModelTest {
         viewModel.onChannelToggled(ChannelType.FACEBOOK, true)
 
         viewModel.onSubmit()
-        advanceUntilIdle()
-        viewModel.onSubmit()
+        val firstBrief = viewModel.uiState.value.submittedBrief
+        assertNotNull(firstBrief)
+        assertTrue(viewModel.uiState.value.isSubmitting)
 
-        val emittedEvents = viewModel.events.filterIsInstance<ComposeEvent.BriefSubmitted>().take(2).toList()
+        // Bấm lặp lần 2 khi chưa quay lại màn Tạo bài phải bị chặn hoàn toàn
+        viewModel.onSubmit()
+        assertEquals(firstBrief, viewModel.uiState.value.submittedBrief)
+
+        // Khi người dùng quay lại màn Tạo bài (onResume → onSubmitReady), mới cho gửi lượt mới
+        viewModel.onSubmitReady()
+        assertFalse(viewModel.uiState.value.isSubmitting)
+
+        viewModel.onSubmit()
+        val emittedEvents = viewModel.events.take(2).toList()
         assertEquals(2, emittedEvents.size)
-        val firstBrief = (emittedEvents[0] as ComposeEvent.BriefSubmitted).brief
-        val secondBrief = (emittedEvents[1] as ComposeEvent.BriefSubmitted).brief
-        assertNotEquals(firstBrief.id, secondBrief.id)
-        assertEquals("Topic A", secondBrief.topic)
-        assertEquals(secondBrief, viewModel.uiState.value.submittedBrief)
+        val emittedFirst = (emittedEvents[0] as ComposeEvent.BriefSubmitted).brief
+        val emittedSecond = (emittedEvents[1] as ComposeEvent.BriefSubmitted).brief
+        assertEquals(firstBrief, emittedFirst)
+        assertNotEquals(emittedFirst.id, emittedSecond.id)
+        assertEquals("Topic A", emittedSecond.topic)
+        assertEquals(emittedSecond, viewModel.uiState.value.submittedBrief)
     }
 
     @Test

@@ -528,5 +528,4 @@
     <string name="agent_log_error_code_format">Error code: %1$s</string>
     <string name="agent_log_cost_unknown">Unknown</string>
     <string name="agent_log_cost_partial_format">%1$s + unknown</string>
->>>>>>> main
 </resources>

@@ -522,5 +522,4 @@
     <string name="agent_log_error_code_format">Mã lỗi: %1$s</string>
     <string name="agent_log_cost_unknown">Chưa rõ</string>
     <string name="agent_log_cost_partial_format">%1$s + chưa rõ</string>
->>>>>>> main
 </resources>

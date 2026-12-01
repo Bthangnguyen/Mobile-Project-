@@ -206,10 +206,6 @@ class PublishStatusViewModel @Inject constructor(
             if (state.status != PostStatus.PUBLISHED) return null
             // Không trim: AC #40 chặn link có khoảng trắng ở bất kỳ đâu, kể cả đầu/cuối (review của Minh ở #106).
             val url = state.url ?: return null
-            return url.takeIf { parseWebUrl(it) != null }
-        }
-
-        private fun parseWebUrl(url: String): URI? {
             if (url.isEmpty() || url.any(Char::isWhitespace)) return null
             // Parse thay vì chỉ so tiền tố, để chặn link thiếu host như `https:///post/1` hay `https://?q=1`.
             val uri = try {
@@ -218,7 +214,7 @@ class PublishStatusViewModel @Inject constructor(
                 return null
             }
             val scheme = uri.scheme?.lowercase()
-            return uri.takeIf { scheme in WEB_SCHEMES && !it.host.isNullOrEmpty() }
+            return url.takeIf { scheme in WEB_SCHEMES && !uri.host.isNullOrEmpty() }
         }
 
         private val WEB_SCHEMES = setOf("https", "http")

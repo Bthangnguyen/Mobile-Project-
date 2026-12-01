@@ -90,11 +90,15 @@ internal class FacebookClient(
     }
 }
 
-/** Đọc ảnh của bản nháp (tối đa 4 MB) cho Facebook và LinkedIn; trả `null` nếu không đọc được hoặc không phải ảnh. */
+/**
+ * Đọc ảnh của bản nháp (tối đa 4 MB) cho Facebook và LinkedIn; trả `null` nếu không đọc được hoặc không phải ảnh.
+ * Chỉ nhận `content://`: ảnh nháp (#28) luôn đi qua FileProvider, còn `file://` có thể trỏ tới file nội bộ
+ * của app (kho token, DB) và bị upload lên mạng xã hội (Quy tắc 5).
+ */
 internal suspend fun readPublishImage(resolver: ContentResolver, value: String): RequestBody? =
     withContext(Dispatchers.IO) {
         val uri = Uri.parse(value)
-        if (uri.scheme !in setOf(ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_FILE)) return@withContext null
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext null
         try {
             val mime = (resolver.getType(uri) ?: "image/*").toMediaTypeOrNull()?.takeIf { it.type == "image" }
                 ?: return@withContext null

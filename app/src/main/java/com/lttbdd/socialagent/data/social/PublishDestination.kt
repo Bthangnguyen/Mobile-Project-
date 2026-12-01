@@ -6,13 +6,21 @@ import com.lttbdd.socialagent.data.repository.ChannelRepositoryImpl
 import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Provider
 
 internal fun interface PublishingAccounts {
     suspend fun load(type: ChannelType): List<Pair<String, OAuthToken>>
 }
 
 internal class PublishDestinations(private val accounts: PublishingAccounts) {
-    @Inject constructor(repository: ChannelRepositoryImpl) : this(PublishingAccounts(repository::readPublishingAccounts))
+    /**
+     * Lấy [ChannelRepositoryImpl] qua [Provider] để chỉ tạo kho token khi thật sự cần tài khoản đích.
+     * `SocialAgentApp` inject hàng đợi ngay lúc khởi động; inject thẳng repository sẽ kéo theo
+     * `SecureTokenStore` → `AndroidKeystoreCipher` mở Android Keystore quá sớm (giống lý do app
+     * đã dùng `Provider<ChannelRepository>`).
+     */
+    @Inject constructor(repository: Provider<ChannelRepositoryImpl>) :
+        this(PublishingAccounts { type -> repository.get().readPublishingAccounts(type) })
 
     /** Gắn đích vào khoá hàng đợi để lần thử lại không thể chuyển sang tài khoản khác. */
     suspend fun newKey(type: ChannelType): String? {

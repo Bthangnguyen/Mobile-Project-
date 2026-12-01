@@ -30,7 +30,13 @@ sealed interface EnqueueResult {
 
     data object DraftNotFound : EnqueueResult
 
-    /** Chưa xác định được một tài khoản đích duy nhất để đăng bài. */
+    /**
+     * Chưa xác định được đúng một tài khoản đích để đăng bài (#124): kênh có 0 hoặc ≥2 tài khoản phù hợp,
+     * hoặc tài khoản không đủ điều kiện. Người dùng cần xử lý tài khoản rồi bấm Đăng lại.
+     *
+     * Không tạo bài mới và không lên lịch WorkManager. Chỉ được trả về sau các kiểm tra
+     * [DraftNotFound], [NotApproved], [AlreadyActive] và [AlreadyPublished].
+     */
     data object DestinationRequired : EnqueueResult
 
     /** Bản nháp chưa được duyệt: agent không được tự đăng (yêu cầu F4, quy tắc 6 của AGENTS.md). */

@@ -3,12 +3,14 @@ package com.lttbdd.socialagent.di
 import android.content.Context
 import com.lttbdd.socialagent.core.ai.ContentAgent
 import com.lttbdd.socialagent.core.ai.LlmClient
+import com.lttbdd.socialagent.data.ai.AgentLogRecorder
 import com.lttbdd.socialagent.data.ai.ApiKeySource
 import com.lttbdd.socialagent.data.ai.ChannelImageRequest
 import com.lttbdd.socialagent.data.ai.ContentAgentImpl
 import com.lttbdd.socialagent.data.ai.DraftImageFiles
 import com.lttbdd.socialagent.data.ai.DraftImages
 import com.lttbdd.socialagent.data.ai.LlmConfigurationSource
+import com.lttbdd.socialagent.data.ai.LoggingContentAgent
 import com.lttbdd.socialagent.data.ai.ProviderImageApi
 import com.lttbdd.socialagent.data.ai.SavingContentAgent
 import com.lttbdd.socialagent.data.ai.llmChannelSubAgents
@@ -35,6 +37,7 @@ object ContentAgentModule {
         configurations: LlmConfigurationSource,
         keys: ApiKeySource,
         demoMode: DemoModeStore,
+        logRecorder: AgentLogRecorder,
     ): ContentAgent {
         val http = OkHttpClient.Builder()
             .followRedirects(false)
@@ -60,8 +63,9 @@ object ContentAgentModule {
                 images.create(ChannelImageRequest(draft.topicId, draft.channel, draft.text, draft.text))
             },
         )
-        return SavingContentAgent(agent, discardImage = files::discard) { draft ->
+        val savingAgent = SavingContentAgent(agent, discardImage = files::discard) { draft ->
             drafts.saveAgentDraft(draft).getOrThrow()
         }
+        return LoggingContentAgent(delegate = savingAgent, recorder = logRecorder)
     }
 }

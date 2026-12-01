@@ -1000,11 +1000,19 @@ class PublishQueueRepositoryTest {
     fun `reconcile requeue limit is enforced by the database update`() = runTest {
         val repo = repository()
         val id = unknownPost(repo)
-        db.postDao().update(post(id).copy(reconcileRequeueCount = PublishQueueRepository.MAX_RECONCILE_REQUEUES))
+        val current = post(id).copy(reconcileRequeueCount = PublishQueueRepository.MAX_RECONCILE_REQUEUES)
+        db.postDao().update(current)
 
         assertEquals(
             0,
-            db.postDao().requeueUnknownAfterReconcile(id, nowMillis, PublishQueueRepository.MAX_RECONCILE_REQUEUES),
+            db.postDao().requeueUnknownAfterReconcile(
+                id = id,
+                nowMillis = nowMillis,
+                maxRequeues = PublishQueueRepository.MAX_RECONCILE_REQUEUES,
+                expectedAttemptCount = current.attemptCount,
+                expectedAttemptStartedAtMillis = current.attemptStartedAtMillis,
+                expectedUpdatedAtMillis = current.updatedAtMillis,
+            ),
         )
         assertTrue(post(id).outcomeUnknown)
     }
@@ -1052,6 +1060,130 @@ class PublishQueueRepositoryTest {
 
         assertEquals(PostStatus.PUBLISHED, post("stale").status)
         assertEquals(0, facebook.calls)
+    }
+
+    @Test
+    fun `reconcile not found started before feed delay and returned after does not republish`() = runTest {
+        val repo = repository()
+        val id = unknownPost(repo)
+        val delay = PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        // Bắt đầu đọc feed ở giây 119 (trước mốc 2 phút), nhận NotFound ở giây 121 (sau mốc):
+        // bài có thể xuất hiện ở giây 120 nên không được tin kết quả đọc cũ.
+        nowMillis += delay - 1_000
+        facebook.reconcile = ReconcileResult.NotFound
+        facebook.onReconcile = { nowMillis += 2_000 }
+        val schedulesBefore = scheduler.calls
+
+        repo.processQueue()
+
+        assertTrue("Đọc trước mốc chờ thì không được đăng lại dù phản hồi về sau mốc", post(id).outcomeUnknown)
+        assertEquals(1, facebook.calls)
+        assertEquals("Mốc chờ đã qua trong lúc đọc feed: phải hẹn chạy lại ngay", schedulesBefore + 1, scheduler.calls)
+
+        // Lượt đối soát tiếp theo bắt đầu sau mốc chờ mới được phép đăng lại.
+        facebook.onReconcile = null
+        repo.processQueue()
+
+        assertEquals(PostStatus.PUBLISHED, post(id).status)
+        assertEquals(2, facebook.calls)
+    }
+
+    @Test
+    fun `stale reconcile not found does not requeue a newer unknown attempt`() = runTest {
+        val repo = repository()
+        val id = unknownPost(repo)
+        nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
+
+        val gate = CompletableDeferred<Unit>()
+        var workerAStarted = false
+        facebook.reconcile = ReconcileResult.NotFound
+        facebook.onReconcile = {
+            if (!workerAStarted) {
+                workerAStarted = true
+                gate.await()
+            }
+        }
+
+        // Worker A bắt đầu đối soát lần thử 1 và bị giữ lại khi đang đọc feed.
+        val workerA = async { repo.processQueue() }
+        while (!workerAStarted) yield()
+
+        // Trong lúc Worker A chưa trả về: người dùng đưa bài lại hàng đợi, Worker B đăng lần 2 rồi timeout.
+        assertTrue(repo.requeueAfterUserCheck(id))
+        nowMillis += 5_000
+        facebook.next(SocketTimeoutException("second attempt timed out"))
+        repo.processQueue()
+        val secondAttempt = post(id)
+        assertEquals(2, secondAttempt.attemptCount)
+        assertTrue(secondAttempt.outcomeUnknown)
+
+        // Bây giờ kết quả NotFound cũ của Worker A mới trả về: không được áp dụng cho lần thử 2.
+        gate.complete(Unit)
+        workerA.await()
+
+        val after = post(id)
+        assertEquals(PostStatus.PUBLISHING, after.status)
+        assertTrue("Kết quả đối soát cũ không được xóa trạng thái chờ xác nhận của lần đăng mới", after.outcomeUnknown)
+        assertEquals(0, after.reconcileRequeueCount)
+        assertEquals("Không gọi API đăng lần 3", 2, facebook.calls)
+    }
+
+    @Test
+    fun `stale reconcile found does not overwrite a newer unknown attempt`() = runTest {
+        val repo = repository()
+        val id = unknownPost(repo)
+
+        val gate = CompletableDeferred<Unit>()
+        var workerAStarted = false
+        facebook.reconcile = ReconcileResult.Found("fb-old", "https://facebook.com/old")
+        facebook.onReconcile = {
+            if (!workerAStarted) {
+                workerAStarted = true
+                gate.await()
+            }
+        }
+
+        // Worker A bắt đầu đối soát lần thử 1 và bị giữ lại khi đang đọc feed.
+        val workerA = async { repo.processQueue() }
+        while (!workerAStarted) yield()
+
+        // Người dùng xác nhận chưa đăng và đưa lại hàng đợi, Worker B đăng lần 2 rồi timeout.
+        assertTrue(repo.requeueAfterUserCheck(id))
+        nowMillis += 5_000
+        facebook.next(SocketTimeoutException("second attempt timed out"))
+        repo.processQueue()
+        assertEquals(2, post(id).attemptCount)
+        assertTrue(post(id).outcomeUnknown)
+
+        // Kết quả Found cũ của Worker A trả về sau: không được ghi đè lần thử 2.
+        gate.complete(Unit)
+        workerA.await()
+
+        val after = post(id)
+        assertEquals(PostStatus.PUBLISHING, after.status)
+        assertTrue(after.outcomeUnknown)
+        assertNull(after.remotePostId)
+        assertNull(after.url)
+    }
+
+    @Test
+    fun `reconcile not found keeps post waiting when deferred channel cleanup is active`() = runTest {
+        val repo = repository()
+        val id = unknownPost(repo)
+        // Người dùng ngắt kết nối kênh trong lúc bài đang không rõ kết quả: đánh dấu dọn dữ liệu trì hoãn.
+        db.channelCleanupDao().deferProtectedPosts(ChannelType.FACEBOOK)
+
+        nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        facebook.reconcile = ReconcileResult.NotFound
+        repo.processQueue()
+
+        val kept = db.postDao().getById(id)
+        assertTrue("Bản ghi chờ xác nhận không được bị xóa bởi finishDeferredCleanup", kept != null)
+        assertEquals(PostStatus.PUBLISHING, kept!!.status)
+        assertTrue(kept.outcomeUnknown)
+        assertEquals(0, kept.reconcileRequeueCount)
+        assertEquals(1, facebook.calls)
+        assertTrue("Bản nháp gắn với bài chờ xác nhận vẫn được giữ", db.draftDao().getById("d1") != null)
     }
 
     private class CountingScheduler : PublishScheduler {
@@ -1112,8 +1244,12 @@ class PublishQueueRepositoryTest {
         var reconcile: Any? = null
         val reconcileSince = mutableListOf<Long>()
 
+        /** Chạy bên trong findPublishedPost trước khi trả kết quả: test dùng để chỉnh đồng hồ hoặc giữ worker. */
+        var onReconcile: (suspend () -> Unit)? = null
+
         override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long): ReconcileResult {
             reconcileSince += sinceMillis
+            onReconcile?.invoke()
             return when (val outcome = reconcile) {
                 null -> super.findPublishedPost(draft, sinceMillis)
                 is Throwable -> throw outcome

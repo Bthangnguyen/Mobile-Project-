@@ -149,7 +149,8 @@ interface PostDao {
 
     /**
      * Đối soát tự động (#94) tìm thấy bài không rõ kết quả trên kênh: chuyển sang [PostStatus.PUBLISHED] và lưu
-     * `remotePostId`/link. Cùng điều kiện với [resolveUnknownAsPublished] nên không ghi đè thao tác của người dùng.
+     * `remotePostId`/link. Ràng buộc theo đúng lần đăng (`attemptCount`, `attemptStartedAtMillis`, `updatedAtMillis`)
+     * mà worker đã đọc trước khi gọi feed, để kết quả đối soát cũ không ghi đè lần đăng mới hoặc thao tác người dùng.
      */
     @Query(
         """
@@ -157,6 +158,9 @@ interface PostDao {
         SET status = :published, remotePostId = :remotePostId, url = :url, outcomeUnknown = 0, errorMessage = NULL,
             updatedAtMillis = :nowMillis
         WHERE id = :id AND status = :publishing AND outcomeUnknown = 1 AND remotePostId IS NULL
+          AND attemptCount = :expectedAttemptCount
+          AND attemptStartedAtMillis IS :expectedAttemptStartedAtMillis
+          AND updatedAtMillis = :expectedUpdatedAtMillis
         """,
     )
     suspend fun resolveUnknownByReconcile(
@@ -164,6 +168,9 @@ interface PostDao {
         remotePostId: String,
         url: String,
         nowMillis: Long,
+        expectedAttemptCount: Int,
+        expectedAttemptStartedAtMillis: Long?,
+        expectedUpdatedAtMillis: Long,
         publishing: PostStatus = PostStatus.PUBLISHING,
         published: PostStatus = PostStatus.PUBLISHED,
     ): Int
@@ -180,7 +187,10 @@ interface PostDao {
 
     /**
      * Đối soát không tìm thấy bài (#94): đưa lại hàng đợi và tăng [PostEntity.reconcileRequeueCount].
-     * Chỉ cập nhật khi số lần đã tự đăng lại còn dưới [maxRequeues], để hai lượt chạy song song không vượt giới hạn.
+     * Chỉ cập nhật khi:
+     * - số lần đã tự đăng lại còn dưới [maxRequeues] (hai lượt chạy song song không vượt giới hạn);
+     * - bản ghi vẫn thuộc đúng lần đăng mà worker đã đọc trước khi gọi feed;
+     * - bài không mang dấu dọn dữ liệu trì hoãn khi ngắt kết nối kênh (tránh xóa bản ghi chờ xác nhận).
      */
     @Query(
         """
@@ -189,12 +199,19 @@ interface PostDao {
             reconcileRequeueCount = reconcileRequeueCount + 1
         WHERE id = :id AND status = :publishing AND outcomeUnknown = 1 AND remotePostId IS NULL
           AND reconcileRequeueCount < :maxRequeues
+          AND attemptCount = :expectedAttemptCount
+          AND attemptStartedAtMillis IS :expectedAttemptStartedAtMillis
+          AND updatedAtMillis = :expectedUpdatedAtMillis
+          AND NOT EXISTS (SELECT 1 FROM deferred_channel_post_cleanup WHERE postId = :id)
         """,
     )
     suspend fun requeueUnknownAfterReconcile(
         id: String,
         nowMillis: Long,
         maxRequeues: Int,
+        expectedAttemptCount: Int,
+        expectedAttemptStartedAtMillis: Long?,
+        expectedUpdatedAtMillis: Long,
         publishing: PostStatus = PostStatus.PUBLISHING,
         queued: PostStatus = PostStatus.QUEUED,
     ): Int

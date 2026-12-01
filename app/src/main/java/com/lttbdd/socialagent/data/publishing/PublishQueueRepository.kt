@@ -141,9 +141,10 @@ class PublishQueueRepository @Inject constructor(
             scheduler.scheduleRetryAt(clock.nowMillis() + RECONCILE_DELAY_MILLIS, RECONCILE_DELAY_MILLIS)
         }
         // Bài không rõ kết quả có từ trước (ví dụ bài kẹt vừa bị đánh dấu ở đầu lượt) mà NotFound đang bị giữ vì chưa đủ
-        // thời gian chờ feed: hẹn đúng lúc hết chờ, nếu không sẽ không còn lượt nào đối soát lại và bài chờ người dùng mãi.
+        // thời gian chờ feed: hẹn đúng lúc hết chờ (hoặc chạy ngay trên chuỗi chính nếu mốc đã qua trong lúc đọc feed).
         if (reconcileRetryAt != null) {
-            scheduler.scheduleRetryAt(reconcileRetryAt, (reconcileRetryAt - clock.nowMillis()).coerceAtLeast(0))
+            val delay = reconcileRetryAt - clock.nowMillis()
+            if (delay > 0) scheduler.scheduleRetryAt(reconcileRetryAt, delay) else scheduler.schedule()
         }
         // Bài kẹt PUBLISHING chưa quá hạn (worker trước bị dừng giữa chừng) sẽ không còn ai xử lý nếu không hẹn
         // lượt sau: hẹn kiểm tra lại khi đã quá STALE_PUBLISHING_MILLIS để chuyển nó sang "chờ xác nhận".
@@ -205,6 +206,9 @@ class PublishQueueRepository @Inject constructor(
             val client = clients.firstOrNull { it.type == post.channel } ?: continue
             // Tìm từ lúc tạo bài để phủ mọi lần thử: bài của lần thử trước có thể hiện trên feed trễ (review #118).
             val since = post.createdAtMillis - RECONCILE_WINDOW_MILLIS
+            // Ghi mốc bắt đầu đọc feed trước khi gọi API: chỉ tin NotFound nếu lượt đọc bắt đầu sau mốc chờ feed,
+            // tránh trường hợp đọc ở giây 119 rồi nhận NotFound ở giây 121 (review #118).
+            val checkStartedAt = clock.nowMillis()
             val result = try {
                 client.findPublishedPost(draft.toModel(), since)
             } catch (e: TimeoutCancellationException) {
@@ -217,17 +221,30 @@ class PublishQueueRepository @Inject constructor(
             }
             when (result) {
                 is ReconcileResult.Found ->
-                    postDao.resolveUnknownByReconcile(post.id, result.remotePostId, result.url, clock.nowMillis())
+                    postDao.resolveUnknownByReconcile(
+                        id = post.id,
+                        remotePostId = result.remotePostId,
+                        url = result.url,
+                        nowMillis = clock.nowMillis(),
+                        expectedAttemptCount = post.attemptCount,
+                        expectedAttemptStartedAtMillis = post.attemptStartedAtMillis,
+                        expectedUpdatedAtMillis = post.updatedAtMillis,
+                    )
                 ReconcileResult.NotFound -> {
-                    val now = clock.nowMillis()
-                    // Chỉ tin "không thấy bài" khi đã qua thời gian chờ feed kể từ lúc bài chuyển sang "không rõ kết
-                    // quả" (updatedAtMillis): lượt chạy đến sớm (enqueue bài khác, retry 30s) có thể chưa thấy bài vừa
-                    // lên và gây đăng trùng. Không tính từ attemptStartedAtMillis vì request có thể treo rất lâu rồi
-                    // mới timeout, khi đó bài vừa lên server nhưng feed chưa kịp hiện (review #118).
+                    // Chỉ tin "không thấy bài" khi lượt đọc bắt đầu sau thời gian chờ feed kể từ lúc bài chuyển sang
+                    // "không rõ kết quả" (updatedAtMillis): lượt chạy đến sớm có thể chưa thấy bài vừa lên và gây đăng
+                    // trùng. Không tính từ attemptStartedAtMillis vì request có thể treo rất lâu rồi mới timeout.
                     val trustedAt = post.updatedAtMillis + RECONCILE_DELAY_MILLIS
-                    if (now >= trustedAt) {
+                    if (checkStartedAt >= trustedAt) {
                         // Chỉ tự đăng lại đúng MAX_RECONCILE_REQUEUES lần; sau đó chờ người dùng xác nhận.
-                        postDao.requeueUnknownAfterReconcile(post.id, now, MAX_RECONCILE_REQUEUES)
+                        postDao.requeueUnknownAfterReconcile(
+                            id = post.id,
+                            nowMillis = clock.nowMillis(),
+                            maxRequeues = MAX_RECONCILE_REQUEUES,
+                            expectedAttemptCount = post.attemptCount,
+                            expectedAttemptStartedAtMillis = post.attemptStartedAtMillis,
+                            expectedUpdatedAtMillis = post.updatedAtMillis,
+                        )
                     } else {
                         earliestRetryAt = minOf(earliestRetryAt ?: trustedAt, trustedAt)
                     }

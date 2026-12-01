@@ -74,6 +74,7 @@ class ProviderImageApiTest {
         val request = request(ChannelType.FACEBOOK)
 
         assertNull(api.generate(LlmModelConfiguration(LlmProvider.ANTHROPIC, "model"), "test-key", request))
+        assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENROUTER, "model"), "test-key", request))
         assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENAI, "dall-e-3"), "test-key", request))
         assertNull(api.generate(LlmModelConfiguration(LlmProvider.OPENAI, "gpt-image-2.5-flare"), "khóa", request))
     }

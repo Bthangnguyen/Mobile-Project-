@@ -20,20 +20,22 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 /** Giải mã, cắt ảnh theo kích thước kênh và lưu ảnh JPEG riêng của ứng dụng. */
 internal class DraftImageFiles(private val context: Context) : SaveGeneratedImage, RenderImageTemplate {
-    override suspend fun save(bytes: ByteArray, request: ChannelImageRequest): String? = withContext(Dispatchers.IO) {
+    override suspend fun save(bytes: ByteArray, request: ChannelImageRequest): String? = writeImage {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096 ||
             bounds.outMimeType !in setOf("image/jpeg", "image/png", "image/webp")
-        ) return@withContext null
+        ) return@writeImage null
         val options = BitmapFactory.Options().apply {
             inSampleSize = if (maxOf(bounds.outWidth, bounds.outHeight) > 2400) 2 else 1
         }
-        val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return@withContext null
+        val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return@writeImage null
         try {
             saveBitmap(request.layout) { canvas ->
                 val scale = maxOf(canvas.width.toFloat() / source.width, canvas.height.toFloat() / source.height)
@@ -49,8 +51,32 @@ internal class DraftImageFiles(private val context: Context) : SaveGeneratedImag
         }
     }
 
-    override suspend fun render(request: ChannelImageRequest): String = withContext(Dispatchers.IO) {
+    override suspend fun render(request: ChannelImageRequest): String = checkNotNull(writeImage {
         saveBitmap(request.layout) { canvas -> drawChannelTemplate(canvas, request) }
+    })
+
+    /** Ghi nhận URI ngay trong IO, trước điểm trả kết quả có thể bị prompt cancellation. */
+    private suspend fun writeImage(write: () -> String?): String? {
+        val owner = currentCoroutineContext()[PendingDraftImages]
+        var created: String? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                write().also { uri ->
+                    created = uri
+                    owner?.track(uri)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            // Lời gọi riêng (ví dụ sinh lại ảnh) không có phiên Flow thì storage tự dọn.
+            if (owner == null) withContext(NonCancellable) {
+                try {
+                    discard(created)
+                } catch (_: Exception) {
+                    // Giữ nguyên cancellation gốc nếu cleanup cũng thất bại.
+                }
+            }
+            throw cancelled
+        }
     }
 
     /** Xóa ảnh nội bộ không còn được bản nháp sử dụng. */

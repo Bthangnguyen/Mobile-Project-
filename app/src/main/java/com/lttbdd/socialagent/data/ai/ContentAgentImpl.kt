@@ -34,7 +34,9 @@ import kotlinx.coroutines.sync.withPermit
  *
  * Mỗi lần gọi [generate]/[regenerate] là một Flow lạnh độc lập nên luồng cũ không ghi đè kết quả lần chạy mới.
  *
- * [rewriteParagraph] ném [UnsupportedOperationException] cho đến khi Issue #35 triển khai.
+ * [rewriteParagraph] chưa triển khai (Issue #35) nên ném [LlmException] với [LlmFailure.UNSUPPORTED_TASK],
+ * cùng kiểu lỗi mà màn gọi agent đã phải xử lý, thay vì [UnsupportedOperationException] làm crash app
+ * khi lớp này đã thay `FakeContentAgent` trong DI.
  */
 class ContentAgentImpl(
     private val subAgents: Map<ChannelType, ChannelSubAgent>,
@@ -69,7 +71,7 @@ class ContentAgentImpl(
         draft: Draft,
         paragraph: String,
         instruction: RewriteInstruction,
-    ): String = throw UnsupportedOperationException("Viết lại đoạn thuộc Issue #35")
+    ): String = throw LlmException(LlmFailure.UNSUPPORTED_TASK)
 
     override suspend fun regenerateImage(draft: Draft): String =
         createImage(draft) ?: throw LlmException(LlmFailure.EMPTY_RESPONSE)

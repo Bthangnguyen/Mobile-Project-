@@ -32,22 +32,18 @@ internal class ProviderImageApi(private val calls: Call.Factory) : ImageApi {
         request: ChannelImageRequest,
     ): ByteArray? {
         if (key.any { it.code !in 33..126 }) return null
-        val httpRequest = when (configuration.provider) {
+        // Chọn request và cách đọc ảnh trong cùng một `when` để provider chưa hỗ trợ dừng trước khi gọi mạng,
+        // không phụ thuộc vào việc compiler suy ra `when` thứ hai đã đủ nhánh.
+        val (httpRequest, readImage) = when (configuration.provider) {
             LlmProvider.OPENAI -> {
                 if (!LlmModelCatalog.supportsOpenAiImage(configuration.model)) return null
-                openAi(configuration.model, key, request)
+                openAi(configuration.model, key, request) to this::openAiImage
             }
-            LlmProvider.GEMINI -> gemini(configuration.model, key, request)
-            else -> return null
+            LlmProvider.GEMINI -> gemini(configuration.model, key, request) to this::geminiImage
+            LlmProvider.ANTHROPIC, LlmProvider.OPENROUTER -> return null
         }
         val payload = load(httpRequest) ?: return null
-        val encoded = when (configuration.provider) {
-            LlmProvider.OPENAI -> payload.objects("data").firstOrNull()?.get("b64_json").textOrNull()
-            LlmProvider.GEMINI -> payload.objects("candidates")
-                .flatMap { it.optionalObject("content")?.objects("parts").orEmpty() }
-                .filterNot { (it["thought"] as? JsonPrimitive)?.booleanOrNull == true }
-                .firstNotNullOfOrNull { it.optionalObject("inlineData")?.get("data").textOrNull() }
-        }
+        val encoded = readImage(payload)
         return encoded?.let {
             withContext(Dispatchers.Default) {
                 try {
@@ -58,6 +54,15 @@ internal class ProviderImageApi(private val calls: Call.Factory) : ImageApi {
             }
         }
     }
+
+    private fun openAiImage(payload: JsonObject): String? =
+        payload.objects("data").firstOrNull()?.get("b64_json").textOrNull()
+
+    /** Bỏ qua ảnh nháp trong phần "thought" của Gemini, chỉ lấy ảnh cuối. */
+    private fun geminiImage(payload: JsonObject): String? = payload.objects("candidates")
+        .flatMap { it.optionalObject("content")?.objects("parts").orEmpty() }
+        .filterNot { (it["thought"] as? JsonPrimitive)?.booleanOrNull == true }
+        .firstNotNullOfOrNull { it.optionalObject("inlineData")?.get("data").textOrNull() }
 
     private fun openAi(model: String, key: String, request: ChannelImageRequest): Request =
         Request.Builder()

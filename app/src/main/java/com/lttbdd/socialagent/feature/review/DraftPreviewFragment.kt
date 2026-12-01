@@ -163,13 +163,14 @@ class DraftPreviewFragment : Fragment() {
         binding.ivDraftImage.setImageDrawable(null)
         binding.ivDraftImage.isVisible = false
         binding.tvDraftImageUnavailable.isVisible = false
-        val context = requireContext()
+        // Dùng applicationContext cho tác vụ IO để không giữ Activity khi Fragment bị hủy giữa lúc giải mã ảnh.
+        val appContext = requireContext().applicationContext
         val uri = value?.let(Uri::parse)?.takeIf {
-            it.scheme == "content" && it.authority == "${context.packageName}.draft-images"
+            it.scheme == "content" && it.authority == "${appContext.packageName}.draft-images"
         }
         val image = if (uri == null) null else withContext(Dispatchers.IO) {
             try {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             } catch (_: Exception) {
                 null
             }

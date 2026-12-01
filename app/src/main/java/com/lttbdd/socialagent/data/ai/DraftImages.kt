@@ -3,6 +3,7 @@ package com.lttbdd.socialagent.data.ai
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.LlmTask
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class ChannelImage(
@@ -60,13 +61,15 @@ internal class DraftImages(
         create(request)?.let { GeneratedImage(it) }
 
     suspend fun create(request: ChannelImageRequest): String? {
-        return optionalImage {
+        val uri = optionalImage {
             val configuration = configurations.configurationFor(LlmTask.GENERATE_IMAGE) ?: return@optionalImage null
             val key = keys.keyFor(configuration.provider)?.takeIf { it.isNotBlank() } ?: return@optionalImage null
             val bytes = withTimeoutOrNull(timeoutMillis) { api.generate(configuration, key, request) }
                 ?: return@optionalImage null
             generated.save(bytes, request)
         } ?: optionalImage { template.render(request) }
+        currentCoroutineContext()[PendingDraftImages]?.track(uri)
+        return uri
     }
 
     private suspend fun optionalImage(block: suspend () -> String?): String? = try {

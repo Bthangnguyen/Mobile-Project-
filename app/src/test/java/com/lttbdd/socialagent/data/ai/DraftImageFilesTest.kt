@@ -12,9 +12,18 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
+import com.lttbdd.socialagent.core.model.AgentEvent
 import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.core.model.ContentLanguage
+import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.TopicBrief
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,6 +44,55 @@ class DraftImageFilesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val files = DraftImageFiles(context)
     private val request = ChannelImageRequest("topic", ChannelType.FACEBOOK, "A blue field", "Nội dung")
+
+    @Test
+    fun cancellationAfterFileWriteBeforeIoReturnsCleansApiAndTemplateFiles() = runTest {
+        val directory = File(context.filesDir, "draft-images")
+        for (template in listOf(false, true)) {
+            for (managedFlow in listOf(false, true)) {
+                val before = directory.listFiles()?.map { it.name }?.toSet().orEmpty()
+                var generation: Job? = null
+                var cancelledAfterWrite = false
+                val cancellingContext = object : ContextWrapper(context) {
+                    // FileProvider cần package name sau khi file đã ghi, trước khi URI trả qua IO.
+                    override fun getPackageName(): String {
+                        if (directory.listFiles().orEmpty().any { it.name !in before }) {
+                            cancelledAfterWrite = true
+                            generation?.cancel()
+                        }
+                        return super.getPackageName()
+                    }
+                }
+                val storage = DraftImageFiles(cancellingContext)
+                val bytes = png(20, 20)
+                val input = request.copy(title = "Tiêu đề có dấu")
+                val subAgent = ChannelSubAgent { _, emit ->
+                    val uri = if (template) storage.render(input) else storage.save(bytes, input)
+                    emit(AgentEvent.ChannelDone(Draft("draft", input.topicId, input.channel, "Post", imageUri = uri)))
+                }
+                val agent = SavingContentAgent(ContentAgentImpl(mapOf(input.channel to subAgent)),
+                    discardImage = storage::discard) { error("Must not save a cancelled draft") }
+                try {
+                    val job = launch(start = CoroutineStart.LAZY) {
+                        if (managedFlow) {
+                            val brief = TopicBrief(input.topicId, "Topic", "Goal", "Audience", "friendly",
+                                ContentLanguage.VI, setOf(input.channel))
+                            agent.generate(brief).collect()
+                        } else if (template) storage.render(input) else storage.save(bytes, input)
+                    }
+                    generation = job
+                    job.start()
+                    job.join()
+
+                    assertTrue(cancelledAfterWrite)
+                    assertTrue(job.isCancelled)
+                    assertEquals(before, directory.listFiles()?.map { it.name }?.toSet().orEmpty())
+                } finally {
+                    directory.listFiles().orEmpty().filter { it.name !in before }.forEach { it.delete() }
+                }
+            }
+        }
+    }
 
     @Test
     fun rejectsUnsupportedMimeAndOversizedImages() = runTest {

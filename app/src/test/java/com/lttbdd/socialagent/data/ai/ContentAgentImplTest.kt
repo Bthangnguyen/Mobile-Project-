@@ -449,8 +449,12 @@ class ContentAgentImplTest {
         ContentAgentImpl(emptyMap(), maxConcurrentChannels = 0)
     }
 
-    @Test(expected = UnsupportedOperationException::class)
-    fun `rewriteParagraph chua ho tro trong Issue 26`() = runTest {
-        ContentAgentImpl(emptyMap()).rewriteParagraph(draft(fb), "x", com.lttbdd.socialagent.core.model.RewriteInstruction.SHORTER)
+    @Test
+    fun `rewriteParagraph chua ho tro thi bao loi LLM co kieu thay vi crash`() = runTest {
+        val error = runCatching {
+            ContentAgentImpl(emptyMap()).rewriteParagraph(draft(fb), "x", com.lttbdd.socialagent.core.model.RewriteInstruction.SHORTER)
+        }.exceptionOrNull()
+
+        assertEquals(LlmFailure.UNSUPPORTED_TASK, (error as? LlmException)?.failure)
     }
 }

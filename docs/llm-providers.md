@@ -119,6 +119,10 @@ UsageFragment → UsageViewModel → UsageRepository (RoomUsageRepository) → L
   `finally`, bọc `NonCancellable`. Nhờ vậy lượt gọi đã tốn phí vẫn được ghi khi bên gọi hủy ngay sau chunk cuối.
   Lỗi khi ghi bị bỏ qua, không làm hỏng câu trả lời. Stream lỗi, bị hủy trước khi xong hoặc không có usage cuối
   thì **không ghi** và không ước lượng từ độ dài text. Mỗi lần collect là một lượt gọi riêng, có id UUID riêng.
+- **Với tự chuyển nhà cung cấp phụ (#72):** `LlmModule` truyền cùng một `LlmUsageRecorder` cho cả router chính và
+  router phụ. Lượt chính lỗi trước chunk đầu không có usage cuối nên không bị ghi; lượt chuyển sang nhà cung cấp phụ
+  được router thứ hai ghi với **provider/model phụ thực tế đã dùng**. Mỗi lệnh gọi chuyển tối đa một lần nên tối đa
+  một dòng usage. Test: `FallbackUsageRecordingTest`.
 - **Dữ liệu lưu:** id, thời điểm, provider, model ID (Gemini bỏ tiền tố `models/`), `LlmTask`, input/output token,
   `costMicros` và `pricingVersion`. Không lưu prompt, nội dung trả về, comment hay key.
   `FakeLlmClient` không đi qua router nên không được cộng vào thống kê.

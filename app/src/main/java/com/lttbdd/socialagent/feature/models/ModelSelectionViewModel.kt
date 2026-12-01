@@ -14,6 +14,7 @@ import com.lttbdd.socialagent.data.ai.TaskModelResolution
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,8 +55,14 @@ data class ModelSelectionUiState(
     val providerKeys: Map<LlmProvider, Boolean> = emptyMap(),
     val tasks: Map<LlmTask, TaskModelUiState> = emptyMap(),
     val loadFailed: Boolean = false,
-    /** Tự chuyển sang nhà cung cấp phụ khi nhà cung cấp chính lỗi (#72). */
+    /** Giá trị công tắc tự chuyển sang nhà cung cấp phụ đang được lưu (#72). */
     val fallbackEnabled: Boolean = false,
+    /** `false` tới khi nhận giá trị đầu tiên từ store; trong lúc này công tắc bị khóa để không hiện sai trạng thái. */
+    val fallbackLoaded: Boolean = false,
+    /** Đang ghi công tắc xuống store; công tắc bị khóa để hai lần ghi không chồng nhau. */
+    val fallbackSaving: Boolean = false,
+    /** Lần ghi gần nhất thất bại; [fallbackEnabled] vẫn là giá trị đang lưu nên công tắc quay về giá trị cũ. */
+    val fallbackSaveFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -66,11 +73,64 @@ class ModelSelectionViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ModelSelectionUiState())
     val uiState: StateFlow<ModelSelectionUiState> = _uiState.asStateFlow()
 
-    /** Bật/tắt tự chuyển nhà cung cấp phụ (#72); có tác dụng từ lệnh gọi LLM kế tiếp. */
+    private var fallbackObserver: Job? = null
+
+    init {
+        observeFallback()
+    }
+
+    /**
+     * Giá trị công tắc đến từ [FallbackPreferenceStore.observe], không đọc một lần rồi giữ lại, nên không bao giờ
+     * lệch với giá trị đang lưu (mà [com.lttbdd.socialagent.data.ai.FallbackLlmClient] đọc để quyết định có tính phí
+     * ở nhà cung cấp phụ hay không). Gọi lại khi luồng đã kết thúc (ví dụ lỗi đọc) để tiếp tục theo dõi.
+     */
+    private fun observeFallback() {
+        if (fallbackObserver?.isActive == true) return
+        fallbackObserver = viewModelScope.launch {
+            try {
+                fallbackPreference.observe().collect { enabled ->
+                    _uiState.update { it.copy(fallbackEnabled = enabled, fallbackLoaded = true) }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Không đọc được thì coi như tắt (cùng quy ước với store): không bao giờ hiện bật khi chưa chắc.
+                _uiState.update { it.copy(fallbackEnabled = false, fallbackLoaded = true) }
+            }
+        }
+    }
+
+    /**
+     * Bật/tắt tự chuyển nhà cung cấp phụ (#72); có tác dụng từ lệnh gọi LLM kế tiếp.
+     * Ghi lỗi (ví dụ `IOException` khi đầy bộ nhớ) thì giữ giá trị đang lưu, báo lỗi và không làm ứng dụng dừng.
+     */
     fun onFallbackToggled(enabled: Boolean) {
-        if (enabled == _uiState.value.fallbackEnabled) return
-        _uiState.update { it.copy(fallbackEnabled = enabled) }
-        viewModelScope.launch { fallbackPreference.setEnabled(enabled) }
+        val state = _uiState.value
+        // Công tắc đang bị khóa ở UI trong hai trường hợp đầu; bỏ qua luôn ở đây để không phụ thuộc UI.
+        if (!state.fallbackLoaded || state.fallbackSaving || enabled == state.fallbackEnabled) return
+        _uiState.update { it.copy(fallbackSaving = true, fallbackSaveFailed = false) }
+        viewModelScope.launch {
+            var saved = false
+            var failed = false
+            try {
+                fallbackPreference.setEnabled(enabled)
+                saved = true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Giữ nguyên fallbackEnabled: giá trị đang lưu chưa đổi, UI quay về đúng giá trị đó.
+                failed = true
+            } finally {
+                _uiState.update {
+                    it.copy(
+                        // Ghi xong thì giá trị đang lưu chính là [enabled]; observe() sẽ phát lại cùng giá trị.
+                        fallbackEnabled = if (saved) enabled else it.fallbackEnabled,
+                        fallbackSaving = false,
+                        fallbackSaveFailed = failed,
+                    )
+                }
+            }
+        }
     }
 
     /** `refresh()` bị gọi khi đang bận: chạy lại ngay khi thao tác hiện tại kết thúc để không dùng trạng thái key cũ. */
@@ -78,14 +138,13 @@ class ModelSelectionViewModel @Inject constructor(
 
     /** Gọi mỗi lần màn hình hiện lại (ví dụ sau khi thêm/xóa key); giữ nguyên bản nháp đang sửa. */
     fun refresh() {
+        observeFallback()
         if (_uiState.value.busy) {
             refreshPending = true
             return
         }
         launchOperation {
             applySnapshot(repository.snapshot(), rebuildDraft = emptySet())
-            val fallbackEnabled = fallbackPreference.isEnabled()
-            _uiState.update { it.copy(fallbackEnabled = fallbackEnabled) }
         }
     }
 

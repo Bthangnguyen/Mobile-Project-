@@ -132,6 +132,50 @@ class FallbackLlmClientTest {
     }
 
     @Test
+    fun `classify and reply keep the original error when the switch is off`() = runTest {
+        preference.enabled.value = false
+        primary.failure = LlmFailure.SERVER
+
+        expectFailure(LlmFailure.SERVER) { client.classifyComment(comment) }
+        expectFailure(LlmFailure.SERVER) { client.draftReply(comment, "post") }
+        assertEquals(2, primary.calls)
+        assertEquals(0, secondary.calls)
+    }
+
+    @Test
+    fun `classify and reply never switch on errors that are not the provider's fault`() = runTest {
+        val kept = LlmFailure.entries - FallbackLlmClient.FALLBACK_FAILURES
+        assertTrue(LlmFailure.NETWORK in kept && LlmFailure.CONTENT_BLOCKED in kept)
+        kept.forEach { failure ->
+            primary.failure = failure
+            expectFailure(failure) { client.classifyComment(comment) }
+            expectFailure(failure) { client.draftReply(comment, "post") }
+        }
+        assertEquals(0, secondary.calls)
+    }
+
+    @Test
+    fun `classify and reply keep the original error when there is no backup provider`() = runTest {
+        fallbackConfiguration = null
+        primary.failure = LlmFailure.RATE_LIMIT
+
+        expectFailure(LlmFailure.RATE_LIMIT) { client.classifyComment(comment) }
+        expectFailure(LlmFailure.RATE_LIMIT) { client.draftReply(comment, "post") }
+        assertEquals(0, secondary.calls)
+    }
+
+    @Test
+    fun `classify and reply report the backup provider's error and do not retry again`() = runTest {
+        primary.failure = LlmFailure.SERVER
+        secondary.failure = LlmFailure.RATE_LIMIT
+
+        expectFailure(LlmFailure.RATE_LIMIT) { client.classifyComment(comment) }
+        expectFailure(LlmFailure.RATE_LIMIT) { client.draftReply(comment, "post") }
+        assertEquals(2, primary.calls)
+        assertEquals(2, secondary.calls)
+    }
+
+    @Test
     fun `image generation never switches`() = runTest {
         primary.failure = LlmFailure.SERVER
 

@@ -97,7 +97,11 @@ class ModelSelectionFragment : Fragment() {
     private fun render(state: ModelSelectionUiState) {
         rendering = true
         try {
-            binding.fallbackSwitch.isChecked = state.fallbackEnabled
+            // Khóa tới khi biết giá trị đang lưu và trong lúc ghi, để công tắc không hiện sai rồi nhảy trạng thái.
+            binding.fallbackSwitch.isEnabled = state.fallbackLoaded && !state.fallbackSaving
+            // Đang ghi thì giữ nguyên lựa chọn người dùng vừa bấm; ghi xong (hoặc lỗi) thì về đúng giá trị đang lưu.
+            if (!state.fallbackSaving) binding.fallbackSwitch.isChecked = state.fallbackEnabled
+            binding.fallbackMessage.visibility = if (state.fallbackSaveFailed) View.VISIBLE else View.GONE
         } finally {
             rendering = false
         }

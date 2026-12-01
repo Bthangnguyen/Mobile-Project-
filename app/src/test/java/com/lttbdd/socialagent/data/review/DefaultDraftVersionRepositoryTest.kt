@@ -233,6 +233,7 @@ class DefaultDraftVersionRepositoryTest {
                 text: String,
                 source: DraftVersionSource,
                 createdAtMillis: Long,
+                imageAltText: String?,
             ): DraftVersion {
                 throw java.io.IOException("Simulated disk full")
             }
@@ -259,6 +260,7 @@ class DefaultDraftVersionRepositoryTest {
                 text: String,
                 source: DraftVersionSource,
                 createdAtMillis: Long,
+                imageAltText: String?,
             ): DraftVersion {
                 throw java.io.IOException("Simulated disk error")
             }

@@ -136,22 +136,21 @@ internal suspend fun <T : Any> readPublishDestination(read: suspend () -> T?): R
 }
 
 /**
- * Phản hồi của request tạo bài: 429 trả lỗi thử lại được và giữ `Retry-After`.
- * 5xx ném [IOException] để hàng đợi chờ xác nhận, vì POST có thể đã tạo bài.
- * Đây là khác biệt có chủ đích với AC ban đầu của #110, cần chủ ticket xác nhận trước merge.
- * Các bước upload LinkedIn chưa tạo bài dùng ánh xạ riêng và có thể thử lại khi gặp 5xx.
+ * HTTP 429 xác nhận bị giới hạn: cho queue thử lại theo Retry-After.
+ * HTTP 5xx sau POST có thể xảy ra sau khi đã tạo bài: ném [PublishOutcomeUnknownException]
+ * để journal giữ dấu attempt và queue chờ xác nhận. Retry-After không chứng minh POST chưa tạo bài.
+ * Khác AC retry 5xx ban đầu của #110; cần chủ ticket chốt trước merge, chưa có reconciliation #94.
  */
-internal fun checkPublishHttpStatus(status: Int, header: String?, now: Long): PublishResult.RetryableError? {
-    // Máy chủ có thể đã tạo bài trước khi trả lỗi 5xx. Hàng đợi xử lý IOException
-    // tại đây như kết quả chưa rõ và giữ bài ở trạng thái chờ xác nhận.
-    if (status in 500..599) throw IOException("Kết quả đăng bài chưa rõ (HTTP $status).")
-    if (status != 429) return null
-    return PublishResult.RetryableError(RATE_LIMITED, retryAfterMillis(header, now))
+internal fun checkPublishHttpStatus(status: Int, header: String?, now: Long): PublishResult.RetryableError? = when {
+    status == 429 -> PublishResult.RetryableError(RATE_LIMITED, retryAfterMillis(header, now))
+    status in 500..599 -> throw PublishOutcomeUnknownException()
+    else -> null
 }
 
 /**
  * Graph: 102/190 là phiên lỗi, riêng 190/492 là mất vai trò Page. 3/10/200–299 là lỗi quyền.
  * 506 là bài trùng, 100/1609005 là lỗi nội dung, 4/17/32/341/613/80001 là giới hạn, 1/2 là lỗi dịch vụ.
+ * Graph 1/2 có thể đã tạo bài: giữ outcomeUnknown, không tự gửi lại kể cả khi HTTP 400/200.
  * 368 là chặn tạm thời do chính sách, cần chờ rồi thử lại theo Retry-After nếu có.
  * LinkedIn: 401 là phiên lỗi, 403 là lỗi quyền, 400/422 là lỗi nội dung.
  * 409 là xung đột ghi có thể thử lại, trừ khi LinkedIn trả mã hoặc thông báo trùng rõ ràng.
@@ -172,7 +171,7 @@ internal fun publishError(
             code == 102 || code == 190 || status == 401 -> AUTH_EXPIRED
             code == 506 -> DUPLICATE_CONTENT
             code in graphRateLimits -> return PublishResult.RetryableError(RATE_LIMITED, retryAfterMillis(header, now))
-            code == 1 || code == 2 -> throw IOException("Kết quả đăng Facebook chưa rõ.")
+            code == 1 || code == 2 -> throw PublishOutcomeUnknownException()
             code == 368 ->
                 return PublishResult.RetryableError(SERVER_ERROR, retryAfterMillis(header, now))
             code == 3 || code == 10 || (code != null && code in 200..299) || status == 403 -> PERMISSION_DENIED

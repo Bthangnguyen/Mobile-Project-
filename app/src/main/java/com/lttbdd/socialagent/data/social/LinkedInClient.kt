@@ -36,11 +36,15 @@ internal class LinkedInClient(
     private val destinations: PublishDestinations,
     private val http: PublishHttp,
     private val readImage: suspend (String) -> RequestBody?,
+    private val journal: PublishJournal = PublishJournal(),
     private val imagePollDelayMillis: Long = IMAGE_POLL_DELAY_MILLIS,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.LINKEDIN) {
     override val type = ChannelType.LINKEDIN
 
-    override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult {
+    override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
+        journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }
+
+    private suspend fun PublishJournal.Session.publishOnce(draft: Draft, idempotencyKey: String): PublishResult {
         if (!draft.approved || draft.channel != type || draft.text.isBlank()) {
             return PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED)
         }
@@ -49,14 +53,13 @@ internal class LinkedInClient(
             ?: return PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED)
         val author = memberUrn(id) ?: return PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED)
         if (token.isExpired() || token.accessToken.isBlank()) return PublishResult.PermanentError(PublishErrorReason.AUTH_EXPIRED)
-        if (token.scope?.split(scopeSeparator)?.contains("w_member_social") != true) {
+        if (!token.hasPublishingPermission(type)) {
             return PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED)
         }
 
         // Bài có ảnh bắt buộc phải có image URN; lỗi upload trả về hàng đợi, không tự đăng thành bài chữ.
         val image = draft.imageUri?.let { uri ->
-            val source = readImage(uri) ?: return PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED)
-            when (val upload = uploadImage(author, token.accessToken, source)) {
+            when (val upload = uploadImage(author, token.accessToken, uri)) {
                 is UploadStep.Next -> upload.value
                 is UploadStep.Stop -> return upload.result
             }
@@ -83,14 +86,16 @@ internal class LinkedInClient(
             put("isReshareDisabledByAuthor", false)
         }.requestBody()
         val request = restRequest(posts, token.accessToken).post(body).build()
-        return http.execute(request) { response, now ->
-            val header = response.header("Retry-After")
-            checkPublishHttpStatus(response.code, header, now)?.let { return@execute it }
-            if (response.code == 408) throw SocketTimeoutException()
-            if (!response.isSuccessful) return@execute publishError(type, response.code, header, response.readJson(), now)
-            val post = response.header("x-restli-id")?.takeIf(postUrn::matches)
-                ?: throw IOException("Phản hồi LinkedIn thiếu URN bài.")
-            PublishResult.Success(post, "https://www.linkedin.com/feed/update/$post/")
+        return createPost {
+            http.execute(request) { response, now ->
+                val header = response.header("Retry-After")
+                checkPublishHttpStatus(response.code, header, now)?.let { return@execute it }
+                if (response.code == 408) throw SocketTimeoutException()
+                if (!response.isSuccessful) return@execute publishError(type, response.code, header, response.readJson(), now)
+                val post = response.header("x-restli-id")?.takeIf(postUrn::matches)
+                    ?: throw IOException("Phản hồi LinkedIn thiếu URN bài.")
+                PublishResult.Success(post, "https://www.linkedin.com/feed/update/$post/")
+            }
         }
     }
 
@@ -100,12 +105,24 @@ internal class LinkedInClient(
      * Lỗi chắc chắn chưa gửi (DNS, không kết nối được, bắt tay TLS) được ném lại nguyên kiểu
      * để hàng đợi hoàn lượt thử như bài chữ.
      */
-    private suspend fun uploadImage(owner: String, accessToken: String, source: RequestBody): UploadStep<String> = try {
-        when (val target = initializeUpload(owner, accessToken)) {
-            is UploadStep.Stop -> target
-            is UploadStep.Next -> putImage(target.value.uploadUrl, accessToken, source)
-                ?: awaitAvailable(target.value.image, accessToken)
-                ?: UploadStep.Next(target.value.image)
+    private suspend fun PublishJournal.Session.uploadImage(owner: String, accessToken: String, uri: String): UploadStep<String> = try {
+        val existing = imageUrn
+        if (existing != null) {
+            awaitAvailable(existing, accessToken) ?: UploadStep.Next(existing)
+        } else {
+            val source = readImage(uri)
+            if (source == null) {
+                UploadStep.Stop(PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED))
+            } else when (val target = initializeUpload(owner, accessToken)) {
+                is UploadStep.Stop -> target
+                is UploadStep.Next -> {
+                    val failed = putImage(target.value.uploadUrl, accessToken, source)
+                    if (failed != null) failed else {
+                        rememberImage(target.value.image)
+                        awaitAvailable(target.value.image, accessToken) ?: UploadStep.Next(target.value.image)
+                    }
+                }
+            }
         }
     } catch (e: UnknownHostException) {
         throw e
@@ -150,7 +167,7 @@ internal class LinkedInClient(
 
     /**
      * LinkedIn xử lý ảnh bất đồng bộ và từ chối bài gắn ảnh chưa `AVAILABLE`. Kiểm tra tối đa
-     * [IMAGE_STATUS_CHECKS] lần; quá số lần thì trả lỗi tạm thời để hàng đợi thử lại sau.
+     * [IMAGE_STATUS_CHECKS] lần; quá số lần thì giữ URN trong journal và trả lỗi tạm thời để lượt sau kiểm tra tiếp.
      * Trả `null` khi có thể đăng bài.
      *
      * ⚠️ Chưa xác minh với App thật: token chỉ có `w_member_social` có thể không được đọc ảnh (HTTP 403).
@@ -228,7 +245,6 @@ internal class LinkedInClient(
         val posts = "https://api.linkedin.com/rest/posts".toHttpUrl()
         val images = "https://api.linkedin.com/rest/images".toHttpUrl()
         val initializeUpload = images.newBuilder().addQueryParameter("action", "initializeUpload").build()
-        val scopeSeparator = Regex("[,\\s]+")
         val postUrn = Regex("urn:li:(?:share|ugcPost):[0-9]+")
         val imageUrn = Regex("urn:li:image:[A-Za-z0-9_-]+")
     }

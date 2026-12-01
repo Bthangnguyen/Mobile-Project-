@@ -2,6 +2,10 @@ package com.lttbdd.socialagent.data.demo
 
 import android.app.Application
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.flow
+import java.io.IOException
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
@@ -53,5 +57,20 @@ class DataStoreDemoModeStoreTest {
 
         store.setEnabled(false)
         assertFalse(store.isEnabled())
+    }
+
+    @Test
+    fun `publishing read propagates IO failure instead of switching demo off`() = runBlocking {
+        val failed = object : DataStore<Preferences> {
+            override val data = flow<Preferences> {
+                throw IOException("Không đọc được chế độ")
+            }
+            override suspend fun updateData(
+                transform: suspend (Preferences) -> Preferences,
+            ): Preferences = error("Không ghi")
+        }
+        val store = DataStoreDemoModeStore(failed)
+        assertFalse(store.isEnabled())
+        assertTrue(runCatching { store.isEnabledForPublishing() }.exceptionOrNull() is IOException)
     }
 }

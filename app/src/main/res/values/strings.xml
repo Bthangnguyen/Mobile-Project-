@@ -281,7 +281,7 @@
     <string name="review_publish_already_queued">This draft is already waiting in the publishing queue.</string>
     <string name="review_publish_in_progress">This draft is being published or waiting for you to confirm its result.</string>
     <string name="review_publish_already_published">This draft has already been published.</string>
-    <string name="review_publish_destination_required">Connect a publishing account or leave only one eligible account connected for this channel.</string>
+    <string name="review_publish_destination_required">Could not determine a publishing account. Retry and ensure exactly one eligible account is connected for this channel.</string>
 
     <!-- Feature F4: Channel Preview, Manual Edit & Character Counter (Issue #34) -->
     <string name="preview_header_title">Preview &amp; Edit Draft</string>
@@ -528,4 +528,5 @@
     <string name="agent_log_error_code_format">Error code: %1$s</string>
     <string name="agent_log_cost_unknown">Unknown</string>
     <string name="agent_log_cost_partial_format">%1$s + unknown</string>
+    <string name="publish_error_destination_required">This queued post was saved by an older version without a destination. Check that it has not been posted, confirm the connected account, then tap Retry to queue it again.</string>
 </resources>

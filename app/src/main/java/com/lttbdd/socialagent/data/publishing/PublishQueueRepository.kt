@@ -26,6 +26,9 @@ import javax.inject.Singleton
 /** Tạo khóa cho lần đăng mới. Trả null nếu chưa xác định được đích đăng. */
 fun interface PublishKeyFactory {
     suspend fun create(channel: ChannelType): String?
+
+    /** Khóa cũ chưa gắn tài khoản phải được người dùng kiểm tra, không tự chọn đích trong worker. */
+    fun requiresDestinationConfirmation(key: String): Boolean = false
 }
 
 /** Nguồn thời gian, tách ra để test điều khiển được. */
@@ -88,7 +91,14 @@ class PublishQueueRepository @Inject constructor(
             }
 
             // Đọc tài khoản ngoài transaction: khôi phục OAuth có thể cần ghi DB.
-            val publishKey = keyFactory.create(channel)
+            val publishKey = try {
+                keyFactory.create(channel)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Không đọc được kho thì chưa thể xác định đích. Không ghi bài hay hẹn worker.
+                null
+            }
             val result = database.withTransaction {
                 when (val current = checkEnqueue(draftId)) {
                     is EnqueueCheck.Blocked -> current.result
@@ -223,6 +233,10 @@ class PublishQueueRepository @Inject constructor(
             return releaseClaim(postId)
         }
 
+        if (keyFactory.requiresDestinationConfirmation(post.idempotencyKey)) {
+            // Không gọi client cho UUID cũ. UI hiện Thử lại; thao tác đó tạo khóa gắn đích mới.
+            return post.fail(REASON_DESTINATION_REQUIRED)
+        }
         if (draft == null) return post.fail(REASON_DRAFT_MISSING)
         // Bản nháp có thể bị sửa và mất trạng thái duyệt sau khi vào hàng đợi: không được đăng.
         if (!draft.approved) return post.fail(REASON_NOT_APPROVED)
@@ -354,6 +368,7 @@ class PublishQueueRepository @Inject constructor(
         // không hiển thị nguyên văn. Mã kênh trả về: core/publishing/PublishErrorReason.
         const val REASON_NOT_SENT = PublishErrorReason.NETWORK_UNAVAILABLE
         const val REASON_STORAGE = "storage_error"
+        const val REASON_DESTINATION_REQUIRED = "destination_required"
         const val REASON_OUTCOME_UNKNOWN = "outcome_unknown"
         const val REASON_DRAFT_MISSING = "draft_missing"
         const val REASON_NOT_APPROVED = "draft_not_approved"

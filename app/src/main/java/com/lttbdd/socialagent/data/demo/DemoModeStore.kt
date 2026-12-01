@@ -25,6 +25,9 @@ interface DemoModeStore {
     /** Đọc trạng thái ngay lúc gọi; client LLM đọc lại ở mỗi lệnh gọi. */
     suspend fun isEnabled(): Boolean = observe().first()
 
+    /** Đăng bài cần đọc chắc chắn; lỗi IO không được âm thầm chuyển Demo thành đăng thật. */
+    suspend fun isEnabledForPublishing(): Boolean = isEnabled()
+
     suspend fun setEnabled(enabled: Boolean)
 }
 
@@ -46,6 +49,8 @@ class DataStoreDemoModeStore internal constructor(
         // Đọc tệp lỗi thì coi như tắt: không âm thầm đổi sang nội dung mẫu.
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .map { it[ENABLED_KEY] ?: false }
+
+    override suspend fun isEnabledForPublishing(): Boolean = dataStore.data.first()[ENABLED_KEY] ?: false
 
     override suspend fun setEnabled(enabled: Boolean) {
         dataStore.edit { it[ENABLED_KEY] = enabled }

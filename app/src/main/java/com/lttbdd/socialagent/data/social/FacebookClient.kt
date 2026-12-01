@@ -26,11 +26,15 @@ import java.net.SocketTimeoutException
 internal class FacebookClient(
     private val destinations: PublishDestinations,
     private val http: PublishHttp,
+    private val journal: PublishJournal = PublishJournal(),
     private val readImage: suspend (String) -> RequestBody?,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK) {
     override val type = ChannelType.FACEBOOK
 
-    override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult {
+    override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
+        journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }
+
+    private suspend fun PublishJournal.Session.publishOnce(draft: Draft, idempotencyKey: String): PublishResult {
         if (!draft.approved || draft.channel != type) return PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED)
         val (id, token) = readPublishDestination { destinations.resolve(type, idempotencyKey) }
             .getOrElse { return PublishResult.RetryableError(DESTINATION_STORAGE_ERROR) }
@@ -39,6 +43,7 @@ internal class FacebookClient(
             return PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED)
         }
         if (token.isExpired() || token.accessToken.isBlank()) return PublishResult.PermanentError(PublishErrorReason.AUTH_EXPIRED)
+        if (!token.hasPublishingPermission(type)) return PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED)
 
         val image = draft.imageUri
         val body = if (image != null) {
@@ -64,22 +69,24 @@ internal class FacebookClient(
             .post(body)
             .build()
 
-        return http.execute(request) { response, now ->
-            val header = response.header("Retry-After")
-            checkPublishHttpStatus(response.code, header, now)?.let { return@execute it }
-            if (response.code == 408) throw SocketTimeoutException()
-            val payload = response.readJson()
-            if (!response.isSuccessful || payload?.containsKey("error") == true) {
-                return@execute publishError(type, response.code, header, payload, now)
+        return createPost {
+            http.execute(request) { response, now ->
+                val header = response.header("Retry-After")
+                checkPublishHttpStatus(response.code, header, now)?.let { return@execute it }
+                if (response.code == 408) throw SocketTimeoutException()
+                val payload = response.readJson()
+                if (!response.isSuccessful || payload?.containsKey("error") == true) {
+                    return@execute publishError(type, response.code, header, payload, now)
+                }
+                val post = payload?.get(if (image == null) "id" else "post_id").text()?.takeIf(postId::matches)
+                if (post != null) {
+                    return@execute PublishResult.Success(
+                        post, "https://www.facebook.com/permalink.php?story_fbid=${post.substringAfter('_')}&id=$id",
+                    )
+                }
+                // API có thể đã tạo bài, để hàng đợi chuyển sang chờ xác nhận.
+                throw IOException("Phản hồi Facebook thiếu ID bài.")
             }
-            val post = payload?.get(if (image == null) "id" else "post_id").text()?.takeIf(postId::matches)
-            if (post != null) {
-                return@execute PublishResult.Success(
-                    post, "https://www.facebook.com/permalink.php?story_fbid=${post.substringAfter('_')}&id=$id",
-                )
-            }
-            // API có thể đã tạo bài, để hàng đợi chuyển sang chờ xác nhận.
-            throw IOException("Phản hồi Facebook thiếu ID bài.")
         }
     }
 

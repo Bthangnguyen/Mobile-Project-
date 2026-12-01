@@ -25,10 +25,11 @@ internal class PublishDestinations(private val accounts: PublishingAccounts) {
     /** Gắn đích vào khoá hàng đợi để lần thử lại không thể chuyển sang tài khoản khác. */
     suspend fun newKey(type: ChannelType): String? {
         val account = accounts.load(type).filter { (id, token) ->
-            when (type) {
-                ChannelType.FACEBOOK -> token.isFacebookProfile == false && pageId.matches(id)
-                ChannelType.LINKEDIN -> memberUrn(id) != null
-            }
+            !token.isExpired() && token.accessToken.isNotBlank() && token.hasPublishingPermission(type) &&
+                when (type) {
+                    ChannelType.FACEBOOK -> token.isFacebookProfile == false && pageId.matches(id)
+                    ChannelType.LINKEDIN -> memberUrn(id) != null
+                }
         }.singleOrNull() ?: return null
         val nonce = UUID.randomUUID().toString()
         return "v1:$nonce:${fingerprint(type, nonce, account.first)}"
@@ -52,3 +53,13 @@ private val memberId = Regex("[A-Za-z0-9_-]+")
 
 internal fun memberUrn(accountId: String): String? =
     accountId.removePrefix("urn:li:person:").takeIf(memberId::matches)?.let { "urn:li:person:$it" }
+
+/** Cùng quy tắc quyền cho bộ chọn và client; task null là chưa biết như ma trận khả năng #22. */
+internal fun OAuthToken.hasPublishingPermission(type: ChannelType): Boolean {
+    val scopes = scope.orEmpty().split(Regex("[,\\s]+")).toSet()
+    return when (type) {
+        ChannelType.FACEBOOK -> "pages_manage_posts" in scopes &&
+            (pageTasks == null || "CREATE_CONTENT" in pageTasks)
+        ChannelType.LINKEDIN -> "w_member_social" in scopes
+    }
+}

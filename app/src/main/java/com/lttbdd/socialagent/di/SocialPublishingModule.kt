@@ -2,6 +2,11 @@ package com.lttbdd.socialagent.di
 
 import android.content.Context
 import com.lttbdd.socialagent.core.social.SocialChannelClient
+import com.lttbdd.socialagent.data.demo.DemoModeStore
+import com.lttbdd.socialagent.data.demo.DemoPublishKeyFactory
+import com.lttbdd.socialagent.data.demo.DemoPublishingClient
+import com.lttbdd.socialagent.data.social.DataStorePublishReceiptStore
+import com.lttbdd.socialagent.data.social.PublishJournal
 import com.lttbdd.socialagent.data.publishing.PublishKeyFactory
 import com.lttbdd.socialagent.data.social.FacebookClient
 import com.lttbdd.socialagent.data.social.LinkedInClient
@@ -20,8 +25,13 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 internal object SocialPublishingModule {
     @Provides
-    fun publishKeyFactory(destinations: PublishDestinations): PublishKeyFactory =
-        PublishKeyFactory(destinations::newKey)
+    fun publishKeyFactory(destinations: PublishDestinations, demo: DemoModeStore): PublishKeyFactory =
+        DemoPublishKeyFactory(demo, destinations)
+
+    @Provides
+    @Singleton
+    fun publishJournal(@ApplicationContext context: Context): PublishJournal =
+        PublishJournal(DataStorePublishReceiptStore(context))
 
     @Provides
     @Singleton
@@ -34,7 +44,11 @@ internal object SocialPublishingModule {
         @ApplicationContext context: Context,
         destinations: PublishDestinations,
         http: PublishHttp,
-    ): SocialChannelClient = FacebookClient(destinations, http) { readPublishImage(context.contentResolver, it) }
+        journal: PublishJournal,
+    ): SocialChannelClient = DemoPublishingClient(
+        FacebookClient(destinations, http, journal) { readPublishImage(context.contentResolver, it) },
+        journal,
+    )
 
     @Provides
     @IntoSet
@@ -43,9 +57,14 @@ internal object SocialPublishingModule {
         @ApplicationContext context: Context,
         destinations: PublishDestinations,
         http: PublishHttp,
-    ): SocialChannelClient = LinkedInClient(
-        destinations = destinations,
-        http = http,
-        readImage = { readPublishImage(context.contentResolver, it) },
+        journal: PublishJournal,
+    ): SocialChannelClient = DemoPublishingClient(
+        LinkedInClient(
+            destinations = destinations,
+            http = http,
+            readImage = { readPublishImage(context.contentResolver, it) },
+            journal = journal,
+        ),
+        journal,
     )
 }

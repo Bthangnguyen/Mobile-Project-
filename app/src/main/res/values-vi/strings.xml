@@ -279,7 +279,7 @@
     <string name="review_publish_already_queued">Bản nháp này đã nằm trong hàng đợi đăng bài.</string>
     <string name="review_publish_in_progress">Bản nháp này đang được đăng hoặc đang chờ bạn xác nhận kết quả.</string>
     <string name="review_publish_already_published">Bản nháp này đã được đăng trước đó.</string>
-    <string name="review_publish_destination_required">Hãy kết nối một tài khoản có thể đăng bài hoặc chỉ giữ một tài khoản như vậy trên kênh này.</string>
+    <string name="review_publish_destination_required">Chưa xác định được tài khoản đăng. Hãy thử lại và bảo đảm kênh chỉ kết nối một tài khoản có thể đăng bài.</string>
 
     <!-- Feature F4: Xem trước theo kênh, sửa tay & đếm ký tự (Issue #34) -->
     <string name="preview_header_title">Xem trước &amp; Sửa bài</string>
@@ -522,4 +522,5 @@
     <string name="agent_log_error_code_format">Mã lỗi: %1$s</string>
     <string name="agent_log_cost_unknown">Chưa rõ</string>
     <string name="agent_log_cost_partial_format">%1$s + chưa rõ</string>
+    <string name="publish_error_destination_required">Bài chờ từ phiên bản cũ chưa gắn tài khoản đích. Hãy kiểm tra bài chưa được đăng, xác nhận tài khoản đang kết nối rồi bấm Thử lại để xếp hàng lại.</string>
 </resources>

@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.data.model.OAuthToken
 import com.lttbdd.socialagent.data.publishing.PublishQueueRepository
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -32,7 +33,7 @@ import java.time.Instant
 import javax.net.ssl.SSLHandshakeException
 
 class SocialPublishClientsTest {
-    private var pages = listOf("123" to OAuthToken("test-page", null, isFacebookProfile = false))
+    private var pages = listOf("123" to OAuthToken("test-page", null, "pages_manage_posts", isFacebookProfile = false))
     private var members = listOf("member" to OAuthToken("test-member", null, "w_member_social"))
     private var accountsFailure: Exception? = null
     private val destinations = PublishDestinations(PublishingAccounts {
@@ -286,11 +287,12 @@ class SocialPublishClientsTest {
     fun linkedInImageDraftWithoutPublishingScopeDoesNotUpload() = runTest {
         val fixture = linkedInImageHttp()
         val client = linkedIn(fixture)
+        val key = client.requirePublishKey()
         members = listOf("member" to OAuthToken("test-member", null, "openid profile"))
 
         assertEquals(
             PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED),
-            client.publish(linkedInImageDraft(), client.requirePublishKey()),
+            client.publish(linkedInImageDraft(), key),
         )
         assertTrue(fixture.requests.isEmpty())
     }
@@ -328,12 +330,13 @@ class SocialPublishClientsTest {
     fun linkedInWithoutPublishingScopeDoesNotSendRequest() = runTest {
         val fixture = FakeHttp()
         val client = linkedIn(fixture)
+        val key = client.requirePublishKey()
         for (scope in listOf(null, "openid profile")) {
             members = listOf("member" to OAuthToken("test-member", null, scope))
 
             assertEquals(
                 PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED),
-                client.publish(draft(client.type), client.requirePublishKey()),
+                client.publish(draft(client.type), key),
             )
         }
         assertTrue(fixture.requests.isEmpty())
@@ -356,26 +359,65 @@ class SocialPublishClientsTest {
     }
 
     @Test
-    fun bothClientsTreatServerErrorsAsUnknownEvenWithRetryAfter() = runTest {
+    fun serverErrorsKeepUnknownAttemptAndNeverRepeatPostWithSameKey() = runTest {
         for (status in listOf(500, 502, 503, 504, 599)) {
-            val fixture = FakeHttp(status, headers = mapOf("Retry-After" to "0"))
-            for (client in listOf(facebook(fixture), linkedIn(fixture))) {
-                val error = runCatching { client.publish(draft(client.type), client.requirePublishKey()) }.exceptionOrNull()
-                assertEquals(IOException::class.java, error?.javaClass)
-                assertTrue(error?.message.orEmpty().contains("HTTP $status"))
+            for (header in listOf("0", "3", "Sun, 06 Nov 1994 08:49:42 GMT", null)) {
+                for (type in ChannelType.entries) {
+                    val fixture = FakeHttp(status, headers = if (header == null) emptyMap() else mapOf("Retry-After" to header))
+                    assertUnknownAttemptBlocksRepeatedPost(type, fixture)
+                }
             }
-            assertEquals(2, fixture.requests.size)
         }
     }
 
     @Test
-    fun facebookServiceErrorsAreUnknownEvenWithHttp400() = runTest {
+    fun facebookServiceErrorsKeepUnknownAttemptRegardlessOfHttpStatus() = runTest {
         for (code in listOf(1, 2)) {
-            val fixture = FakeHttp(400, """{"error":{"code":$code}}""")
-            val client = facebook(fixture)
-            val error = runCatching { client.publish(draft(client.type), client.requirePublishKey()) }.exceptionOrNull()
-            assertEquals(IOException::class.java, error?.javaClass)
-            assertEquals(1, fixture.requests.size)
+            for (status in listOf(200, 400, 500)) {
+                val fixture = FakeHttp(status, """{"error":{"code":$code}}""", mapOf("Retry-After" to "0"))
+                assertUnknownAttemptBlocksRepeatedPost(ChannelType.FACEBOOK, fixture)
+            }
+        }
+    }
+
+    private suspend fun assertUnknownAttemptBlocksRepeatedPost(type: ChannelType, fixture: FakeHttp) {
+        val store = MemoryPublishReceiptStore()
+        fun client(): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+            FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+        } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+        val original = client()
+        val key = requireNotNull(destinations.newKey(type))
+
+        assertTrue(runCatching { original.publish(draft(type), key) }.exceptionOrNull() is PublishOutcomeUnknownException)
+        // Cả gọi lại trong tiến trình hiện tại và worker mới sau restart đều không được POST lại.
+        assertTrue(runCatching { original.publish(draft(type), key) }.exceptionOrNull() is PublishOutcomeUnknownException)
+        assertTrue(runCatching { client().publish(draft(type), key) }.exceptionOrNull() is PublishOutcomeUnknownException)
+        assertEquals(1, fixture.requests.size)
+    }
+
+    @Test
+    fun rateLimitStillAllowsRetryOfSameKeyAfterClientRestart() = runTest {
+        for (type in ChannelType.entries) {
+            val store = MemoryPublishReceiptStore()
+            var attempts = 0
+            val fixture = FakeHttp {
+                attempts++
+                when {
+                    attempts == 1 -> Reply(429, headers = mapOf("Retry-After" to "0"))
+                    type == ChannelType.FACEBOOK -> Reply(body = """{"id":"123_456"}""")
+                    else -> Reply(201, headers = mapOf("x-restli-id" to "urn:li:share:7"))
+                }
+            }
+            fun client(): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+                FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+            } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+            val key = requireNotNull(destinations.newKey(type))
+
+            assertEquals(PublishResult.RetryableError(PublishErrorReason.RATE_LIMITED, 0), client().publish(draft(type), key))
+            val result = client().publish(draft(type), key)
+            assertTrue(result is PublishResult.Success)
+            assertEquals(result, client().publish(draft(type), key))
+            assertEquals(2, fixture.requests.size)
         }
     }
 
@@ -482,13 +524,15 @@ class SocialPublishClientsTest {
         val fixture = FakeHttp(body = """{"id":"123_456"}""")
         val client = facebook(fixture)
         val key = client.requirePublishKey()
-        pages = pages + ("999" to OAuthToken("other-page", null, isFacebookProfile = false))
+        val unpublishedKeyForRemovedPage = client.requirePublishKey()
+        pages = pages + ("999" to OAuthToken("other-page", null, "pages_manage_posts", isFacebookProfile = false))
         assertNull(destinations.newKey(client.type))
         assertTrue(client.publish(draft(client.type), key) is PublishResult.Success)
         assertEquals("/v26.0/123/feed", fixture.requests.single().url.encodedPath)
 
         pages = pages.drop(1)
-        for (blocked in listOf("legacy", key)) {
+        assertTrue(client.publish(draft(client.type), key) is PublishResult.Success)
+        for (blocked in listOf("legacy", unpublishedKeyForRemovedPage)) {
             assertEquals(PublishResult.PermanentError(PublishErrorReason.PERMISSION_DENIED), client.publish(draft(client.type), blocked))
         }
         assertEquals(1, fixture.requests.size)
@@ -501,6 +545,99 @@ class SocialPublishClientsTest {
             assertTrue(runCatching { client.publish(draft(client.type), client.requirePublishKey()) }.exceptionOrNull() is IOException)
         }
         assertEquals(2, fixture.requests.size)
+    }
+
+    @Test
+    fun successfulKeysReturnSameResultAfterClientRecreationWithoutReadingAccounts() = runTest {
+        for (type in ChannelType.entries) {
+            val store = MemoryPublishReceiptStore()
+            val fixture = if (type == ChannelType.FACEBOOK) FakeHttp(body = """{"id":"123_456"}""")
+                else FakeHttp(201, headers = mapOf("x-restli-id" to "urn:li:share:7"))
+            fun client(): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+                FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+            } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+            val key = requireNotNull(destinations.newKey(type))
+            val first = client().publish(draft(type), key)
+            assertTrue(first is PublishResult.Success)
+            accountsFailure = IllegalStateException("Không đọc token sau thành công")
+            assertEquals(first, client().publish(draft(type), key))
+            accountsFailure = null
+            assertEquals(1, fixture.requests.size)
+        }
+    }
+
+    @Test
+    fun concurrentCallsWithSameKeySendOnlyOnePost() = runTest {
+        for (clientAndHttp in listOf(
+            FakeHttp(body = """{"id":"123_456"}""").let { facebook(it) to it },
+            FakeHttp(201, headers = mapOf("x-restli-id" to "urn:li:share:7")).let { linkedIn(it) to it },
+        )) {
+            val (client, fixture) = clientAndHttp
+            val key = client.requirePublishKey()
+            val results = List(4) { async { client.publish(draft(client.type), key) } }
+                .map { it.await() }
+            assertTrue(results.first() is PublishResult.Success)
+            assertEquals(1, results.distinct().size)
+            assertEquals(1, fixture.requests.size)
+        }
+    }
+
+    @Test
+    fun linkedInResumesSlowImageFromPersistedUrnAfterClientRestart() = runTest {
+        val store = MemoryPublishReceiptStore()
+        val pending = linkedInImageHttp(statuses = listOf(imageStatus("PROCESSING")))
+        val key = requireNotNull(destinations.newKey(ChannelType.LINKEDIN))
+        val first = LinkedInClient(destinations, pending.http, { "image".toRequestBody() }, PublishJournal(store))
+        assertTrue(first.publish(linkedInImageDraft(), key) is PublishResult.RetryableError)
+        val ready = linkedInImageHttp()
+        val restarted = LinkedInClient(destinations, ready.http, { error("Không tải ảnh lần nữa") }, PublishJournal(store))
+
+        assertTrue(restarted.publish(linkedInImageDraft(), key) is PublishResult.Success)
+        assertEquals(listOf("GET", "POST"), ready.requests.map { it.method })
+        assertEquals(1, pending.requests.count { it.method == "PUT" })
+        assertTrue(ready.postRequests().single().bodyText().contains(IMAGE_URN))
+    }
+
+    @Test
+    fun destinationSelectionFiltersPermissionsExpiryBlankTokensAndPageTasksBeforeCounting() = runTest {
+        val validPage = pages.single()
+        val validMember = members.single()
+        pages = listOf(
+            "321" to validPage.second.copy(expiresAt = 0),
+            "456" to validPage.second.copy(scope = "pages_read_engagement"),
+            "789" to validPage.second.copy(pageTasks = listOf("ANALYZE")),
+            "999" to validPage.second.copy(accessToken = ""),
+            validPage,
+        )
+        members = listOf(
+            "expired" to validMember.second.copy(expiresAt = 0),
+            "no-scope" to validMember.second.copy(scope = "openid profile"),
+            "blank" to validMember.second.copy(accessToken = ""),
+            validMember,
+        )
+        for (type in ChannelType.entries) {
+            val key = requireNotNull(destinations.newKey(type))
+            assertEquals(if (type == ChannelType.FACEBOOK) validPage else validMember, destinations.resolve(type, key))
+        }
+        pages = pages.dropLast(1)
+        members = members.dropLast(1)
+        for (type in ChannelType.entries) assertNull(destinations.newKey(type))
+    }
+
+    @Test
+    fun unknownPostOutcomeSurvivesClientRestartAndDoesNotSendAnotherPost() = runTest {
+        for (type in ChannelType.entries) {
+            val store = MemoryPublishReceiptStore()
+            val fixture = FakeHttp(failure = SocketTimeoutException())
+            fun client(): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+                FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+            } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+            val key = requireNotNull(destinations.newKey(type))
+
+            assertTrue(runCatching { client().publish(draft(type), key) }.exceptionOrNull() is SocketTimeoutException)
+            assertTrue(runCatching { client().publish(draft(type), key) }.exceptionOrNull() is IOException)
+            assertEquals(1, fixture.requests.size)
+        }
     }
 
     private fun facebook(fixture: FakeHttp) =

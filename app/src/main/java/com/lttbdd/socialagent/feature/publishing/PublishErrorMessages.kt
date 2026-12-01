@@ -32,6 +32,7 @@ object PublishErrorMessages {
             QueueReason.NOT_APPROVED -> R.string.publish_error_not_approved
             QueueReason.NO_CLIENT -> R.string.publish_error_channel_not_supported
             QueueReason.STORAGE -> R.string.publish_error_storage
+            QueueReason.DESTINATION_REQUIRED -> R.string.publish_error_destination_required
             // Đã có hướng dẫn "Cần kiểm tra" và hai nút xác nhận.
             QueueReason.OUTCOME_UNKNOWN -> null
             else -> R.string.publish_error_unknown
@@ -44,6 +45,7 @@ object PublishErrorMessages {
      */
     internal object QueueReason {
         const val STORAGE = "storage_error"
+        const val DESTINATION_REQUIRED = "destination_required"
         const val OUTCOME_UNKNOWN = "outcome_unknown"
         const val DRAFT_MISSING = "draft_missing"
         const val NOT_APPROVED = "draft_not_approved"

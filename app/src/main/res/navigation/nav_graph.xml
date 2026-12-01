@@ -55,13 +55,8 @@
 
     <fragment
         android:id="@+id/commentsFragment"
-        android:name="com.lttbdd.socialagent.core.ui.PlaceholderFragment"
-        android:label="@string/nav_comments">
-        <argument
-            android:name="titleRes"
-            android:defaultValue="@string/nav_comments"
-            app:argType="reference" />
-    </fragment>
+        android:name="com.lttbdd.socialagent.feature.comments.CommentInboxFragment"
+        android:label="@string/nav_comments" />
 
     <fragment
         android:id="@+id/analyticsFragment"
@@ -86,7 +81,16 @@
         <action
             android:id="@+id/action_settings_to_model_selection"
             app:destination="@id/modelSelectionFragment" />
+        <action
+            android:id="@+id/action_settings_to_usage"
+            app:destination="@id/usageFragment" />
     </fragment>
+
+    <!-- Token và chi phí LLM theo ngày/tháng (F8, #74) mở từ Cài đặt. -->
+    <fragment
+        android:id="@+id/usageFragment"
+        android:name="com.lttbdd.socialagent.feature.usage.UsageFragment"
+        android:label="@string/usage_title" />
 
     <fragment
         android:id="@+id/apiKeysFragment"
@@ -119,6 +123,19 @@
             android:defaultValue="@null"
             app:argType="string"
             app:nullable="true" />
+        <action
+            android:id="@+id/action_draft_preview_to_draft_history"
+            app:destination="@id/draftHistoryFragment" />
+    </fragment>
+
+    <!-- Lịch sử phiên bản bản nháp (D, F4 — Issue #62). -->
+    <fragment
+        android:id="@+id/draftHistoryFragment"
+        android:name="com.lttbdd.socialagent.feature.review.DraftHistoryFragment"
+        android:label="@string/history_header_title">
+        <argument
+            android:name="draftId"
+            app:argType="string" />
     </fragment>
 
 </navigation>

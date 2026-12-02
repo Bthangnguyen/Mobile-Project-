@@ -6,6 +6,7 @@ import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.database.entity.PostEntity
 import com.lttbdd.socialagent.core.database.toModel
+import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.core.model.PublishResult
 import com.lttbdd.socialagent.core.model.ReconcileResult
@@ -22,6 +23,14 @@ import javax.net.ssl.SSLHandshakeException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Tạo khóa cho lần đăng mới. Trả null nếu chưa xác định được đích đăng. */
+fun interface PublishKeyFactory {
+    suspend fun create(channel: ChannelType): String?
+
+    /** Khóa cũ chưa gắn tài khoản phải được người dùng kiểm tra, không tự chọn đích trong worker. */
+    fun requiresDestinationConfirmation(key: String): Boolean = false
+}
 
 /** Nguồn thời gian, tách ra để test điều khiển được. */
 fun interface PublishClock {
@@ -65,6 +74,8 @@ class PublishQueueRepository @Inject constructor(
     private val draftDao: DraftDao,
     private val clients: Set<@JvmSuppressWildcards SocialChannelClient>,
     private val scheduler: PublishScheduler,
+    private val keyFactory: PublishKeyFactory = PublishKeyFactory { UUID.randomUUID().toString() },
+    private val receipts: PublishReceiptMaintenance = PublishReceiptMaintenance,
     private val clock: PublishClock,
 ) : PublishQueue {
 
@@ -77,37 +88,71 @@ class PublishQueueRepository @Inject constructor(
      * cùng một transaction. Bài cũ [PostStatus.FAILED] không chặn — người dùng được đăng lại với khoá mới.
      */
     override suspend fun enqueue(draftId: String): EnqueueResult {
-        val result = database.withTransaction {
-            val draft = draftDao.getById(draftId) ?: return@withTransaction EnqueueResult.DraftNotFound
-            if (!draft.approved) return@withTransaction EnqueueResult.NotApproved
-
-            val existing = postDao.getByDraft(draftId)
-            existing.firstOrNull { it.status in ACTIVE_STATUSES }?.let {
-                return@withTransaction EnqueueResult.AlreadyActive(it.id, it.status)
-            }
-            existing.firstOrNull { it.status == PostStatus.PUBLISHED }?.let {
-                return@withTransaction EnqueueResult.AlreadyPublished(it.id, it.url)
+        while (true) {
+            val channel = when (val check = database.withTransaction { checkEnqueue(draftId) }) {
+                is EnqueueCheck.Blocked -> return check.result
+                is EnqueueCheck.Ready -> check.channel
             }
 
-            val now = clock.nowMillis()
-            val post = PostEntity(
-                id = UUID.randomUUID().toString(),
-                draftId = draftId,
-                channel = draft.channel,
-                status = PostStatus.QUEUED,
-                idempotencyKey = UUID.randomUUID().toString(),
-                remotePostId = null,
-                url = null,
-                errorMessage = null,
-                attemptCount = 0,
-                createdAtMillis = now,
-                updatedAtMillis = now,
-            )
-            postDao.insertIfAbsent(post)
-            EnqueueResult.Queued(post.id)
+            // Đọc tài khoản ngoài transaction: khôi phục OAuth có thể cần ghi DB.
+            val publishKey = try {
+                keyFactory.create(channel)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Không đọc được kho thì chưa thể xác định đích. Không ghi bài hay hẹn worker.
+                null
+            }
+            val result = database.withTransaction {
+                when (val current = checkEnqueue(draftId)) {
+                    is EnqueueCheck.Blocked -> current.result
+                    is EnqueueCheck.Ready -> {
+                        // Nếu kênh đổi trong lúc tạo khóa, đọc lại đích theo kênh mới.
+                        if (current.channel != channel) return@withTransaction null
+                        if (publishKey == null) return@withTransaction EnqueueResult.DestinationRequired
+
+                        val now = clock.nowMillis()
+                        val post = PostEntity(
+                            id = UUID.randomUUID().toString(),
+                            draftId = draftId,
+                            channel = channel,
+                            status = PostStatus.QUEUED,
+                            idempotencyKey = publishKey,
+                            remotePostId = null,
+                            url = null,
+                            errorMessage = null,
+                            attemptCount = 0,
+                            createdAtMillis = now,
+                            updatedAtMillis = now,
+                        )
+                        postDao.insertIfAbsent(post)
+                        EnqueueResult.Queued(post.id)
+                    }
+                }
+            } ?: continue
+            if (result is EnqueueResult.Queued) scheduler.schedule()
+            return result
         }
-        if (result is EnqueueResult.Queued) scheduler.schedule()
-        return result
+    }
+
+    /** Kiểm tra bản nháp và bài đã có trong cùng một transaction của caller. */
+    private suspend fun checkEnqueue(draftId: String): EnqueueCheck {
+        val draft = draftDao.getById(draftId) ?: return EnqueueCheck.Blocked(EnqueueResult.DraftNotFound)
+        if (!draft.approved) return EnqueueCheck.Blocked(EnqueueResult.NotApproved)
+
+        val existing = postDao.getByDraft(draftId)
+        existing.firstOrNull { it.status in ACTIVE_STATUSES }?.let {
+            return EnqueueCheck.Blocked(EnqueueResult.AlreadyActive(it.id, it.status))
+        }
+        existing.firstOrNull { it.status == PostStatus.PUBLISHED }?.let {
+            return EnqueueCheck.Blocked(EnqueueResult.AlreadyPublished(it.id, it.url))
+        }
+        return EnqueueCheck.Ready(draft.channel)
+    }
+
+    private sealed interface EnqueueCheck {
+        data class Blocked(val result: EnqueueResult) : EnqueueCheck
+        data class Ready(val channel: ChannelType) : EnqueueCheck
     }
 
     /**
@@ -115,8 +160,7 @@ class PublishQueueRepository @Inject constructor(
      * phải được giữ chỗ thành công mới gọi API.
      */
     suspend fun processQueue(): QueueRunResult {
-        val cleanup = database.channelCleanupDao()
-        cleanup.finishDeferredCleanup()
+        database.finishPublishCleanup(receipts)
         val now = clock.nowMillis()
         postDao.markStalePublishingAsUnknown(startedBeforeMillis = now - STALE_PUBLISHING_MILLIS, nowMillis = now)
         // Đối soát trước khi xử lý hàng đợi, để bài vừa được đưa lại hàng đợi được đăng ngay trong lượt này.
@@ -133,7 +177,7 @@ class PublishQueueRepository @Inject constructor(
                 Outcome.SKIPPED -> result
             }
         }
-        cleanup.finishDeferredCleanup()
+        database.finishPublishCleanup(receipts)
         scheduleNextRetry()
         // Bài vừa thành "không rõ kết quả" trong lượt này: hẹn lượt đối soát sau một lúc, vì feed của kênh có độ trễ.
         // Dùng work riêng theo mốc tuyệt đối để không bị nối sau lượt kiểm tra bài kẹt (review #118).
@@ -173,7 +217,7 @@ class PublishQueueRepository @Inject constructor(
     suspend fun confirmPublishedManually(postId: String, url: String? = null): Boolean =
         database.withTransaction {
             val confirmed = postDao.resolveUnknownAsPublished(postId, url, clock.nowMillis()) == 1
-            if (confirmed) database.channelCleanupDao().finishDeferredCleanup()
+            if (confirmed) database.finishPublishCleanup(receipts)
             confirmed
         }
 
@@ -182,10 +226,15 @@ class PublishQueueRepository @Inject constructor(
      * idempotencyKey (client vẫn phải chặn trùng theo hợp đồng).
      */
     suspend fun requeueAfterUserCheck(postId: String): Boolean {
-        val requeued = database.withTransaction {
-            val changed = postDao.requeueUnknown(postId, clock.nowMillis()) == 1
-            if (changed) database.channelCleanupDao().retainPostForExplicitRetry(postId)
-            changed
+        val post = postDao.getById(postId) ?: return false
+        val requeued = receipts.requeueConfirmed(post.channel, post.idempotencyKey) { releaseAttempt ->
+            database.withTransaction {
+                if (postDao.getById(postId) != post) return@withTransaction false
+                if (postDao.requeueUnknown(postId, clock.nowMillis()) != 1) return@withTransaction false
+                releaseAttempt()
+                database.channelCleanupDao().retainPostForExplicitRetry(postId)
+                true
+            }
         }
         if (!requeued) return false
         scheduler.schedule()
@@ -268,6 +317,10 @@ class PublishQueueRepository @Inject constructor(
             return releaseClaim(postId)
         }
 
+        if (keyFactory.requiresDestinationConfirmation(post.idempotencyKey)) {
+            // Không gọi client cho UUID cũ. UI hiện Thử lại; thao tác đó tạo khóa gắn đích mới.
+            return post.fail(REASON_DESTINATION_REQUIRED)
+        }
         if (draft == null) return post.fail(REASON_DRAFT_MISSING)
         // Bản nháp có thể bị sửa và mất trạng thái duyệt sau khi vào hàng đợi: không được đăng.
         if (!draft.approved) return post.fail(REASON_NOT_APPROVED)
@@ -384,7 +437,7 @@ class PublishQueueRepository @Inject constructor(
         private const val STALE_CHECK_MARGIN_MILLIS = 60 * 1000L
 
         /**
-         * Số lần gọi API tối đa khi kênh trả lỗi tạm thời (5xx, rate limit). Lần chưa gửi được request
+         * Số lần gọi API tối đa khi kênh trả lỗi an toàn để thử lại. Lần chưa gửi được request
          * (mất mạng, DNS, lỗi bắt tay TLS) không được tính vào `attemptCount`.
          */
         const val MAX_RETRYABLE_ATTEMPTS = 8
@@ -411,6 +464,7 @@ class PublishQueueRepository @Inject constructor(
         // không hiển thị nguyên văn. Mã kênh trả về: core/publishing/PublishErrorReason.
         const val REASON_NOT_SENT = PublishErrorReason.NETWORK_UNAVAILABLE
         const val REASON_STORAGE = "storage_error"
+        const val REASON_DESTINATION_REQUIRED = "destination_required"
         const val REASON_OUTCOME_UNKNOWN = "outcome_unknown"
         const val REASON_DRAFT_MISSING = "draft_missing"
         const val REASON_NOT_APPROVED = "draft_not_approved"

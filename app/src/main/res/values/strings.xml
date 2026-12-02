@@ -438,6 +438,7 @@
     <string name="publish_error_not_approved">The draft was edited after approval. Approve it again before publishing.</string>
     <string name="publish_error_channel_not_supported">Publishing to this channel is not available yet.</string>
     <string name="publish_error_storage">Could not save to the device storage.</string>
+    <string name="publish_error_destination_required">This queued post was saved by an older version without a destination. Check that it has not been posted, confirm the connected account, then tap Retry to queue it again.</string>
     <string name="publish_error_unknown">The channel returned an error.</string>
     <string name="publish_status_action_failed">Could not update the publishing queue. Please try again.</string>
     <string name="publish_status_some_destinations_required">Some drafts could not be queued. Connect exactly one eligible account for each channel and try again. LinkedIn supports Member publishing only; Organization publishing is not supported.</string>

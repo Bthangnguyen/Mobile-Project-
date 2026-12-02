@@ -4,6 +4,8 @@ import androidx.room.withTransaction
 import com.lttbdd.socialagent.core.database.AppDatabase
 import com.lttbdd.socialagent.core.database.entity.ChannelCleanupReceipt
 import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.data.publishing.PublishReceiptMaintenance
+import com.lttbdd.socialagent.data.publishing.forgetDeletedReceipts
 import javax.inject.Inject
 
 fun interface ChannelDataCleanup {
@@ -31,6 +33,7 @@ fun interface ChannelDataCleanup {
 
 class LocalChannelDataCleanup @Inject constructor(
     private val database: AppDatabase,
+    private val receipts: PublishReceiptMaintenance = PublishReceiptMaintenance,
 ) : ChannelDataCleanup {
     private val facebookSdk = FacebookSdkDisconnectAdapter()
 
@@ -41,6 +44,7 @@ class LocalChannelDataCleanup @Inject constructor(
             database.commentDao().deleteByChannel(type)
             database.metricsDao().deleteByChannel(type)
             cleanupDao.deferProtectedPosts(type)
+            database.forgetDeletedReceipts(receipts, type)
             database.postDao().deleteByChannel(type)
             database.draftDao().deleteByChannel(type)
             // Ghi dấu cùng giao dịch để việc thử lại không xoá dữ liệu tạo sau lần dọn này.

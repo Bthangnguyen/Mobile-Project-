@@ -2,6 +2,10 @@ package com.lttbdd.socialagent.data.demo
 
 import android.app.Application
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.flow
+import java.io.IOException
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
@@ -26,11 +30,11 @@ class DataStoreDemoModeStoreTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun newStore() = DataStoreDemoModeStore(
+    private fun newStore(file: java.io.File = context.preferencesDataStoreFile("demo_mode_${UUID.randomUUID()}")) = DataStoreDemoModeStore(
         PreferenceDataStoreFactory.create(
             corruptionHandler = demoModeCorruptionHandler(),
             scope = scope,
-            produceFile = { context.preferencesDataStoreFile("demo_mode_${UUID.randomUUID()}") },
+            produceFile = { file },
         ),
     )
 
@@ -45,6 +49,18 @@ class DataStoreDemoModeStoreTest {
     }
 
     @Test
+    fun `corrupt preferences select demo until explicitly disabled`() = runBlocking {
+        val file = context.preferencesDataStoreFile("corrupt_${UUID.randomUUID()}")
+        file.parentFile!!.mkdirs()
+        file.writeBytes(byteArrayOf(-1, -1, -1))
+        val store = newStore(file)
+        assertTrue(store.isEnabledForPublishing())
+        assertTrue(store.isEnabled())
+        store.setEnabled(false)
+        assertFalse(store.isEnabledForPublishing())
+    }
+
+    @Test
     fun `saves and clears demo mode`() = runBlocking {
         val store = newStore()
 
@@ -53,5 +69,20 @@ class DataStoreDemoModeStoreTest {
 
         store.setEnabled(false)
         assertFalse(store.isEnabled())
+    }
+
+    @Test
+    fun `publishing read propagates IO failure instead of switching demo off`() = runBlocking {
+        val failed = object : DataStore<Preferences> {
+            override val data = flow<Preferences> {
+                throw IOException("Không đọc được chế độ")
+            }
+            override suspend fun updateData(
+                transform: suspend (Preferences) -> Preferences,
+            ): Preferences = error("Không ghi")
+        }
+        val store = DataStoreDemoModeStore(failed)
+        assertFalse(store.isEnabled())
+        assertTrue(runCatching { store.isEnabledForPublishing() }.exceptionOrNull() is IOException)
     }
 }

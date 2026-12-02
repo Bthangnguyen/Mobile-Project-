@@ -29,6 +29,7 @@ class PublishErrorMessagesTest {
         val expected = mapOf(
             PublishQueueRepository.REASON_NOT_SENT to R.string.publish_error_network_unavailable,
             PublishQueueRepository.REASON_STORAGE to R.string.publish_error_storage,
+            PublishQueueRepository.REASON_DESTINATION_REQUIRED to R.string.publish_error_destination_required,
             PublishQueueRepository.REASON_DRAFT_MISSING to R.string.publish_error_draft_missing,
             PublishQueueRepository.REASON_NOT_APPROVED to R.string.publish_error_not_approved,
             PublishQueueRepository.REASON_NO_CLIENT to R.string.publish_error_channel_not_supported,

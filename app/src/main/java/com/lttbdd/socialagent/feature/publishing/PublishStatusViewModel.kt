@@ -76,12 +76,14 @@ class PublishStatusViewModel @Inject constructor(
             var alreadyActive = 0
             var failed = 0
             var notApproved = 0
+            var needsDestination = false
             for (target in targets) {
                 when (trackedEnqueue(target.state.draftId)) {
                     is EnqueueResult.Queued -> queued++
                     // Đã ở hàng đợi (bấm hai lần, hoặc màn hình chưa kịp cập nhật): không phải lỗi.
                     is EnqueueResult.AlreadyActive -> alreadyActive++
                     is EnqueueResult.AlreadyPublished -> Unit
+                    EnqueueResult.DestinationRequired -> needsDestination = true
                     // Bản nháp vừa mất duyệt sau khi màn hình hiển thị: dòng đó chuyển sang "Cần duyệt",
                     // không có nút "Thử lại", nên không tính là kênh lỗi (review #117).
                     EnqueueResult.NotApproved -> notApproved++
@@ -89,6 +91,7 @@ class PublishStatusViewModel @Inject constructor(
                 }
             }
             when {
+                needsDestination -> send(R.string.publish_status_some_destinations_required)
                 // #111: nói rõ bao nhiêu kênh đã nằm trong hàng đợi và bao nhiêu kênh lỗi; kênh lỗi hiện "Thử lại".
                 failed > 0 -> _events.trySend(PublishStatusEvent.PublishAllPartial(queued + alreadyActive, failed))
                 queued == 0 && alreadyActive == 0 && notApproved > 0 -> send(R.string.review_publish_blocked_unapproved)
@@ -112,6 +115,7 @@ class PublishStatusViewModel @Inject constructor(
                             R.string.review_publish_in_progress
                         }
                     is EnqueueResult.AlreadyPublished -> R.string.review_publish_already_published
+                    EnqueueResult.DestinationRequired -> R.string.review_publish_destination_required
                     EnqueueResult.NotApproved -> R.string.review_publish_blocked_unapproved
                     EnqueueResult.DraftNotFound, null -> R.string.publish_status_action_failed
                 },

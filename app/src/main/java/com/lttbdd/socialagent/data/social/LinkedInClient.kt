@@ -3,6 +3,7 @@ package com.lttbdd.socialagent.data.social
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PublishResult
+import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
@@ -40,6 +41,9 @@ internal class LinkedInClient(
     private val imagePollDelayMillis: Long = IMAGE_POLL_DELAY_MILLIS,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.LINKEDIN) {
     override val type = ChannelType.LINKEDIN
+
+    override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
+        ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)
 
     override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
         journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }

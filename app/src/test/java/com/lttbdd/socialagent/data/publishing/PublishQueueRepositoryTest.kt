@@ -21,6 +21,7 @@ import com.lttbdd.socialagent.data.model.OAuthToken
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.demo.DemoPublishKeyFactory
 import com.lttbdd.socialagent.data.demo.DemoPublishingClient
+import com.lttbdd.socialagent.data.repository.LocalChannelDataCleanup
 import com.lttbdd.socialagent.data.social.PublishJournal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -177,6 +178,52 @@ class PublishQueueRepositoryTest {
         assertEquals(0, facebook.calls)
         assertEquals(PostStatus.PUBLISHED, post(id).status)
         assertTrue(post(id).idempotencyKey.startsWith("demo:v1:"))
+    }
+
+    @Test
+    fun `explicit confirmation releases one journal attempt and keeps the destination`() = runTest {
+        saveDraft()
+        val journal = PublishJournal()
+        val client = object : SocialChannelClient by facebook {
+            override suspend fun publish(draft: Draft, idempotencyKey: String) =
+                journal.publish(type, idempotencyKey) { createPost { facebook.publish(draft, idempotencyKey) } }
+        }
+        val repo = PublishQueueRepository(db, db.postDao(), db.draftDao(), setOf(client), scheduler, receipts = journal) { nowMillis }
+        val id = queuedId(repo)
+        facebook.next(SocketTimeoutException())
+        assertEquals(1, repo.processQueue().needsConfirmation)
+        repo.processQueue()
+        assertEquals(1, facebook.calls)
+        assertTrue(repo.requeueAfterUserCheck(id))
+        assertFalse(repo.requeueAfterUserCheck(id))
+        assertEquals(1, repo.processQueue().published)
+        repo.processQueue()
+        assertEquals(listOf(post(id).idempotencyKey, post(id).idempotencyKey), facebook.keys)
+    }
+
+    @Test
+    fun `disconnect forgets receipts only as their posts are deleted`() = runTest {
+        val journal = PublishJournal()
+        val repo = PublishQueueRepository(db, db.postDao(), db.draftDao(), setOf(facebook), scheduler, receipts = journal) { nowMillis }
+        suspend fun seed(id: String, type: ChannelType, status: PostStatus): PostEntity {
+            saveDraft(id, channel = type)
+            val row = post(queuedId(repo, id)).copy(status = status, outcomeUnknown = status == PostStatus.PUBLISHING)
+            db.postDao().update(row)
+            journal.publish(type, row.idempotencyKey) { PublishResult.Success(id, "https://example.com/$id") }
+            return row
+        }
+        suspend fun hasReceipt(row: PostEntity): Boolean =
+            journal.publish(row.channel, row.idempotencyKey) { PublishResult.PermanentError("missing") } is PublishResult.Success
+
+        val finished = seed("done", ChannelType.FACEBOOK, PostStatus.PUBLISHED)
+        val unknown = seed("unknown", ChannelType.FACEBOOK, PostStatus.PUBLISHING)
+        val other = seed("other", ChannelType.LINKEDIN, PostStatus.PUBLISHED)
+        LocalChannelDataCleanup(db, journal).clear(ChannelType.FACEBOOK, "disconnect")
+        assertFalse(hasReceipt(finished))
+        assertTrue(hasReceipt(unknown))
+        assertTrue(repo.confirmPublishedManually(unknown.id))
+        assertFalse(hasReceipt(unknown))
+        assertTrue(hasReceipt(other))
     }
 
     // ---------- #37: thêm vào hàng đợi ----------

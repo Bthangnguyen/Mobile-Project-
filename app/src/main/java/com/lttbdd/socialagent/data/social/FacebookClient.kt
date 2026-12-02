@@ -5,6 +5,7 @@ import android.net.Uri
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PublishResult
+import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.apikeys.readBytesBounded
@@ -30,6 +31,9 @@ internal class FacebookClient(
     private val readImage: suspend (String) -> RequestBody?,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK) {
     override val type = ChannelType.FACEBOOK
+
+    override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
+        ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)
 
     override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
         journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }

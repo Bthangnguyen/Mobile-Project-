@@ -42,6 +42,18 @@ class SocialPublishClientsTest {
     })
 
     @Test
+    fun liveClientsCannotReportMissingPostsFromFakeHistory() = runTest {
+        val fixture = FakeHttp(200)
+        for (client in listOf(facebook(fixture), linkedIn(fixture))) {
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED),
+                client.findPublishedPost(draft(client.type), 0),
+            )
+        }
+        assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test
     fun destinationStorageErrorIsRetryableAndSendsNoRequest() = runTest {
         val fixture = FakeHttp(body = """{"id":"123_456"}""")
         for (client in listOf(facebook(fixture), linkedIn(fixture))) {

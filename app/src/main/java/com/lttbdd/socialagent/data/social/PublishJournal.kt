@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.PublishResult
+import com.lttbdd.socialagent.data.publishing.PublishReceiptMaintenance
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -17,6 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.io.IOException
 import java.net.ConnectException
 import java.net.UnknownHostException
@@ -37,12 +39,14 @@ internal data class PublishReceipt(
 internal interface PublishReceiptStore {
     suspend fun read(key: String): PublishReceipt?
     suspend fun write(key: String, receipt: PublishReceipt)
+    suspend fun remove(keys: List<String>)
 }
 
 internal class MemoryPublishReceiptStore : PublishReceiptStore {
-    private val receipts = mutableMapOf<String, PublishReceipt>()
+    private val receipts = ConcurrentHashMap<String, PublishReceipt>()
     override suspend fun read(key: String): PublishReceipt? = receipts[key]
     override suspend fun write(key: String, receipt: PublishReceipt) { receipts[key] = receipt }
+    override suspend fun remove(keys: List<String>) { keys.forEach(receipts::remove) }
 }
 
 private val Context.publishReceipts: DataStore<Preferences> by preferencesDataStore(name = "publish_receipts")
@@ -57,6 +61,10 @@ internal class DataStorePublishReceiptStore(private val dataStore: DataStore<Pre
     override suspend fun write(key: String, receipt: PublishReceipt) {
         dataStore.edit { it[stringPreferencesKey(key)] = Json.encodeToString(receipt) }
     }
+
+    override suspend fun remove(keys: List<String>) {
+        dataStore.edit { prefs -> keys.forEach { prefs.remove(stringPreferencesKey(it)) } }
+    }
 }
 
 /**
@@ -64,17 +72,40 @@ internal class DataStorePublishReceiptStore(private val dataStore: DataStore<Pre
  * cho cả hai client. Kết quả được ghi bền trước khi trả Success để dùng lại sau khi app khởi động lại.
  * Nếu tiến trình chết giữa phản hồi và ghi kho, Room vẫn giữ PUBLISHING và yêu cầu kiểm tra thủ công.
  */
-internal class PublishJournal(private val store: PublishReceiptStore = MemoryPublishReceiptStore()) {
+internal class PublishJournal(private val store: PublishReceiptStore = MemoryPublishReceiptStore()) : PublishReceiptMaintenance {
     private val mutex = Mutex()
-    private val completed = mutableMapOf<String, PublishResult.Success>()
+    private val completed = ConcurrentHashMap<String, PublishResult.Success>()
+
+    private fun storageKey(type: ChannelType, key: String): String = MessageDigest.getInstance("SHA-256")
+        .digest("${type.name}:$key".toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    override suspend fun requeueConfirmed(
+        channel: ChannelType,
+        key: String,
+        transaction: suspend (releaseAttempt: suspend () -> Unit) -> Boolean,
+    ): Boolean = mutex.withLock {
+        val id = storageKey(channel, key)
+        transaction {
+            val receipt = store.read(id)
+            if (receipt?.outcomeUnknown == true && receipt.remotePostId == null && !completed.containsKey(id)) {
+                store.write(id, receipt.copy(outcomeUnknown = false))
+            }
+        }
+    }
+
+    override suspend fun forget(channel: ChannelType, keys: List<String>) {
+        // Room chỉ chọn bài hết bảo vệ và khóa việc claim cho tới khi dọn xong.
+        val ids = keys.map { storageKey(channel, it) }
+        store.remove(ids)
+        ids.forEach(completed::remove)
+    }
 
     suspend fun publish(
         type: ChannelType,
         key: String,
         send: suspend Session.() -> PublishResult,
     ): PublishResult = mutex.withLock {
-        val storageKey = MessageDigest.getInstance("SHA-256")
-            .digest("${type.name}:$key".toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val storageKey = storageKey(type, key)
         completed[storageKey]?.let { return@withLock it }
         val receipt = readPublishDestination { store.read(storageKey) }
             .getOrElse { return@withLock PublishResult.RetryableError(DESTINATION_STORAGE_ERROR) }

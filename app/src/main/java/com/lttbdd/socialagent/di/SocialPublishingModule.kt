@@ -8,6 +8,7 @@ import com.lttbdd.socialagent.data.demo.DemoPublishingClient
 import com.lttbdd.socialagent.data.social.DataStorePublishReceiptStore
 import com.lttbdd.socialagent.data.social.PublishJournal
 import com.lttbdd.socialagent.data.publishing.PublishKeyFactory
+import com.lttbdd.socialagent.data.publishing.PublishReceiptMaintenance
 import com.lttbdd.socialagent.data.social.FacebookClient
 import com.lttbdd.socialagent.data.social.LinkedInClient
 import com.lttbdd.socialagent.data.social.PublishDestinations
@@ -24,6 +25,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 internal object SocialPublishingModule {
+    @Provides
+    fun receiptMaintenance(journal: PublishJournal): PublishReceiptMaintenance = journal
+
     @Provides
     fun publishKeyFactory(destinations: PublishDestinations, demo: DemoModeStore): PublishKeyFactory =
         DemoPublishKeyFactory(demo, destinations)

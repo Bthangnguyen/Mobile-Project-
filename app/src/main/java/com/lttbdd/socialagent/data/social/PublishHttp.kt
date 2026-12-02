@@ -139,7 +139,7 @@ internal suspend fun <T : Any> readPublishDestination(read: suspend () -> T?): R
  * HTTP 429 xác nhận bị giới hạn: cho queue thử lại theo Retry-After.
  * HTTP 5xx sau POST có thể xảy ra sau khi đã tạo bài: ném [PublishOutcomeUnknownException]
  * để journal giữ dấu attempt và queue chờ xác nhận. Retry-After không chứng minh POST chưa tạo bài.
- * Khác AC retry 5xx ban đầu của #110; cần chủ ticket chốt trước merge, chưa có reconciliation #94.
+ * Theo AC #110, chỉ thử lại sau khi đã xác nhận bài chưa đăng.
  */
 internal fun checkPublishHttpStatus(status: Int, header: String?, now: Long): PublishResult.RetryableError? = when {
     status == 429 -> PublishResult.RetryableError(RATE_LIMITED, retryAfterMillis(header, now))

@@ -75,6 +75,7 @@ class PublishQueueRepository @Inject constructor(
     private val clients: Set<@JvmSuppressWildcards SocialChannelClient>,
     private val scheduler: PublishScheduler,
     private val keyFactory: PublishKeyFactory = PublishKeyFactory { UUID.randomUUID().toString() },
+    private val receipts: PublishReceiptMaintenance = PublishReceiptMaintenance,
     private val clock: PublishClock,
 ) : PublishQueue {
 
@@ -159,8 +160,7 @@ class PublishQueueRepository @Inject constructor(
      * phải được giữ chỗ thành công mới gọi API.
      */
     suspend fun processQueue(): QueueRunResult {
-        val cleanup = database.channelCleanupDao()
-        cleanup.finishDeferredCleanup()
+        database.finishPublishCleanup(receipts)
         val now = clock.nowMillis()
         postDao.markStalePublishingAsUnknown(startedBeforeMillis = now - STALE_PUBLISHING_MILLIS, nowMillis = now)
         // Đối soát trước khi xử lý hàng đợi, để bài vừa được đưa lại hàng đợi được đăng ngay trong lượt này.
@@ -177,7 +177,7 @@ class PublishQueueRepository @Inject constructor(
                 Outcome.SKIPPED -> result
             }
         }
-        cleanup.finishDeferredCleanup()
+        database.finishPublishCleanup(receipts)
         scheduleNextRetry()
         // Bài vừa thành "không rõ kết quả" trong lượt này: hẹn lượt đối soát sau một lúc, vì feed của kênh có độ trễ.
         // Dùng work riêng theo mốc tuyệt đối để không bị nối sau lượt kiểm tra bài kẹt (review #118).
@@ -217,7 +217,7 @@ class PublishQueueRepository @Inject constructor(
     suspend fun confirmPublishedManually(postId: String, url: String? = null): Boolean =
         database.withTransaction {
             val confirmed = postDao.resolveUnknownAsPublished(postId, url, clock.nowMillis()) == 1
-            if (confirmed) database.channelCleanupDao().finishDeferredCleanup()
+            if (confirmed) database.finishPublishCleanup(receipts)
             confirmed
         }
 
@@ -226,10 +226,15 @@ class PublishQueueRepository @Inject constructor(
      * idempotencyKey (client vẫn phải chặn trùng theo hợp đồng).
      */
     suspend fun requeueAfterUserCheck(postId: String): Boolean {
-        val requeued = database.withTransaction {
-            val changed = postDao.requeueUnknown(postId, clock.nowMillis()) == 1
-            if (changed) database.channelCleanupDao().retainPostForExplicitRetry(postId)
-            changed
+        val post = postDao.getById(postId) ?: return false
+        val requeued = receipts.requeueConfirmed(post.channel, post.idempotencyKey) { releaseAttempt ->
+            database.withTransaction {
+                if (postDao.getById(postId) != post) return@withTransaction false
+                if (postDao.requeueUnknown(postId, clock.nowMillis()) != 1) return@withTransaction false
+                releaseAttempt()
+                database.channelCleanupDao().retainPostForExplicitRetry(postId)
+                true
+            }
         }
         if (!requeued) return false
         scheduler.schedule()

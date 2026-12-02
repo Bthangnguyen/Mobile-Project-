@@ -30,11 +30,11 @@ class DataStoreDemoModeStoreTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun newStore() = DataStoreDemoModeStore(
+    private fun newStore(file: java.io.File = context.preferencesDataStoreFile("demo_mode_${UUID.randomUUID()}")) = DataStoreDemoModeStore(
         PreferenceDataStoreFactory.create(
             corruptionHandler = demoModeCorruptionHandler(),
             scope = scope,
-            produceFile = { context.preferencesDataStoreFile("demo_mode_${UUID.randomUUID()}") },
+            produceFile = { file },
         ),
     )
 
@@ -46,6 +46,18 @@ class DataStoreDemoModeStoreTest {
     @Test
     fun `demo mode is off by default`() = runBlocking {
         assertFalse(newStore().isEnabled())
+    }
+
+    @Test
+    fun `corrupt preferences select demo until explicitly disabled`() = runBlocking {
+        val file = context.preferencesDataStoreFile("corrupt_${UUID.randomUUID()}")
+        file.parentFile!!.mkdirs()
+        file.writeBytes(byteArrayOf(-1, -1, -1))
+        val store = newStore(file)
+        assertTrue(store.isEnabledForPublishing())
+        assertTrue(store.isEnabled())
+        store.setEnabled(false)
+        assertFalse(store.isEnabledForPublishing())
     }
 
     @Test

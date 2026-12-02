@@ -32,7 +32,7 @@ class PublishJournalTest {
 
     @Test
     fun unreadableReceiptStoreFailsBeforeSending() = runTest {
-        val store = object : PublishReceiptStore {
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
             override suspend fun read(key: String): PublishReceipt? = throw IOException()
             override suspend fun write(key: String, receipt: PublishReceipt) = error("Không ghi")
         }
@@ -45,7 +45,7 @@ class PublishJournalTest {
     @Test
     fun storeCancellationIsPropagated() = runTest {
         val cancelled = CancellationException("Hủy")
-        val store = object : PublishReceiptStore {
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
             override suspend fun read(key: String): PublishReceipt? = throw cancelled
             override suspend fun write(key: String, receipt: PublishReceipt) = Unit
         }
@@ -72,7 +72,7 @@ class PublishJournalTest {
     @Test
     fun postServerErrorNeverClearsDurableUnknownMarker() = runTest {
         var saved: PublishReceipt? = null
-        val store = object : PublishReceiptStore {
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
             override suspend fun read(key: String) = saved
             override suspend fun write(key: String, receipt: PublishReceipt) { saved = receipt }
         }
@@ -103,7 +103,7 @@ class PublishJournalTest {
 
     @Test
     fun failureToWriteAttemptMarkDoesNotCallPost() = runTest {
-        val store = object : PublishReceiptStore {
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
             override suspend fun read(key: String): PublishReceipt? = null
             override suspend fun write(key: String, receipt: PublishReceipt) { throw IOException("Đĩa lỗi") }
         }
@@ -117,7 +117,7 @@ class PublishJournalTest {
     @Test
     fun failureToSaveSuccessKeepsAttemptUnknownAfterRestart() = runTest {
         var saved: PublishReceipt? = null
-        val store = object : PublishReceiptStore {
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
             override suspend fun read(key: String) = saved
             override suspend fun write(key: String, receipt: PublishReceipt) {
                 if (receipt.remotePostId != null) throw IOException("Đĩa lỗi")

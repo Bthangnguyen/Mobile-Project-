@@ -1,0 +1,135 @@
+package com.lttbdd.socialagent.feature.comments
+
+import android.os.Bundle
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.Toast
+import androidx.core.net.toUri
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
+import com.lttbdd.socialagent.R
+import com.lttbdd.socialagent.data.comments.ReplyFailure
+import com.lttbdd.socialagent.data.comments.ReplyDelivery
+import com.lttbdd.socialagent.data.comments.ReplySent
+import com.lttbdd.socialagent.data.comments.ReplyTone
+import com.lttbdd.socialagent.databinding.FragmentCommentReplyBinding
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class CommentReplyFragment : Fragment() {
+    private var _binding: FragmentCommentReplyBinding? = null
+    private val binding get() = checkNotNull(_binding)
+    private val viewModel: CommentReplyViewModel by viewModels()
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        _binding = FragmentCommentReplyBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        binding.back.setOnClickListener { findNavController().navigateUp() }
+        binding.tone.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1,
+            ReplyTone.entries.map { getString(it.label()) }))
+        binding.tone.setOnItemClickListener { _, _, position, _ -> viewModel.selectTone(ReplyTone.entries[position]) }
+        binding.reply.doAfterTextChanged { viewModel.edit(it?.toString().orEmpty()) }
+        binding.suggest.setOnClickListener {
+            viewModel.suggest(resources.configuration.locales[0].language)
+        }
+        binding.send.setOnClickListener { viewModel.send() }
+        binding.copyReply.setOnClickListener {
+            val handoff = viewModel.handoff() ?: return@setOnClickListener
+            val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.comment_reply_text), handoff.text))
+            Toast.makeText(requireContext(), R.string.comment_reply_copied, Toast.LENGTH_SHORT).show()
+        }
+        binding.openPost.setOnClickListener {
+            val handoff = viewModel.handoff() ?: return@setOnClickListener
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, handoff.postUrl.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(requireContext(), R.string.comment_reply_open_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+        binding.retryContext.setOnClickListener { viewModel.retryContext() }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect(::render)
+            }
+        }
+    }
+
+    private fun render(state: CommentReplyState) {
+        binding.comment.text = state.comment?.text.orEmpty()
+        binding.author.text = state.comment?.let {
+            getString(R.string.comment_reply_author_channel,
+                it.authorName.ifBlank { getString(R.string.comment_inbox_unknown_author) },
+                getString(it.channel.inboxLabel()))
+        }.orEmpty()
+        binding.post.text = state.postText ?: getString(R.string.comment_reply_post_unavailable)
+        binding.tone.setText(getString(state.tone.label()), false)
+        if (binding.reply.text?.toString() != state.text) {
+            binding.reply.setText(state.text)
+            binding.reply.setSelection(state.text.length)
+        }
+        binding.replyInput.isEnabled = state.comment != null && !state.busy && state.sent == null
+        binding.tone.isEnabled = !state.busy && state.sent == null
+        binding.suggest.isEnabled = state.canSuggest
+        binding.send.isEnabled = state.canSend
+        val handedOff = state.delivery == ReplyDelivery.HANDED_OFF
+        binding.send.isVisible = !handedOff
+        binding.handoffNotice.isVisible = handedOff
+        binding.copyReply.isVisible = handedOff
+        binding.openPost.isVisible = handedOff
+        binding.copyReply.isEnabled = state.canHandOff
+        binding.openPost.isEnabled = state.canHandOff
+        binding.progress.isVisible = state.busy
+        binding.retryContext.isVisible = !state.busy && state.sent == null &&
+            (state.comment == null || state.postText == null || state.delivery == null || handedOff)
+        val message = when {
+            state.isGenerating -> R.string.comment_reply_generating
+            state.isSending -> R.string.comment_reply_sending
+            state.isLoading -> R.string.comment_reply_loading
+            state.sent == ReplySent.SAVED -> R.string.comment_reply_sent
+            state.sent == ReplySent.STATUS_PENDING -> R.string.comment_reply_sent_status_pending
+            else -> when (state.displayError) {
+                ReplyFailure.COMMENT_UNAVAILABLE -> R.string.comment_reply_comment_unavailable
+                ReplyFailure.POST_UNAVAILABLE -> R.string.comment_reply_post_unavailable
+                ReplyFailure.AI -> R.string.comment_reply_ai_failed
+                ReplyFailure.ACCOUNT -> R.string.comment_reply_account_failed
+                ReplyFailure.PERMISSION -> R.string.comment_reply_permission_failed
+                ReplyFailure.NETWORK -> R.string.comment_reply_network_failed
+                ReplyFailure.SEND -> R.string.comment_reply_send_failed
+                ReplyFailure.HANDED_OFF -> R.string.comment_reply_handoff_notice
+                null -> null
+            }
+        }
+        binding.message.isVisible = message != null
+        if (message != null) binding.message.setText(message)
+    }
+
+    private fun ReplyTone.label(): Int = when (this) {
+        ReplyTone.FRIENDLY -> R.string.comment_reply_tone_friendly
+        ReplyTone.PROFESSIONAL -> R.string.comment_reply_tone_professional
+        ReplyTone.EMPATHETIC -> R.string.comment_reply_tone_empathetic
+    }
+
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
+    }
+}

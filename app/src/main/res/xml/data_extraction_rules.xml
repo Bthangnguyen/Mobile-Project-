@@ -2,8 +2,14 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="llm_api_keys/" />
+        <exclude domain="database" path="comment_auto_reply.db" />
+        <exclude domain="database" path="comment_auto_reply.db-wal" />
+        <exclude domain="database" path="comment_auto_reply.db-shm" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="llm_api_keys/" />
+        <exclude domain="database" path="comment_auto_reply.db" />
+        <exclude domain="database" path="comment_auto_reply.db-wal" />
+        <exclude domain="database" path="comment_auto_reply.db-shm" />
     </device-transfer>
 </data-extraction-rules>

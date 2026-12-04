@@ -3,7 +3,7 @@ name: Android CI
 on:
   pull_request:
   push:
-    branches: [main, feat/44-ai-comment-replies]
+    branches: [main, feat/44-ai-comment-replies, feature/45-limited-auto-reply]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,6 +15,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+
+      - name: Check duplicate string resources
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          duplicates = []
+          for directory in sorted(Path("app/src/main/res").glob("values*")):
+              seen = {}
+              for source in sorted(directory.glob("*.xml")):
+                  for item in ET.parse(source).getroot():
+                      if item.tag != "string" and not (item.tag == "item" and item.get("type") == "string"):
+                          continue
+                      name = item.get("name")
+                      if name in seen:
+                          duplicates.append(f"{directory.name}/{name}: {seen[name].name}, {source.name}")
+                      seen[name] = source
+          if duplicates:
+              raise SystemExit("Duplicate string resources:\n" + "\n".join(duplicates))
+          print("String resource names are unique within each values qualifier.")
+          PYTHON
 
       - uses: actions/setup-java@v5
         with:

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/component_spacing">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/back" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/auto_reply_back" />
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/auto_reply_explanation" />
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/auto_reply_account">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/account" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="none" android:saveEnabled="false" android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/enabled" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:saveEnabled="false" android:text="@string/auto_reply_enabled" />
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/comment_reply_tone">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/tone" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="none" android:saveEnabled="false" android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/auto_reply_language">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/language" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="none" android:saveEnabled="false" android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progress" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:indeterminate="true" android:visibility="gone" />
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite" />
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/auto_reply_faq_help" />
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/questionInput" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/auto_reply_faq_question">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/question" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="textCapSentences|textMultiLine" android:maxLength="2000" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/answerInput" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/auto_reply_faq_answer">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/answer" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="textCapSentences|textMultiLine" android:maxLength="2000" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/approved" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:saveEnabled="false" android:text="@string/auto_reply_faq_approve" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/saveFaq" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/auto_reply_faq_save" />
+        <LinearLayout android:id="@+id/faqs" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/auto_reply_history" />
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/auto_reply_history_help" />
+        <LinearLayout android:id="@+id/history" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

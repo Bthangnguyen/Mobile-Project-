@@ -58,6 +58,14 @@
         android:name="com.lttbdd.socialagent.feature.comments.CommentInboxFragment"
         android:label="@string/nav_comments">
         <action android:id="@+id/action_comments_to_reply" app:destination="@id/commentReplyFragment" />
+        <action android:id="@+id/action_comments_to_auto_reply" app:destination="@id/autoReplyFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/autoReplyFragment"
+        android:name="com.lttbdd.socialagent.feature.comments.AutoReplyFragment"
+        android:label="@string/auto_reply_title">
+        <action android:id="@+id/action_auto_reply_to_comment" app:destination="@id/commentReplyFragment" />
     </fragment>
 
     <fragment

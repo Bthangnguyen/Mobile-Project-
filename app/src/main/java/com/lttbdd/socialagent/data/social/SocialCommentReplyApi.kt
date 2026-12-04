@@ -36,7 +36,10 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
             ?.takeIf(String::isNotBlank) ?: throw CommentReplyException(ReplyFailure.POST_UNAVAILABLE)
     }
 
-    suspend fun reply(comment: Comment, actor: String, token: String, text: String) {
+    suspend fun reply(
+        comment: Comment, actor: String, token: String, text: String,
+        beforeSend: suspend () -> Unit = {},
+    ) {
         require(text.isNotBlank())
         val request = when (comment.channel) {
             ChannelType.FACEBOOK -> {
@@ -73,6 +76,7 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
                 request(comment.channel, url, token).post(body).build()
             }
         }
+        beforeSend()
         read(request)
     }
 

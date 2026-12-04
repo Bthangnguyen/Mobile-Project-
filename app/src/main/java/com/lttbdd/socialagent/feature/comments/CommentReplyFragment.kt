@@ -20,6 +20,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyOutcome
+import com.lttbdd.socialagent.core.model.CommentStatus
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.data.comments.ReplyFailure
 import com.lttbdd.socialagent.data.comments.ReplyDelivery
@@ -58,19 +61,33 @@ class CommentReplyFragment : Fragment() {
             Toast.makeText(requireContext(), R.string.comment_reply_copied, Toast.LENGTH_SHORT).show()
         }
         binding.openPost.setOnClickListener {
-            val handoff = viewModel.handoff() ?: return@setOnClickListener
+            val postUrl = viewModel.reviewPostUrl() ?: return@setOnClickListener
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, handoff.postUrl.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+                startActivity(Intent(Intent.ACTION_VIEW, postUrl.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
             } catch (_: ActivityNotFoundException) {
                 Toast.makeText(requireContext(), R.string.comment_reply_open_failed, Toast.LENGTH_LONG).show()
             }
         }
+        binding.confirmAlreadySent.setOnClickListener { confirmReview(true) }
+        binding.confirmNotSent.setOnClickListener { confirmReview(false) }
         binding.retryContext.setOnClickListener { viewModel.retryContext() }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect(::render)
             }
         }
+    }
+
+    private fun confirmReview(wasSent: Boolean) {
+        val state = viewModel.uiState.value
+        val expected = state.pendingReview ?: return
+        if (state.busy) return
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.comment_reply_reconcile_title)
+            .setMessage(if (wasSent) R.string.comment_reply_confirm_sent_notice else R.string.comment_reply_confirm_not_sent_notice)
+            .setNegativeButton(R.string.auto_reply_cancel, null)
+            .setPositiveButton(R.string.comment_reply_confirm_checked) { _, _ -> viewModel.resolveReview(wasSent, expected) }
+            .show()
     }
 
     private fun render(state: CommentReplyState) {
@@ -94,12 +111,18 @@ class CommentReplyFragment : Fragment() {
         binding.send.isVisible = !handedOff
         binding.handoffNotice.isVisible = handedOff
         binding.copyReply.isVisible = handedOff
-        binding.openPost.isVisible = handedOff
+        val review = state.pendingReview
+        binding.reviewNotice.isVisible = review != null
+        binding.confirmAlreadySent.isVisible = review != null
+        binding.confirmNotSent.isVisible = review?.outcome == AutoReplyOutcome.UNKNOWN && state.comment?.status == CommentStatus.NEW
+        binding.confirmAlreadySent.isEnabled = !state.busy
+        binding.confirmNotSent.isEnabled = !state.busy
+        binding.openPost.isVisible = handedOff || review != null
         binding.copyReply.isEnabled = state.canHandOff
-        binding.openPost.isEnabled = state.canHandOff
+        binding.openPost.isEnabled = !state.busy && (state.canHandOff || review != null)
         binding.progress.isVisible = state.busy
         binding.retryContext.isVisible = !state.busy && state.sent == null &&
-            (state.comment == null || state.postText == null || state.delivery == null || handedOff)
+            (state.comment == null || state.postText == null || state.delivery == null || handedOff || state.reviewUnavailable)
         val message = when {
             state.isGenerating -> R.string.comment_reply_generating
             state.isSending -> R.string.comment_reply_sending
@@ -114,6 +137,7 @@ class CommentReplyFragment : Fragment() {
                 ReplyFailure.PERMISSION -> R.string.comment_reply_permission_failed
                 ReplyFailure.NETWORK -> R.string.comment_reply_network_failed
                 ReplyFailure.SEND -> R.string.comment_reply_send_failed
+                ReplyFailure.DELIVERY_UNKNOWN -> R.string.comment_reply_delivery_unknown
                 ReplyFailure.HANDED_OFF -> R.string.comment_reply_handoff_notice
                 null -> null
             }

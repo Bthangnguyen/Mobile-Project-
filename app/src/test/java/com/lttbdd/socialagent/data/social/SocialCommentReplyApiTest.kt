@@ -22,6 +22,28 @@ class SocialCommentReplyApiTest {
     private val facebook = Comment("456_7", ChannelType.FACEBOOK, "123_1", "Author", "Comment", 1)
     private val linkedin = facebook.copy(id = "7", channel = ChannelType.LINKEDIN, remotePostId = "urn:li:share:42")
 
+    @Test fun automaticSendGuardRunsAfterLinkedInParentGetAndCanStopPost() = runTest {
+        val fixture = CommentReplyApiFixture {
+            """{"id":"7","object":"urn:li:activity:99","commentUrn":"urn:li:comment:(urn:li:activity:99,7)"}"""
+        }
+        val error = runCatching {
+            fixture.api.reply(linkedin, "urn:li:person:owner", "fake", "Reply") {
+                assertEquals(listOf("GET"), fixture.requests.map { it.method })
+                throw IllegalStateException("Disabled before POST")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(listOf("GET"), fixture.requests.map { it.method })
+    }
+
+    @Test fun automaticFacebookGuardCanStopBeforeAnyRequest() = runTest {
+        val fixture = CommentReplyApiFixture { error("Must not send") }
+        assertTrue(runCatching {
+            fixture.api.reply(facebook, "123", "fake", "Reply") { error("Disabled") }
+        }.isFailure)
+        assertTrue(fixture.requests.isEmpty())
+    }
+
     @Test fun activityUrnIsUnavailableWithoutCallingPostsApi() = runTest {
         val fixture = CommentReplyApiFixture { error("Activity URN không được gửi tới Posts API") }
         val error = runCatching {

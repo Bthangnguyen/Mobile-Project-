@@ -5,12 +5,14 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.lttbdd.socialagent.R
@@ -37,7 +39,15 @@ class CommentInboxFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val items = CommentInboxAdapter()
+        val items = CommentInboxAdapter { comment ->
+            val navigation = findNavController()
+            if (navigation.currentDestination?.id == R.id.commentsFragment) {
+                navigation.navigate(
+                    R.id.action_comments_to_reply,
+                    bundleOf("commentId" to comment.id, "channel" to comment.channel.name),
+                )
+            }
+        }
         binding.comments.layoutManager = LinearLayoutManager(requireContext())
         binding.comments.adapter = items
         val comments = binding.comments

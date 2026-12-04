@@ -87,7 +87,7 @@ object LlmModule {
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
             .build()
         val transport = OkHttpSseTransport(EventSources.createFactory(http))
         val adapters = setOf(OpenAiClient(transport), GeminiClient(transport))

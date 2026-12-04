@@ -43,5 +43,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/component_spacing_small"
             android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/reply"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/comment_reply_open" />
     </LinearLayout>
 </com.lttbdd.socialagent.core.ui.components.AppCard>

@@ -44,6 +44,7 @@ class CommentReplyRepositoryTest {
     private var bound: Comment? = null
     private val sent = mutableListOf<Pair<String, String>>()
     private var afterSend: () -> Unit = {}
+    private var automaticStore: com.lttbdd.socialagent.data.comments.autoreply.AutoReplyStore? = null
     private var delivery = ReplyDelivery.API
     private var postReads = 0
 
@@ -180,6 +181,76 @@ class CommentReplyRepositoryTest {
         assertEquals(1, sent.size)
     }
 
+    @Test fun automaticPathChecksLatestStatusAndHonorsFinalGuard() = runTest {
+        db.commentDao().upsertAll(listOf(comment.toEntity()))
+        val repository = repository()
+        assertTrue(runCatching {
+            repository.sendAutomatic(comment, "123", "Reply") { error("Mode disabled") }
+        }.isFailure)
+        assertTrue(sent.isEmpty())
+        assertEquals(ReplySent.SAVED, repository.sendAutomatic(comment, "123", "Final reply") {})
+        assertTrue(runCatching { repository.sendAutomatic(comment, "123", "Duplicate") {} }.isFailure)
+        assertTrue(runCatching { repository.send(comment, "Manual duplicate") }.isFailure)
+        assertEquals(listOf("7" to "Final reply"), sent)
+    }
+
+    @Test fun autoTimeoutThenManualSendIsBlockedAtRepositoryBoundary() = runTest {
+        val store = com.lttbdd.socialagent.data.comments.autoreply.MemoryAutoReplyStore()
+        val config = com.lttbdd.socialagent.data.comments.autoreply.sampleConfig
+        automaticStore = store
+        db.commentDao().upsertAll(listOf(comment.toEntity()))
+        check(store.claim(config, comment, 200))
+        val repo = repository()
+        sendFailure = IOException("timeout")
+        assertTrue(runCatching { repo.sendAutomatic(comment, "123", "Automatic reply") {
+            check(store.beginSend(config, comment))
+        } }.exceptionOrNull() is IOException)
+        sendFailure = null
+        val failure = runCatching { repo.send(comment, "Manual reply") }.exceptionOrNull()
+        assertEquals(ReplyFailure.DELIVERY_UNKNOWN, (failure as CommentReplyException).failure)
+        assertTrue(sent.isEmpty())
+        assertEquals(CommentStatus.NEW, db.commentDao().observe().first().single().status)
+    }
+
+    private suspend fun unresolvedRepository(): Pair<CommentReplyRepository, com.lttbdd.socialagent.data.comments.autoreply.MemoryAutoReplyStore> {
+        val store = com.lttbdd.socialagent.data.comments.autoreply.MemoryAutoReplyStore()
+        val config = com.lttbdd.socialagent.data.comments.autoreply.sampleConfig
+        automaticStore = store
+        db.commentDao().upsertAll(listOf(comment.toEntity()))
+        check(store.claim(config, comment, 200))
+        check(store.beginSend(config, comment))
+        return repository() to store
+    }
+
+    @Test fun humanNotSentReleasesManualOnlyAndSecondTimeoutLocksAgain() = runTest {
+        val (repo, store) = unresolvedRepository()
+        val unknown = repo.pendingReview(comment)!!
+        assertNull(repo.resolveReview(comment, unknown, false))
+        assertNull(repo.pendingReview(comment))
+        assertFalse(store.claim(com.lttbdd.socialagent.data.comments.autoreply.sampleConfig, comment, 400))
+        assertTrue(sent.isEmpty())
+        sendFailure = IOException("manual timeout")
+        assertTrue(runCatching { repo.send(comment, "Manual draft") }.isFailure)
+        val newUnknown = repo.pendingReview(comment)!!
+        assertTrue(newUnknown.atMillis > unknown.atMillis)
+        assertTrue(runCatching { repo.resolveReview(comment, unknown, false) }.isFailure)
+        sendFailure = null
+        repo.resolveReview(comment, newUnknown, false)
+        assertEquals(ReplySent.SAVED, repo.send(comment, "Latest manual text"))
+        assertEquals(listOf("7" to "Latest manual text"), sent)
+    }
+
+    @Test fun humanConfirmedSentUpdatesRoomAndKeepsPersistentLockWithoutNetwork() = runTest {
+        val (repo, store) = unresolvedRepository()
+        val unknown = repo.pendingReview(comment)!!
+        assertEquals(ReplySent.SAVED, repo.resolveReview(comment, unknown, true))
+        assertEquals(CommentStatus.REPLIED, repo.find(comment.channel, comment.id)!!.status)
+        assertTrue(sent.isEmpty())
+        assertTrue(runCatching { repository().send(comment, "Duplicate") }.isFailure)
+        val receipt = store.decision(comment.channel, comment.id)!!
+        assertFalse(store.resolveDecision(receipt, false, receipt.atMillis + 1))
+    }
+
     private fun repository(): CommentReplyRepository {
         val llm = object : LlmClient by FakeLlmClient() {
             override fun streamChat(request: ChatRequest): Flow<ChatChunk> = flow {
@@ -189,7 +260,18 @@ class CommentReplyRepositoryTest {
                 emit(ChatChunk(aiText.drop(3)))
             }
         }
-        val gateway = object : CommentReplyGateway {
+        val gateway = object : CommentReplyGateway, AutomaticCommentReplyGateway {
+            override suspend fun accountId(comment: Comment) = "123"
+            override fun clientForAutomatic(comment: Comment, accountId: String, beforeSend: suspend () -> Unit): SocialChannelClient {
+                val client = clientFor(comment)
+                return object : SocialChannelClient by client {
+                    override suspend fun reply(commentId: String, text: String) {
+                        require(accountId == "123")
+                        beforeSend()
+                        client.reply(commentId, text)
+                    }
+                }
+            }
             override suspend fun delivery(comment: Comment) = delivery
             override suspend fun postText(comment: Comment): String {
                 postReads++
@@ -206,6 +288,6 @@ class CommentReplyRepositoryTest {
                 }
             }
         }
-        return CommentReplyRepository(db.commentDao(), llm, gateway)
+        return CommentReplyRepository(db.commentDao(), llm, gateway, automaticStore)
     }
 }

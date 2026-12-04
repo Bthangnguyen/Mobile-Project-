@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="file" path="llm_api_keys/" />
+    <!-- Không khôi phục chế độ gửi tự động đang bật trên thiết bị mới. -->
+    <exclude domain="database" path="comment_auto_reply.db" />
+    <exclude domain="database" path="comment_auto_reply.db-wal" />
+    <exclude domain="database" path="comment_auto_reply.db-shm" />
 </full-backup-content>

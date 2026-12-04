@@ -10,6 +10,9 @@ import com.lttbdd.socialagent.data.comments.ReplyDelivery
 import com.lttbdd.socialagent.data.comments.ReplyFailure
 import com.lttbdd.socialagent.data.comments.ReplySent
 import com.lttbdd.socialagent.data.comments.ReplyTone
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyDecision
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyOutcome
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyReason
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -29,6 +32,173 @@ import org.junit.Test
 class CommentReplyViewModelTest {
     @Before fun setUp() { Dispatchers.setMain(StandardTestDispatcher()) }
     @After fun tearDown() { Dispatchers.resetMain() }
+
+    private fun unresolved() = AutoReplyDecision(ChannelType.FACEBOOK, "7", "123", "123_1", 100,
+        AutoReplyOutcome.UNKNOWN, AutoReplyReason.DELIVERY_UNKNOWN)
+
+    @Test fun initialReceiptReadFailureIsUnknownAndRecoversAfterRetry() = runTest {
+        val fake = FakeReplies().apply { failReviewRead = true }
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.edit("Keep draft")
+        assertEquals(ReplyFailure.DELIVERY_UNKNOWN, vm.uiState.value.error)
+        assertTrue(vm.uiState.value.reviewUnavailable)
+        assertFalse(vm.uiState.value.canSend)
+        fake.failReviewRead = false
+        vm.retryContext()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.error)
+        assertFalse(vm.uiState.value.reviewUnavailable)
+        assertEquals("Keep draft", vm.uiState.value.text)
+        assertTrue(vm.uiState.value.canSend)
+    }
+
+    @Test fun receiptReadFailureDuringReloadKeepsDraftAndSendLocked() = runTest {
+        val fake = FakeReplies()
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.edit("Existing edited draft")
+        fake.failReviewRead = true
+        vm.retryContext()
+        advanceUntilIdle()
+        assertEquals(ReplyFailure.DELIVERY_UNKNOWN, vm.uiState.value.error)
+        assertTrue(vm.uiState.value.reviewUnavailable)
+        assertFalse(vm.uiState.value.canSend)
+        assertEquals("Existing edited draft", vm.uiState.value.text)
+        assertTrue(fake.sends.isEmpty())
+    }
+
+    @Test fun actualDeliveryAccountFailureStillReportsAccount() = runTest {
+        val fake = FakeReplies().apply { deliveryFailure = CommentReplyException(ReplyFailure.ACCOUNT) }
+        val vm = open(fake)
+        advanceUntilIdle()
+        assertEquals(ReplyFailure.ACCOUNT, vm.uiState.value.error)
+        assertFalse(vm.uiState.value.reviewUnavailable)
+        assertFalse(vm.uiState.value.canSend)
+    }
+
+    @Test fun receiptReadFailureStaysLockedEvenIfAiClearsError() = runTest {
+        val fake = FakeReplies().apply {
+            sendFailure = CommentReplyException(ReplyFailure.ACCOUNT)
+            receiptOnFailure = unresolved()
+            failReviewAfterSend = true
+        }
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.edit("Keep draft")
+        vm.send()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.reviewUnavailable)
+        assertFalse(vm.uiState.value.canSend)
+        vm.suggest("vi")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.reviewUnavailable)
+        assertFalse(vm.uiState.value.canSend)
+        fake.failReviewRead = false
+        vm.retryContext()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.reviewUnavailable)
+        assertEquals(fake.review, vm.uiState.value.pendingReview)
+        assertFalse(vm.uiState.value.canSend)
+    }
+
+    @Test fun accountErrorAfterBeforeSendRefreshesUnknownImmediately() = runTest {
+        assertReceiptAfterSendFailure(ReplyFailure.ACCOUNT)
+    }
+
+    @Test fun permissionErrorAfterBeforeSendRefreshesUnknownImmediately() = runTest {
+        assertReceiptAfterSendFailure(ReplyFailure.PERMISSION)
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.assertReceiptAfterSendFailure(failure: ReplyFailure) {
+        val expected = unresolved()
+        val fake = FakeReplies().apply {
+            sendFailure = CommentReplyException(failure)
+            receiptOnFailure = expected
+        }
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.edit("Keep edited reply")
+        assertTrue(vm.uiState.value.canSend)
+        vm.send()
+        advanceUntilIdle()
+        assertEquals(failure, vm.uiState.value.error)
+        assertEquals(expected, vm.uiState.value.pendingReview)
+        assertFalse(vm.uiState.value.canSend)
+        assertEquals("Keep edited reply", vm.uiState.value.text)
+        vm.send()
+        assertEquals(1, fake.sends.size)
+        val reopened = open(fake)
+        advanceUntilIdle()
+        reopened.edit("Still blocked")
+        assertEquals(expected, reopened.uiState.value.pendingReview)
+        assertFalse(reopened.uiState.value.canSend)
+    }
+
+    @Test fun reopeningUnknownLocksSendEvenAfterEditingAndAiDraft() = runTest {
+        val fake = FakeReplies().apply { review = unresolved() }
+        val vm = open(fake)
+        advanceUntilIdle()
+        assertEquals(fake.review, vm.uiState.value.pendingReview)
+        vm.edit("Draft")
+        vm.suggest("vi")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canSend)
+        vm.send()
+        assertTrue(fake.sends.isEmpty())
+    }
+
+    @Test fun checkedNotSentPreservesDraftAndRequiresSeparateSendPress() = runTest {
+        val expected = unresolved()
+        val fake = FakeReplies().apply { review = expected }
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.edit("Latest edited draft")
+        vm.resolveReview(false, expected)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canSend)
+        assertEquals("Latest edited draft", vm.uiState.value.text)
+        assertTrue(fake.sends.isEmpty())
+        vm.send()
+        advanceUntilIdle()
+        assertEquals("Latest edited draft", fake.sends.single().second)
+    }
+
+    @Test fun checkedSentMarksRepliedWithoutCallingSend() = runTest {
+        val expected = unresolved()
+        val fake = FakeReplies().apply { review = expected }
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.resolveReview(true, expected)
+        advanceUntilIdle()
+        assertEquals(CommentStatus.REPLIED, vm.uiState.value.comment!!.status)
+        assertFalse(vm.uiState.value.canSend)
+        assertTrue(fake.sends.isEmpty())
+        val reopened = open(fake)
+        advanceUntilIdle()
+        reopened.edit("Must not send")
+        assertFalse(reopened.uiState.value.canSend)
+    }
+
+    @Test fun failedOrStaleConfirmationKeepsDraftAndSendLocked() = runTest {
+        val expected = unresolved()
+        val fake = FakeReplies().apply { review = expected; reviewFailure = true }
+        val vm = open(fake)
+        advanceUntilIdle()
+        vm.edit("Keep this draft")
+        vm.resolveReview(false, expected)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canSend)
+        assertEquals("Keep this draft", vm.uiState.value.text)
+        fake.reviewFailure = false
+        fake.review = expected.copy(atMillis = 200)
+        vm.retryContext()
+        advanceUntilIdle()
+        vm.resolveReview(false, expected)
+        advanceUntilIdle()
+        assertEquals(fake.review, vm.uiState.value.pendingReview)
+        assertTrue(fake.sends.isEmpty())
+    }
 
     @Test fun handoffAndReadPermissionErrorShowOnlyTheHandoffNotice() = runTest {
         val fake = FakeReplies().apply {
@@ -328,6 +498,20 @@ class CommentReplyViewModelTest {
 
     private class FakeReplies : CommentReplyOperations {
         var comment = Comment("7", ChannelType.FACEBOOK, "123_1", "Author", "Question?", 100)
+        var review: AutoReplyDecision? = null
+        var reviewFailure = false
+        var failReviewRead = false
+        var failReviewAfterSend = false
+        override suspend fun pendingReview(comment: Comment): AutoReplyDecision? {
+            if (failReviewRead) throw IOException()
+            return review
+        }
+        override suspend fun resolveReview(comment: Comment, expected: AutoReplyDecision, wasSent: Boolean): ReplySent? {
+            if (reviewFailure || review != expected) throw IOException()
+            if (wasSent) this.comment = this.comment.copy(status = CommentStatus.REPLIED)
+            review = null
+            return if (wasSent) ReplySent.SAVED else null
+        }
         var missingComment = false
         var failPost = false
         var postFailure: Exception? = null
@@ -337,9 +521,11 @@ class CommentReplyViewModelTest {
         var sending: CompletableDeferred<ReplySent>? = null
         var aiFailure: Exception? = null
         var sendFailure: Exception? = null
+        var receiptOnFailure: AutoReplyDecision? = null
         var generated = "AI reply"
         var sent = ReplySent.SAVED
         var delivery = ReplyDelivery.API
+        var deliveryFailure: Exception? = null
         val suggestions = mutableListOf<Suggestion>()
         val sends = mutableListOf<Pair<Comment, String>>()
 
@@ -348,7 +534,10 @@ class CommentReplyViewModelTest {
             assertEquals(comment.id, id)
             return comment.takeUnless { missingComment }
         }
-        override suspend fun delivery(comment: Comment) = delivery
+        override suspend fun delivery(comment: Comment): ReplyDelivery {
+            deliveryFailure?.let { throw it }
+            return delivery
+        }
         override suspend fun postText(comment: Comment): String {
             postReads++
             postFailure?.let { throw it }
@@ -362,7 +551,11 @@ class CommentReplyViewModelTest {
         }
         override suspend fun send(comment: Comment, text: String): ReplySent {
             sends += comment to text
-            sendFailure?.let { throw it }
+            sendFailure?.let {
+                receiptOnFailure?.let { receipt -> review = receipt }
+                if (failReviewAfterSend) failReviewRead = true
+                throw it
+            }
             return sending?.await() ?: sent
         }
     }

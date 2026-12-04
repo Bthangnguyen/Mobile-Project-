@@ -1,17 +1,20 @@
 package com.lttbdd.socialagent.di
 
+import android.content.Context
 import com.lttbdd.socialagent.core.database.dao.CommentDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.data.comments.CommentSync
 import com.lttbdd.socialagent.data.comments.CommentSyncAccounts
 import com.lttbdd.socialagent.data.comments.CommentSyncRepository
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyWorker
 import com.lttbdd.socialagent.data.model.OAuthToken
 import com.lttbdd.socialagent.data.repository.ChannelRepositoryImpl
 import com.lttbdd.socialagent.data.social.SocialCommentReader
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -27,6 +30,7 @@ internal object CommentSyncModule {
         comments: CommentDao,
         channels: ChannelRepositoryImpl,
         reader: SocialCommentReader,
+        @ApplicationContext context: Context,
     ): CommentSync {
         val accounts = object : CommentSyncAccounts {
             override suspend fun connected(): List<ChannelAccount> =
@@ -37,11 +41,16 @@ internal object CommentSyncModule {
                 action: suspend (OAuthToken) -> T,
             ): T? = channels.withConnectedAccountToken(account, action)
         }
-        return CommentSyncRepository(
+        val repository = CommentSyncRepository(
             posts = posts,
             comments = comments,
             accounts = accounts,
             fetchPage = reader::fetchPage,
         )
+        return CommentSync {
+            val result = repository.sync()
+            AutoReplyWorker.enqueue(context)
+            result
+        }
     }
 }

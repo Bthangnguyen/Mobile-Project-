@@ -144,8 +144,13 @@ class ChannelRepositoryTest {
         repository = newRepository()
     }
 
+    private val clearedAccounts = mutableListOf<Pair<ChannelType, String>>()
+
     private fun newRepository() =
         ChannelRepositoryImpl(fakeTokenStore, fakeAccountStore, object : ChannelDataCleanup {
+            override suspend fun clearAccount(type: ChannelType, accountId: String, operationId: String) {
+                clearedAccounts += type to accountId
+            }
             override suspend fun clear(type: ChannelType, operationId: String) {
                 if (cleanupFailure) throw IOException("Xoá dữ liệu lỗi")
                 clearedChannels.add(type)
@@ -847,6 +852,7 @@ class ChannelRepositoryTest {
         facebookSdkLoggedIn = true
 
         repository.disconnectChannel(facebook, "a").getOrThrow()
+        assertTrue((facebook to "a") in clearedAccounts)
 
         assertTrue(facebookSdkLoggedIn)
         assertTrue(clearedChannels.isEmpty())

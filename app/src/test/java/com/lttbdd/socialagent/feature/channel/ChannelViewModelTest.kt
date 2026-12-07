@@ -1005,6 +1005,27 @@ class ChannelViewModelTest {
     }
 
     @Test
+    fun `custom scheme cu va URL gia khong doi token hoac huy phien App Link`() = runTest {
+        val (urls, notices) = startLinkedIn()
+        val state = stateOf(urls.single())
+        listOf(
+            "com.lttbdd.socialagent://oauth/linkedin/callback",
+            redirect.replace("https://", "http://"),
+            redirect.replace(".onrender.com/", ".onrender.com.attacker.example/"),
+            redirect.replace("/oauth/linkedin/app-callback", "/auth/linkedin/callback"),
+        ).forEach { uri ->
+            callbackBus.publish("$uri?exchange_code=ma_gia&state=$state")
+            testDispatcher.scheduler.runCurrent()
+            assertNull(fakeRepository.lastBff)
+        }
+        assertTrue(notices.isEmpty())
+
+        callbackBus.publish("$redirect?exchange_code=ma_that&state=$state")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("ma_that", fakeRepository.lastBff?.first)
+    }
+
+    @Test
     fun `deep link di qua bus cung duoc xu ly`() = runTest {
         val (urls, _) = startLinkedIn()
         val state = stateOf(urls.single())

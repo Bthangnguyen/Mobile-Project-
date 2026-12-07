@@ -71,7 +71,15 @@ class LinkedInBffAuthTest {
     }
 
     @Test
-    fun `redirect ve app trung scheme trong Manifest`() {
-        assertEquals("com.lttbdd.socialagent://oauth/linkedin/callback", LinkedInBffAuth.APP_REDIRECT_URI)
+    fun `redirect ve app dung HTTPS App Link rieng voi callback BFF`() {
+        assertEquals(
+            "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback",
+            LinkedInBffAuth.APP_REDIRECT_URI,
+        )
+        assertEquals(
+            "https://social-agent-linkedin-bff.onrender.com/auth/linkedin/callback",
+            LinkedInBffAuth.bffRedirectUri("https://social-agent-linkedin-bff.onrender.com"),
+        )
+        assertFalse(LinkedInBffAuth.APP_REDIRECT_URI == LinkedInBffAuth.bffRedirectUri(base))
     }
 }

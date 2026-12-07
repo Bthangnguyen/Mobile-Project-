@@ -24,7 +24,7 @@ thử thực tế** hoặc **Đề xuất** không được dùng làm căn cứ
    - App **Org** (`LINKEDIN_ORG_CLIENT_ID`) chỉ bật *Community Management API* cho F1 Org và F5/F6/F7 trên Company Page. App Org cần được cấp Native PKCE riêng; khi chưa được cấp, luồng này còn bị chặn. App Org lấy URN của người quản trị từ `roleAssignee` của `GET /rest/organizationAcls` thay cho OIDC.
 4. **BFF đăng nhập LinkedIn nằm ở repository backend riêng, không thuộc repository Android này (quyết định tại #88).** Nhóm đã duyệt ngoại lệ Quy tắc 5 của `AGENTS.md` cho LinkedIn theo các điều kiện: BFF không lưu token xuống đĩa/DB và không log token, `code`, `state`, `code_verifier`; token chỉ tồn tại ≤ 60 giây và bị xóa ngay lần đổi đầu tiên; BFF không chuyển tiếp `refresh_token`; chỉ áp dụng cho LinkedIn (Facebook vẫn dùng Meta SDK, không qua BFF). Các điểm đi kèm:
    - **Repository và vận hành:** BFF ở repo riêng [social-agent-linkedin-bff](https://github.com/dhminh678/social-agent-linkedin-bff), có README ghi rõ các điều kiện trên. `client_secret` và tài khoản Render do Minh giữ (đã deploy), cấp thêm quyền quản trị cho Thắng để không phụ thuộc một người; secret chỉ nằm trong biến môi trường của Render, không commit.
-   - **Redirect về app:** bản demo dùng custom scheme `com.lttbdd.socialagent://oauth/linkedin/callback`. Rủi ro phishing của custom scheme (app độc hại đăng ký trùng scheme có thể tự tạo phiên qua `/auth/linkedin/start`, PKCE không chặn được) là **known issue**; chuyển sang Android App Link trước bản nộp cuối bằng ticket riêng.
+   - **Redirect về app (#90):** Android dùng HTTPS App Link `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback`, không có custom scheme fallback. Domain phải xác minh bằng `/.well-known/assetlinks.json` với package `com.lttbdd.socialagent` và SHA-256 của chứng chỉ ký APK. Chỉ đổi `APP_REDIRECT_URI` trên Render sau khi APK mới đạt `verified`; vẫn phải giữ state, PKCE S256 và mã đổi dùng một lần. [Hướng dẫn triển khai và phần chưa xác minh](linkedin-app-links.md). Callback LinkedIn → BFF trong Developer Portal vẫn là `https://social-agent-linkedin-bff.onrender.com/auth/linkedin/callback`.
    - **Không tự làm mới token LinkedIn:** BFF không giữ `refresh_token` nên không có `/refresh` hay `/logout`; token hết hạn thì người dùng đăng nhập lại.
 5. **Không để `LinkedInClient` tự truy vấn Room DB để lấy URN bài viết gốc khi Reply (B12):** Tầng Repository chịu trách nhiệm đọc `Comment.remotePostId` từ Room và truyền xuống client; client mạng không phụ thuộc ngược vào DB. Đề xuất mở issue `contract` để bổ sung hàm overload `reply(comment: Comment, text: String)` trong `SocialChannelClient` (tuân thủ Quy tắc 1 của `AGENTS.md`).
 6. **Hàng đợi đăng bài chống trùng lặp (Idempotency Protocol):** Cả Facebook và LinkedIn đều không hỗ trợ native idempotency header. Việc chỉ lưu `idempotencyKey` đơn thuần trong Room không bảo vệ được kịch bản server đã nhận bài nhưng client bị timeout, rớt mạng hoặc process bị kill trước khi ghi `remotePostId`. Do đó, hàng đợi WorkManager bắt buộc áp dụng giao thức: ghi trạng thái `PUBLISHING` kèm `attemptStartedAt` vào Room **trước** khi gọi API; phân loại lỗi mạng để chỉ retry khi chắc chắn chưa gửi được dữ liệu; nếu gặp timeout/không rõ kết quả thì phải **đối soát trước qua feed** (Facebook `/{page-id}/feed?since=...`, LinkedIn `GET /rest/posts?author=...`) trước khi được phép đăng lại.
@@ -573,9 +573,9 @@ backend; đối chiếu [OAuth 2.0 for Native Clients](https://learn.microsoft.c
 > - Chỉ LinkedIn. Endpoint: `POST /auth/linkedin/start`, `GET /auth/linkedin/callback`, `POST /auth/linkedin/token`, `GET /healthz`.
 > - PKCE S256 giữa app và BFF, `state` chống CSRF, `exchange_code` dùng một lần, TTL ≤ 60 giây.
 > - **Không có** `bff_session_token`, `/refresh`, `/logout` và BFF không lưu hay chuyển tiếp `refresh_token`.
-> - Redirect về app bằng custom scheme (xem quyết định 4); Android App Link là việc làm sau, chưa triển khai.
+> - Android nhận callback bằng HTTPS App Link `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback` (#90, xem quyết định 4). Không giữ custom scheme fallback; vận hành cần xác minh domain trước khi chuyển cấu hình server.
 >
-> Các phần mô tả `bff_session_token`, làm mới token, logout và App Links là lựa chọn chính ở phía dưới vẫn là **thiết kế tham khảo chưa triển khai**; không dùng làm căn cứ rằng tính năng đó đã có.
+> Các phần mô tả `bff_session_token`, làm mới token và logout ở phía dưới vẫn là **thiết kế tham khảo chưa triển khai**; không dùng làm căn cứ rằng tính năng đó đã có. Phần App Links đã được cập nhật trong Android theo #90, nhưng cần bằng chứng `verified` và OAuth end-to-end trên thiết bị để nghiệm thu.
 
 ##### Standard OAuth 2.0 (`/oauth/v2/...`) qua Kiến trúc BFF (Backend Proxy)
 Nếu LinkedIn chưa kịp duyệt cấp cờ Native PKCE cho App ID của nhóm:
@@ -621,18 +621,12 @@ Nếu LinkedIn chưa kịp duyệt cấp cờ Native PKCE cho App ID của nhóm
      ```
   4. **BFF chuyển hướng về App bằng Android App Links & Mã Trao đổi Dùng Một Lần:**
      > [!CAUTION]
-     > **Nguyên tắc phòng thủ chặn bắt Deep Link (Interception Attack Prevention):**
-     > - Nếu chỉ dùng Custom Scheme (`com.lttbdd.socialagent://...`), một ứng dụng độc hại cài trên máy có thể đăng ký trùng scheme để nhận được cả `exchange_code` lẫn `state`. Việc app thật kiểm tra `state` chỉ chống được tấn công CSRF web, chứ **không ngăn được app độc hại lấy cắp `exchange_code` rồi gửi request đổi token trước app thật**.
-     > - Do đó, hệ thống áp dụng **3 điểm phòng vệ then chốt**:
-     >   1. **Lựa chọn chính thức (Primary):** Chuyển hướng bằng **Android App Links (HTTPS)**:
-     >      ```
-     >      https://socialagent.app/oauth/linkedin/callback?exchange_code={one_time_code}&state={state}
-     >      ```
-     >      *(Android App Links sử dụng file chứng thực số `/.well-known/assetlinks.json` trên domain để OS xác minh chữ ký SHA-256 của file APK, giúp **giảm đáng kể rủi ro** bị ứng dụng khác chặn bắt URL; tuy nhiên hành vi này vẫn phụ thuộc vào phiên bản Android và trạng thái xác minh domain thành công trên thiết bị).*
-     >   2. **Lựa chọn dự phòng (Fallback):** Custom Scheme `com.lttbdd.socialagent://oauth/linkedin/callback?...` (khi domain chưa kịp xác minh hoặc trên thiết bị chưa hỗ trợ đầy đủ App Links).
-     >   3. **Lớp bảo vệ bắt buộc ở cả hai lựa chọn (App-to-BFF PKCE):**
-     >      Cơ chế **PKCE nội bộ (`app_code_verifier` và `app_code_challenge`) là lớp phòng thủ cốt lõi bắt buộc ở CẢ HAI lựa chọn chuyển hướng** (không chỉ riêng cho fallback). Ngay cả khi URL callback bị can thiệp hoặc lộ `exchange_code`, kẻ tấn công vẫn **hoàn toàn không thể đổi mã lấy token** vì thiếu `app_code_verifier` (chỉ tồn tại trong RAM của app thật ở bước 5).
-     
+     > **Nguyên tắc phòng thủ chặn bắt callback (#90):**
+     > - BFF chuyển về HTTPS App Link cố định `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback`; không có fallback custom scheme.
+     > - Android chỉ được xác minh khi `/.well-known/assetlinks.json` khớp package và chứng chỉ ký APK đang cài. Domain verification phụ thuộc thiết bị và cấu hình; phải kiểm tra trạng thái `verified` trước khi chuyển Render.
+     > - App vẫn xác thực phiên chờ và `state`; đổi mã qua HTTPS kèm `code_verifier` tương ứng challenge S256. App Links không thay thế các lớp kiểm tra này.
+     > - Callback đăng ký với LinkedIn vẫn là endpoint BFF `/auth/linkedin/callback`. Không ghi URL chứa mã/token/state vào log.
+
      - Sau khi nhận và lưu trữ tạm thời phiên token từ LinkedIn, máy chủ BFF sinh một mã dùng một lần (**One-Time Exchange Code** / `exchange_code`), có thời gian sống cực ngắn (TTL $\le 60$ giây) gắn liền với `app_code_challenge` của phiên.
      - Server BFF phản hồi HTTP 302 Redirect chuyển hướng trình duyệt về ứng dụng Android qua Android App Links.
   5. **Đổi Token an toàn qua Kênh Bảo mật Back-Channel kèm `code_verifier` & Phân định Lưu trữ:**

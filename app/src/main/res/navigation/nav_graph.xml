@@ -58,15 +58,11 @@
         android:name="com.lttbdd.socialagent.feature.comments.CommentInboxFragment"
         android:label="@string/nav_comments" />
 
+    <!-- Dashboard tăng trưởng (D, F7 — Issue #48). -->
     <fragment
         android:id="@+id/analyticsFragment"
-        android:name="com.lttbdd.socialagent.core.ui.PlaceholderFragment"
-        android:label="@string/nav_analytics">
-        <argument
-            android:name="titleRes"
-            android:defaultValue="@string/nav_analytics"
-            app:argType="reference" />
-    </fragment>
+        android:name="com.lttbdd.socialagent.feature.analytics.AnalyticsDashboardFragment"
+        android:label="@string/nav_analytics" />
 
     <fragment
         android:id="@+id/settingsFragment"

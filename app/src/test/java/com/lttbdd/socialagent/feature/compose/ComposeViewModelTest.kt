@@ -349,4 +349,79 @@ class ComposeViewModelTest {
         viewModel.onTopicChanged("Valid Topic")
         assertNull(viewModel.uiState.value.formState.topicError)
     }
+
+    @Test
+    fun `voice transcript fills empty topic, updates validation, persists to SavedStateHandle, and does not auto-submit`() =
+        runTest {
+            val observed = mutableListOf<ComposeEvent>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.events.toList(observed)
+            }
+
+            viewModel.onTopicFocusLost()
+            assertEquals(R.string.compose_topic_error, viewModel.uiState.value.formState.topicError)
+
+            viewModel.onGoalChanged("Chia sẻ kiến thức")
+            viewModel.onAudienceChanged("Lập trình viên Android")
+            viewModel.onToneChanged("professional")
+            viewModel.onChannelToggled(ChannelType.LINKEDIN, true)
+            assertFalse(viewModel.uiState.value.formState.isFormValid)
+
+            viewModel.onVoiceTopicRecognized("  Xu hướng Kotlin 2026  ")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("Xu hướng Kotlin 2026", state.formState.topic)
+            assertNull(state.formState.topicError)
+            assertTrue(state.formState.isFormValid)
+            assertNull(state.submittedBrief)
+            assertFalse(state.isSubmitting)
+            assertTrue(observed.isEmpty())
+
+            val restoredViewModel = ComposeViewModel(savedStateHandle)
+            assertEquals("Xu hướng Kotlin 2026", restoredViewModel.uiState.value.formState.topic)
+            assertTrue(restoredViewModel.uiState.value.formState.isFormValid)
+        }
+
+    @Test
+    fun `voice transcript appends to existing topic with single space without overwriting`() {
+        viewModel.onTopicChanged("Giới thiệu tính năng mới  ")
+
+        viewModel.onVoiceTopicRecognized("  bằng giọng nói ")
+
+        assertEquals(
+            "Giới thiệu tính năng mới bằng giọng nói",
+            viewModel.uiState.value.formState.topic,
+        )
+        assertNull(viewModel.uiState.value.formState.topicError)
+    }
+
+    @Test
+    fun `blank or null voice transcript keeps existing topic and error state unchanged`() {
+        viewModel.onVoiceTopicRecognized(null)
+        viewModel.onVoiceTopicRecognized("   ")
+        assertEquals("", viewModel.uiState.value.formState.topic)
+        assertNull(viewModel.uiState.value.formState.topicError)
+
+        viewModel.onTopicChanged("Chủ đề hiện tại")
+        viewModel.onVoiceTopicRecognized("")
+        viewModel.onVoiceTopicRecognized("   ")
+        assertEquals("Chủ đề hiện tại", viewModel.uiState.value.formState.topic)
+    }
+
+    @Test
+    fun `voice transcript is ignored while submitting`() {
+        viewModel.onTopicChanged("Topic A")
+        viewModel.onGoalChanged("Goal A")
+        viewModel.onAudienceChanged("Audience A")
+        viewModel.onToneChanged("professional")
+        viewModel.onChannelToggled(ChannelType.FACEBOOK, true)
+
+        viewModel.onSubmit()
+        assertTrue(viewModel.uiState.value.isSubmitting)
+
+        viewModel.onVoiceTopicRecognized("nội dung thêm vào khi đang gửi")
+
+        assertEquals("Topic A", viewModel.uiState.value.formState.topic)
+    }
 }

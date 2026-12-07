@@ -249,6 +249,10 @@
     <string name="compose_channel_linkedin">LinkedIn</string>
     <string name="action_continue">Continue</string>
     <string name="compose_submit_success">Brief validated.</string>
+    <string name="compose_voice_input_cd">Speak topic</string>
+    <string name="compose_voice_prompt">Speak your post topic…</string>
+    <string name="compose_voice_unavailable">Voice input is not available on this device. Please type your topic using the keyboard.</string>
+    <string name="compose_voice_no_match">No speech was recognized. Please try again.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Professional</string>

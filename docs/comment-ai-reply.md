@@ -37,6 +37,18 @@ App tự xin kèm `r_member_social_feed` vì cần GET comment cha trước POST
 - Cấu hình chỉ là yêu cầu OAuth. Kho tài khoản vẫn lưu scope thực tế BFF trả về, không lấy danh sách cấu hình làm bằng chứng quyền được cấp.
 - Không thêm endpoint/secret, không thay đổi ngoại lệ BFF #88. Backend ở repo riêng chưa được kiểm thử ở đây. Quyền Member có thể bị LinkedIn giới hạn; phải có phê duyệt phù hợp trước khi bật.
 
+## Điều chỉnh theo review PR #134
+
+- CI, SSE deadline (120 giây) và HTTP read timeout (60 giây) giữ nguyên cấu hình `main`; không tăng timeout chung cho viết bài, fallback hoặc ngân sách.
+- Riêng `CommentReplyRepository.suggest()` có deadline 120 giây bao gồm toàn bộ lượt soạn và fallback. Hết thời gian thì hủy nguồn, bỏ nội dung trả về dở và giữ bản soạn của người dùng. Đây là giới hạn của F6, không phải số liệu đo hiệu năng API thật.
+- Lỗi AI được chuyển ở adapter DI sang mã F6 an toàn: cấu hình/key, xác thực, rate limit, timeout, mạng, nội dung bị chặn và ngân sách ngày/tháng/không đọc được ngân sách. Demo báo rõ cần tắt Demo trước khi soạn cho bình luận thật. Không hiển thị exception/body gốc.
+- Ngôn ngữ mặc định theo bình luận, không theo locale giao diện. Người dùng có thể chọn VI/EN; lựa chọn được giữ trong ViewModel và khóa khi đang xử lý.
+- Đồng bộ LinkedIn sử dụng cùng `LinkedInCommentPermissions.canRead()` như màn năng lực; tài khoản Organization không được gọi API bình luận trong luồng Member hiện tại.
+
+### Giới hạn khi merge #134 độc lập
+
+#134 không có biên nhận `UNKNOWN` bền vững sau POST timeout. Mạng xã hội có thể đã nhận reply dù app chưa nhận được phản hồi; người dùng gửi thủ công lần nữa có thể tạo reply trùng. Không đánh dấu cơ chế chống gửi trùng sau timeout là hoàn thành chỉ dựa trên #134. Cần tích hợp luồng biên nhận/đối soát của PR #135 (#45) để có khóa bền vững; việc tăng timeout không thay thế cơ chế này. Khi kiểm thử riêng #134, phải kiểm tra bình luận gốc trên mạng xã hội trước khi gửi lại. Nội dung này cần được giữ rõ trong mô tả PR/release nếu #134 merge trước #135.
+
 ## Kiểm thử thật còn cần làm
 
 1. Chạy build, unit test, lint trên đúng commit mới; lưu link run/check và report số passed/failed/skipped.

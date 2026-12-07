@@ -16,6 +16,9 @@ import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.fake.FakeLlmClient
 import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
 import java.io.IOException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -39,6 +42,7 @@ class CommentReplyRepositoryTest {
     private val requests = mutableListOf<ChatRequest>()
     private var aiText = "Suggested reply"
     private var aiFailure: Exception? = null
+    private var aiGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     private var sendFailure: Exception? = null
     private var post = "Full original post"
     private var bound: Comment? = null
@@ -180,11 +184,35 @@ class CommentReplyRepositoryTest {
         assertEquals(1, sent.size)
     }
 
+    @Test fun autoLanguageMatchesCommentRatherThanAppLocale() = runTest {
+        val vietnamese = comment.copy(text = "Bài viết hay quá!")
+        repository().suggest(vietnamese, post, ReplyTone.FRIENDLY, "auto")
+        val system = requests.single().messages.single { it.role == ChatRole.SYSTEM }.content
+        assertTrue(system.contains("language of the comment"))
+        assertFalse(system.contains("Reply language: English"))
+        assertTrue(sent.isEmpty())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun wholeReplyDraftTimesOutWithoutReturningPartialContent() = runTest {
+        aiGate = kotlinx.coroutines.CompletableDeferred()
+        val result = async {
+            runCatching { repository().suggest(comment, post, ReplyTone.FRIENDLY, "auto") }
+        }
+        runCurrent()
+        advanceTimeBy(120_001)
+        runCurrent()
+        val error = result.await().exceptionOrNull() as CommentReplyException
+        assertEquals(ReplyFailure.AI_TIMEOUT, error.failure)
+        assertTrue(sent.isEmpty())
+    }
+
     private fun repository(): CommentReplyRepository {
         val llm = object : LlmClient by FakeLlmClient() {
             override fun streamChat(request: ChatRequest): Flow<ChatChunk> = flow {
                 requests += request
                 emit(ChatChunk(aiText.take(3)))
+                aiGate?.await()
                 aiFailure?.let { throw it }
                 emit(ChatChunk(aiText.drop(3)))
             }

@@ -20,7 +20,7 @@ fun interface SseTransport {
 /** OkHttp ghép frame SSE nhiều dòng; awaitClose hủy cả kết nối khi collector kết thúc. */
 class OkHttpSseTransport(
     private val factory: EventSource.Factory,
-    private val streamTimeoutMillis: Long = 180_000,
+    private val streamTimeoutMillis: Long = 120_000,
 ) : SseTransport {
     init {
         require(streamTimeoutMillis > 0)

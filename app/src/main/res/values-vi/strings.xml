@@ -685,4 +685,11 @@
     <string name="channel_status_linkedin_comment_reconnect">Kết nối lại để xin quyền đọc/ghi bình luận đã cấu hình. Chỉ gửi qua API sau khi LinkedIn cấp đủ quyền trong token mới.</string>
     <string name="cap_li_reply_admin_setup">Bản build này chưa cấu hình quyền reply API. Quản trị viên cần cấu hình scope bình luận Member đã được duyệt và build lại app trước. Sau đó hãy kết nối lại để xin quyền. Hiện tại, trả lời thủ công trên LinkedIn.</string>
     <string name="cap_li_reply_member_only">Luồng kết nối hiện tại chỉ hỗ trợ trả lời với tư cách LinkedIn Member. Trả lời bằng Organization cần luồng kết nối Organization riêng. Hiện tại, hãy trả lời thủ công trên LinkedIn.</string>
+    <string name="comment_reply_language">Ngôn ngữ trả lời</string>
+    <string name="comment_reply_language_comment">Theo ngôn ngữ bình luận</string>
+    <string name="comment_reply_language_vi">Tiếng Việt</string>
+    <string name="comment_reply_language_en">Tiếng Anh</string>
+    <string name="comment_reply_ai_demo">Chế độ Demo dùng nội dung mẫu. Hãy tắt Demo để yêu cầu AI gợi ý cho bình luận thật.</string>
+    <string name="comment_reply_ai_configuration">Hãy kiểm tra nhà cung cấp LLM, model và API key đã chọn trong Cài đặt.</string>
+    <string name="comment_reply_ai_permission">Tài khoản hoặc project LLM chưa có quyền sử dụng model hoặc tài nguyên này. Hãy kiểm tra quyền với nhà cung cấp hoặc chọn model khác được phép sử dụng.</string>
 </resources>

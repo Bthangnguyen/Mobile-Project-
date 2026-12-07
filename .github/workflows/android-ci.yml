@@ -3,7 +3,7 @@ name: Android CI
 on:
   pull_request:
   push:
-    branches: [main, feat/44-ai-comment-replies]
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -41,12 +41,9 @@ jobs:
         run: ./gradlew lintDebug
 
       - name: Upload reports
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: reports
-          path: |
-            app/build/reports/
-            app/build/test-results/
-          if-no-files-found: ignore
+          path: app/build/reports/
 

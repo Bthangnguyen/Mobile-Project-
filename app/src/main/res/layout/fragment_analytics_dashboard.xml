@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/swipeRefreshDashboard"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollDashboard"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/screen_padding">
+
+            <com.lttbdd.socialagent.core.ui.components.AppLoading
+                android:id="@+id/loadingIndicator"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:indeterminate="true" />
+
+            <LinearLayout
+                android:id="@+id/layoutLoadError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.lttbdd.socialagent.core.ui.components.AppEmptyState
+                    android:id="@+id/emptyStateError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <com.lttbdd.socialagent.core.ui.components.PrimaryButton
+                    android:id="@+id/btnRetryLoad"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_small"
+                    android:text="@string/dashboard_action_retry" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/contentContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Tiêu đề + nút Làm mới -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tvDashboardTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/dashboard_title"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Headline" />
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tvLastUpdated"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                            android:textColor="@color/brand_on_surface_variant" />
+                    </LinearLayout>
+
+                    <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                        android:id="@+id/btnRefresh"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/dashboard_action_refresh" />
+                </LinearLayout>
+
+                <!-- Bộ lọc kênh -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chipGroupChannelFilter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_small"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipChannelAll"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="@string/dashboard_filter_all_channels" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipChannelFacebook"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/compose_channel_facebook" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipChannelLinkedIn"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/compose_channel_linkedin" />
+                </com.google.android.material.chip.ChipGroup>
+
+                <!-- Bộ lọc khoảng thời gian -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chipGroupPeriod"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_xsmall"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipPeriod4Weeks"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/dashboard_period_4_weeks" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipPeriod8Weeks"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="@string/dashboard_period_8_weeks" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipPeriod12Weeks"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/dashboard_period_12_weeks" />
+                </com.google.android.material.chip.ChipGroup>
+
+                <!-- Trạng thái trống khi chưa có snapshot nào -->
+                <com.lttbdd.socialagent.core.ui.components.AppEmptyState
+                    android:id="@+id/emptyStateNoData"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing"
+                    android:visibility="gone" />
+
+                <!-- Nội dung Dashboard khi có dữ liệu -->
+                <LinearLayout
+                    android:id="@+id/dashboardSectionsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- Thẻ KPI tóm tắt -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <com.lttbdd.socialagent.core.ui.components.AppCard
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/component_spacing_xsmall"
+                            android:layout_weight="1">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="@dimen/component_spacing_small">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/dashboard_kpi_followers"
+                                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tvKpiFollowersValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textAppearance="@style/TextAppearance.SocialAgent.Headline" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tvKpiFollowersDelta"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+                            </LinearLayout>
+                        </com.lttbdd.socialagent.core.ui.components.AppCard>
+
+                        <com.lttbdd.socialagent.core.ui.components.AppCard
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/component_spacing_xsmall"
+                            android:layout_weight="1">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="@dimen/component_spacing_small">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/dashboard_kpi_engagement"
+                                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tvKpiEngagementValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textAppearance="@style/TextAppearance.SocialAgent.Headline" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tvKpiEngagementRate"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+                            </LinearLayout>
+                        </com.lttbdd.socialagent.core.ui.components.AppCard>
+                    </LinearLayout>
+
+                    <!-- 1. Follower theo thời gian -->
+                    <com.lttbdd.socialagent.core.ui.components.AppCard
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="@dimen/component_spacing_small">
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvFollowersSectionTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/dashboard_section_followers"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvFollowersLegend"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                                android:textColor="@color/brand_on_surface_variant" />
+
+                            <com.lttbdd.socialagent.feature.analytics.FollowerLineChartView
+                                android:id="@+id/chartFollowers"
+                                android:layout_width="match_parent"
+                                android:layout_height="180dp"
+                                android:layout_marginTop="@dimen/component_spacing_small" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvFollowersEmpty"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/component_spacing_small"
+                                android:text="@string/dashboard_followers_empty"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.lttbdd.socialagent.core.ui.components.AppCard>
+
+                    <!-- 2. Tương tác theo tuần -->
+                    <com.lttbdd.socialagent.core.ui.components.AppCard
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="@dimen/component_spacing_small">
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvWeeklySectionTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/dashboard_section_weekly_engagement"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvWeeklySubtitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/dashboard_weekly_legend"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                                android:textColor="@color/brand_on_surface_variant" />
+
+                            <com.lttbdd.socialagent.feature.analytics.WeeklyEngagementBarChartView
+                                android:id="@+id/chartWeeklyEngagement"
+                                android:layout_width="match_parent"
+                                android:layout_height="180dp"
+                                android:layout_marginTop="@dimen/component_spacing_small" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvWeeklyEmpty"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/component_spacing_small"
+                                android:text="@string/dashboard_weekly_empty"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.lttbdd.socialagent.core.ui.components.AppCard>
+
+                    <!-- 3. Top bài viết -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tvTopPostsTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/dashboard_section_top_posts"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupTopPostSort"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/component_spacing_xsmall"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipSortEngagement"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/dashboard_sort_by_engagement" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipSortRate"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/dashboard_sort_by_rate" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvTopPosts"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/component_spacing_xsmall"
+                            android:nestedScrollingEnabled="false" />
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tvTopPostsEmpty"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/component_spacing_xsmall"
+                            android:text="@string/dashboard_top_posts_empty"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <!-- 4. So sánh các kênh -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/component_spacing"
+                        android:layout_marginBottom="@dimen/component_spacing_large"
+                        android:orientation="vertical">
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tvComparisonTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/dashboard_section_channel_comparison"
+                            android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+                        <LinearLayout
+                            android:id="@+id/containerChannelComparisons"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/component_spacing_small"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>

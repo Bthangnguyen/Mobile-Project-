@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.LlmProvider
@@ -26,8 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Migration 3 → 4 (#74), rồi tiếp 4 → 5 (#94): dựng DB version 3 đúng theo `app/schemas/.../3.json` rồi mở bằng
- * Room hiện tại (version 5). Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
+ * Migration 3 → 4 (#74), 4 → 5 (#94), 5 → 6 (#47): dựng DB cũ đúng theo `app/schemas/.../<version>.json` rồi mở bằng
+ * Room hiện tại (version 6). Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
  * Chuỗi 1 → mới nhất đã được [PostRetryAfterMigrationTest] chạy qua vì test đó mở DB version 1 bằng Room hiện tại.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -63,7 +64,7 @@ class AppDatabaseMigrationTest {
             assertEquals(3, cursor.getInt(1))
         }
         assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
-        assertEquals(5, db.openHelper.writableDatabase.version)
+        assertEquals(6, db.openHelper.writableDatabase.version)
 
         val usage = LlmUsageEntity(
             id = "u1",
@@ -78,6 +79,26 @@ class AppDatabaseMigrationTest {
         )
         db.llmUsageDao().insert(usage)
         assertEquals(listOf(usage), db.llmUsageDao().observeBetween(0, 2_000).first())
+    }
+
+    @Test
+    fun `migrating from version 5 keeps existing data and adds the follower table`() = runTest {
+        createDatabase(version = 5)
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+            .also { room = it }
+
+        db.openHelper.writableDatabase.query("SELECT text FROM drafts WHERE id = 'd1'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Bản nháp trước khi nâng cấp", cursor.getString(0))
+        }
+        assertEquals(6, db.openHelper.writableDatabase.version)
+
+        val followers = FollowerSnapshotEntity(id = 1, channel = ChannelType.LINKEDIN, followers = 42, capturedAtMillis = 1_000)
+        db.metricsDao().insertFollowers(followers)
+        assertEquals(listOf(followers), db.metricsDao().observeFollowerHistory(ChannelType.LINKEDIN).first())
     }
 
     /** Dựng DB đúng schema [version] từ file JSON Room đã commit, kèm dữ liệu của người dùng trước khi nâng cấp. */

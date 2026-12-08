@@ -648,4 +648,10 @@
     <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
     <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
     <string name="preview_action_cancel">Hủy</string>
+    <string name="comment_category_question">Câu hỏi</string>
+    <string name="comment_category_praise">Khen</string>
+    <string name="comment_category_feedback">Góp ý</string>
+    <string name="comment_category_negative">Tiêu cực</string>
+    <string name="comment_category_spam">Spam</string>
+    <string name="comment_category_unclassified">Chưa phân loại</string>
 </resources>

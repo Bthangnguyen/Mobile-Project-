@@ -60,7 +60,7 @@ class RoutingLlmClientUsageTest {
     fun `comment classification is recorded under its own task`() = runTest {
         settings.set(LlmTask.CLASSIFY_COMMENT, LlmModelConfiguration(LlmProvider.GEMINI, "gemini-2.5-flash-lite"))
         val adapter = ScriptedAdapter(LlmProvider.GEMINI) {
-            emit(ChatChunk("PRAISE"))
+            emit(ChatChunk("""{"category":"PRAISE"}"""))
             emit(ChatChunk("", TokenUsage(30, 1, Double.NaN)))
         }
         val client = RoutingLlmClient(settings, keys, setOf(adapter), recorder)

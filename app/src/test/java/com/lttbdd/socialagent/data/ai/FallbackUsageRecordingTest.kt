@@ -90,6 +90,7 @@ class FallbackUsageRecordingTest {
 
     @Test
     fun `classifying a comment that switched is recorded under its own task with the backup model`() = runTest {
+        openAi.reply = """{"category":"QUESTION"}"""
         gemini.failure = LlmFailure.RATE_LIMIT
 
         assertEquals(CommentCategory.QUESTION, client.classifyComment(comment))
@@ -245,7 +246,7 @@ class FallbackUsageRecordingTest {
     /** Adapter giả: lỗi trước chunk đầu khi [failure] được đặt, ngược lại trả [reply] kèm usage cuối. */
     private class FakeAdapter(
         override val provider: LlmProvider,
-        private val reply: String,
+        var reply: String,
         private val usage: TokenUsage,
     ) : ProviderAdapter {
         var calls = 0

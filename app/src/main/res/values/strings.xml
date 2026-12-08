@@ -657,4 +657,10 @@
     <string name="preview_rewrite_success">Paragraph updated. Please review and approve again before publishing.</string>
     <string name="preview_rewrite_failed">Could not rewrite the paragraph. Your existing text was kept.</string>
     <string name="preview_action_cancel">Cancel</string>
+    <string name="comment_category_question">Question</string>
+    <string name="comment_category_praise">Praise</string>
+    <string name="comment_category_feedback">Feedback</string>
+    <string name="comment_category_negative">Negative</string>
+    <string name="comment_category_spam">Spam</string>
+    <string name="comment_category_unclassified">Unclassified</string>
 </resources>

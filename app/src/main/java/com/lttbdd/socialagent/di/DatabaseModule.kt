@@ -3,6 +3,7 @@ package com.lttbdd.socialagent.di
 import android.content.Context
 import androidx.room.Room
 import com.lttbdd.socialagent.core.database.AppDatabase
+import com.lttbdd.socialagent.core.database.dao.CommentClassificationDao
 import com.lttbdd.socialagent.core.database.dao.CommentDao
 import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
@@ -33,6 +34,9 @@ object DatabaseModule {
 
     @Provides
     fun commentDao(db: AppDatabase): CommentDao = db.commentDao()
+
+    @Provides
+    fun commentClassificationDao(db: AppDatabase): CommentClassificationDao = db.commentClassificationDao()
 
     @Provides
     fun metricsDao(db: AppDatabase): MetricsDao = db.metricsDao()

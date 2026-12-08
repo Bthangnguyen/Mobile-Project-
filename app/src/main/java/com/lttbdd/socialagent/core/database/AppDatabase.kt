@@ -4,6 +4,7 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.lttbdd.socialagent.core.database.dao.ChannelCleanupDao
+import com.lttbdd.socialagent.core.database.dao.CommentClassificationDao
 import com.lttbdd.socialagent.core.database.dao.CommentDao
 import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
@@ -50,6 +51,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun draftDao(): DraftDao
     abstract fun postDao(): PostDao
     abstract fun commentDao(): CommentDao
+
+    /** Không đổi schema: chỉ là DAO mới trên bảng `comments` (#43). */
+    abstract fun commentClassificationDao(): CommentClassificationDao
     abstract fun metricsDao(): MetricsDao
     abstract fun llmUsageDao(): LlmUsageDao
 

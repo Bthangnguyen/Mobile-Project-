@@ -17,6 +17,19 @@ import com.lttbdd.socialagent.core.model.PublishResult
 import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.EnqueueResult
 import com.lttbdd.socialagent.core.social.SocialChannelClient
+import com.lttbdd.socialagent.data.model.OAuthToken
+import com.lttbdd.socialagent.data.demo.DemoModeStore
+import com.lttbdd.socialagent.data.demo.DemoPublishKeyFactory
+import com.lttbdd.socialagent.data.demo.DemoPublishingClient
+import com.lttbdd.socialagent.data.repository.LocalChannelDataCleanup
+import com.lttbdd.socialagent.data.social.PublishJournal
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import java.io.IOException
+import com.lttbdd.socialagent.data.social.PublishDestinations
+import com.lttbdd.socialagent.data.social.PublishingAccounts
+import com.lttbdd.socialagent.data.social.checkPublishHttpStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -69,7 +82,12 @@ class PublishQueueRepositoryTest {
     private fun repository(
         postDao: PostDao = db.postDao(),
         clients: Set<SocialChannelClient> = setOf(facebook),
-    ) = PublishQueueRepository(db, postDao, db.draftDao(), clients, scheduler) { nowMillis }
+        keyFactory: PublishKeyFactory? = null,
+    ) = if (keyFactory == null) {
+        PublishQueueRepository(db, postDao, db.draftDao(), clients, scheduler) { nowMillis }
+    } else {
+        PublishQueueRepository(db, postDao, db.draftDao(), clients, scheduler, keyFactory) { nowMillis }
+    }
 
     private suspend fun saveDraft(
         id: String = "d1",
@@ -95,6 +113,119 @@ class PublishQueueRepositoryTest {
     private suspend fun queuedId(repo: PublishQueueRepository, draftId: String = "d1") =
         (repo.enqueue(draftId) as EnqueueResult.Queued).postId
 
+    @Test
+    fun `legacy UUID task stops for destination confirmation and explicit retry creates bound key`() = runTest {
+        saveDraft()
+        val id = queuedId(repository())
+        val legacyKey = post(id).idempotencyKey
+        val destinations = PublishDestinations(PublishingAccounts {
+            listOf("123" to OAuthToken("test-page", null, "pages_manage_posts", isFacebookProfile = false))
+        })
+        val demo = object : DemoModeStore {
+            override fun observe() = flowOf(false)
+            override suspend fun setEnabled(enabled: Boolean) = Unit
+        }
+        val repo = repository(keyFactory = DemoPublishKeyFactory(demo, destinations))
+
+        assertEquals(1, repo.processQueue().failed)
+        assertEquals(0, facebook.calls)
+        assertEquals(PublishQueueRepository.REASON_DESTINATION_REQUIRED, post(id).errorMessage)
+        assertEquals(legacyKey, post(id).idempotencyKey)
+        val newId = queuedId(repo)
+        assertTrue(post(newId).idempotencyKey.startsWith("v1:"))
+        assertEquals(1, repo.processQueue().published)
+        assertEquals(1, facebook.calls)
+    }
+
+    @Test
+    fun `account storage failure returns destination required without a post or scheduled work`() = runTest {
+        saveDraft()
+        val repo = repository(keyFactory = PublishKeyFactory { throw IOException("Kho lỗi") })
+
+        assertEquals(EnqueueResult.DestinationRequired, repo.enqueue("d1"))
+        assertTrue(db.postDao().getByDraft("d1").isEmpty())
+        assertEquals(0, scheduler.calls)
+        assertEquals(0, facebook.calls)
+    }
+
+    @Test
+    fun `cancellation during account lookup propagates without a post or scheduled work`() = runTest {
+        saveDraft()
+        val cancelled = CancellationException("Hủy đọc kho")
+        val repo = repository(keyFactory = PublishKeyFactory { throw cancelled })
+
+        assertTrue(runCatching { repo.enqueue("d1") }.exceptionOrNull() === cancelled)
+        assertTrue(db.postDao().getByDraft("d1").isEmpty())
+        assertEquals(0, scheduler.calls)
+    }
+
+    @Test
+    fun `queued demo stays fake after mode toggle and queue reconstruction`() = runTest {
+        saveDraft()
+        val enabled = MutableStateFlow(true)
+        val demo = object : DemoModeStore {
+            override fun observe() = enabled
+            override suspend fun setEnabled(enabled: Boolean) = Unit
+        }
+        val destinations = PublishDestinations(PublishingAccounts { error("Demo không đọc tài khoản thật") })
+        val factory = DemoPublishKeyFactory(demo, destinations)
+        val id = queuedId(repository(keyFactory = factory))
+        enabled.value = false
+        val client = DemoPublishingClient(facebook, PublishJournal())
+        val restarted = repository(clients = setOf(client), keyFactory = factory)
+
+        assertEquals(1, restarted.processQueue().published)
+        assertEquals(0, facebook.calls)
+        assertEquals(PostStatus.PUBLISHED, post(id).status)
+        assertTrue(post(id).idempotencyKey.startsWith("demo:v1:"))
+    }
+
+    @Test
+    fun `explicit confirmation releases one journal attempt and keeps the destination`() = runTest {
+        saveDraft()
+        val journal = PublishJournal()
+        val client = object : SocialChannelClient by facebook {
+            override suspend fun publish(draft: Draft, idempotencyKey: String) =
+                journal.publish(type, idempotencyKey) { createPost { facebook.publish(draft, idempotencyKey) } }
+        }
+        val repo = PublishQueueRepository(db, db.postDao(), db.draftDao(), setOf(client), scheduler, receipts = journal) { nowMillis }
+        val id = queuedId(repo)
+        facebook.next(SocketTimeoutException())
+        assertEquals(1, repo.processQueue().needsConfirmation)
+        repo.processQueue()
+        assertEquals(1, facebook.calls)
+        assertTrue(repo.requeueAfterUserCheck(id))
+        assertFalse(repo.requeueAfterUserCheck(id))
+        assertEquals(1, repo.processQueue().published)
+        repo.processQueue()
+        assertEquals(listOf(post(id).idempotencyKey, post(id).idempotencyKey), facebook.keys)
+    }
+
+    @Test
+    fun `disconnect forgets receipts only as their posts are deleted`() = runTest {
+        val journal = PublishJournal()
+        val repo = PublishQueueRepository(db, db.postDao(), db.draftDao(), setOf(facebook), scheduler, receipts = journal) { nowMillis }
+        suspend fun seed(id: String, type: ChannelType, status: PostStatus): PostEntity {
+            saveDraft(id, channel = type)
+            val row = post(queuedId(repo, id)).copy(status = status, outcomeUnknown = status == PostStatus.PUBLISHING)
+            db.postDao().update(row)
+            journal.publish(type, row.idempotencyKey) { PublishResult.Success(id, "https://example.com/$id") }
+            return row
+        }
+        suspend fun hasReceipt(row: PostEntity): Boolean =
+            journal.publish(row.channel, row.idempotencyKey) { PublishResult.PermanentError("missing") } is PublishResult.Success
+
+        val finished = seed("done", ChannelType.FACEBOOK, PostStatus.PUBLISHED)
+        val unknown = seed("unknown", ChannelType.FACEBOOK, PostStatus.PUBLISHING)
+        val other = seed("other", ChannelType.LINKEDIN, PostStatus.PUBLISHED)
+        LocalChannelDataCleanup(db, journal).clear(ChannelType.FACEBOOK, "disconnect")
+        assertFalse(hasReceipt(finished))
+        assertTrue(hasReceipt(unknown))
+        assertTrue(repo.confirmPublishedManually(unknown.id))
+        assertFalse(hasReceipt(unknown))
+        assertTrue(hasReceipt(other))
+    }
+
     // ---------- #37: thêm vào hàng đợi ----------
 
     @Test
@@ -110,6 +241,116 @@ class PublishQueueRepositoryTest {
         assertEquals(0, saved.attemptCount)
         assertEquals(1, scheduler.calls)
         assertEquals("Chưa gọi API khi mới bấm đăng", 0, facebook.calls)
+    }
+
+    @Test
+    fun `worker uses original destination key after repository restart`() = runTest {
+        saveDraft()
+        val id = queuedId(repository(keyFactory = PublishKeyFactory { "bound-to-page" }))
+        assertEquals("bound-to-page", post(id).idempotencyKey)
+        assertEquals(0, facebook.calls)
+
+        val result = repository(keyFactory = PublishKeyFactory { error("Không tạo lại khóa khi xử lý hàng đợi") })
+            .processQueue()
+
+        assertEquals(1, result.published)
+        assertEquals(listOf("bound-to-page"), facebook.keys)
+        assertEquals(PostStatus.PUBLISHED, post(id).status)
+    }
+
+    @Test
+    fun `enqueue requires exactly one publishing account for Facebook and LinkedIn`() = runTest {
+        val candidates = mapOf(
+            ChannelType.FACEBOOK to listOf("123", "456").map {
+                it to OAuthToken("test-page", null, "pages_manage_posts", isFacebookProfile = false)
+            },
+            ChannelType.LINKEDIN to listOf("member-1", "member-2").map {
+                it to OAuthToken("test-member", null, "w_member_social")
+            },
+        )
+        for ((channel, connected) in candidates) {
+            val draftId = "draft-${channel.name}"
+            saveDraft(id = draftId, channel = channel)
+            var accounts = connected
+            val destinations = PublishDestinations(PublishingAccounts { accounts })
+            val repo = repository(
+                clients = setOf(ScriptedClient(channel)),
+                keyFactory = PublishKeyFactory(destinations::newKey),
+            )
+            val scheduledBefore = scheduler.calls
+
+            assertEquals(EnqueueResult.DestinationRequired, repo.enqueue(draftId))
+            accounts = emptyList()
+            assertEquals(EnqueueResult.DestinationRequired, repo.enqueue(draftId))
+            assertTrue(db.postDao().getByDraft(draftId).isEmpty())
+            assertEquals(scheduledBefore, scheduler.calls)
+
+            accounts = connected.take(1)
+            val postId = queuedId(repo, draftId)
+            assertEquals(accounts.single(), destinations.resolve(channel, post(postId).idempotencyKey))
+            assertEquals(scheduledBefore + 1, scheduler.calls)
+
+            accounts = connected
+            assertEquals(EnqueueResult.AlreadyActive(postId, PostStatus.QUEUED), repo.enqueue(draftId))
+        }
+    }
+
+    @Test
+    fun `enqueue skips account lookup for missing unapproved active and published drafts`() = runTest {
+        val repo = repository(keyFactory = PublishKeyFactory { error("Không cần đọc tài khoản") })
+        assertEquals(EnqueueResult.DraftNotFound, repo.enqueue("d1"))
+        saveDraft(approved = false)
+        assertEquals(EnqueueResult.NotApproved, repo.enqueue("d1"))
+
+        saveDraft()
+        val postId = queuedId(repository())
+        assertEquals(EnqueueResult.AlreadyActive(postId, PostStatus.QUEUED), repo.enqueue("d1"))
+        db.postDao().update(post(postId).copy(status = PostStatus.PUBLISHED, url = "https://example.test/post"))
+        assertEquals(EnqueueResult.AlreadyPublished(postId, "https://example.test/post"), repo.enqueue("d1"))
+        assertEquals(1, scheduler.calls)
+    }
+
+    @Test
+    fun `enqueue recalculates key when approved draft changes channel during destination lookup`() = runTest {
+        saveDraft()
+        val reads = mutableListOf<ChannelType>()
+        val repo = repository(keyFactory = PublishKeyFactory { channel ->
+            reads += channel
+            if (channel == ChannelType.FACEBOOK) {
+                saveDraft(channel = ChannelType.LINKEDIN)
+                null
+            } else {
+                "linkedin-key"
+            }
+        })
+
+        val queued = post(queuedId(repo))
+        assertEquals(listOf(ChannelType.FACEBOOK, ChannelType.LINKEDIN), reads)
+        assertEquals(ChannelType.LINKEDIN, queued.channel)
+        assertEquals("linkedin-key", queued.idempotencyKey)
+        assertEquals(1, scheduler.calls)
+    }
+
+    @Test
+    fun `enqueue rechecks approval and existing rows after account lookup`() = runTest {
+        saveDraft()
+        val revoked = repository(keyFactory = PublishKeyFactory {
+            saveDraft(approved = false)
+            "old-key"
+        })
+        assertEquals(EnqueueResult.NotApproved, revoked.enqueue("d1"))
+        assertTrue(db.postDao().getByDraft("d1").isEmpty())
+
+        saveDraft()
+        var queuedByOtherCaller = ""
+        val concurrent = repository(keyFactory = PublishKeyFactory {
+            queuedByOtherCaller = queuedId(repository())
+            null
+        })
+        val result = concurrent.enqueue("d1")
+        assertEquals(EnqueueResult.AlreadyActive(queuedByOtherCaller, PostStatus.QUEUED), result)
+        assertEquals(1, db.postDao().getByDraft("d1").size)
+        assertEquals(1, scheduler.calls)
     }
 
     @Test
@@ -299,6 +540,24 @@ class PublishQueueRepositoryTest {
         assertTrue(pending.outcomeUnknown)
         assertEquals("outcome_unknown (SocketTimeoutException)", pending.errorMessage)
         assertTrue(repo.enqueue("d1") is EnqueueResult.AlreadyActive)
+    }
+
+    @Test
+    fun `server error waits for confirmation without scheduling another post`() = runTest {
+        saveDraft()
+        val repo = repository()
+        val id = queuedId(repo)
+        val failure = runCatching { checkPublishHttpStatus(503, "3", nowMillis) }.exceptionOrNull()
+        facebook.next(checkNotNull(failure))
+
+        assertEquals(1, repo.processQueue().needsConfirmation)
+        assertEquals(PostStatus.PUBLISHING, post(id).status)
+        assertTrue(post(id).outcomeUnknown)
+        assertNull(post(id).nextAttemptAtMillis)
+        nowMillis += 3_000
+        assertFalse(repo.processQueue().shouldRetry)
+        assertEquals(1, facebook.calls)
+        assertEquals(1, scheduler.calls)
     }
 
     @Test

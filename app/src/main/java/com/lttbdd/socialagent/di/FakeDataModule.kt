@@ -1,30 +1,16 @@
 package com.lttbdd.socialagent.di
 
-import com.lttbdd.socialagent.core.model.ChannelType
-import com.lttbdd.socialagent.core.social.SocialChannelClient
-import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
 import dagger.Module
-import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dagger.multibindings.IntoSet
-import javax.inject.Singleton
 
 /**
  * Gắn các bản Fake vào hợp đồng trong core/.
  * Khi có implementation thật, chủ mảng thay đúng hàm @Provides của mình — code gọi không phải sửa.
+ *
+ * Hiện mọi hợp đồng đã có bản thật: `ContentAgent` ở [ContentAgentModule] (#121),
+ * `SocialChannelClient` ở [SocialPublishingModule] (#110). Các bản Fake vẫn giữ trong `data/fake/` cho test.
  */
 @Module
 @InstallIn(SingletonComponent::class)
-object FakeDataModule {
-
-    @Provides
-    @IntoSet
-    @Singleton
-    fun facebookClient(): SocialChannelClient = FakeSocialChannelClient(ChannelType.FACEBOOK)
-
-    @Provides
-    @IntoSet
-    @Singleton
-    fun linkedInClient(): SocialChannelClient = FakeSocialChannelClient(ChannelType.LINKEDIN)
-}
+object FakeDataModule

@@ -432,6 +432,7 @@
     <string name="publish_error_not_approved">Bản nháp đã bị sửa sau khi duyệt. Hãy duyệt lại trước khi đăng.</string>
     <string name="publish_error_channel_not_supported">Chưa hỗ trợ đăng bài lên kênh này.</string>
     <string name="publish_error_storage">Không ghi được vào bộ nhớ máy.</string>
+    <string name="publish_error_destination_required">Bài chờ từ phiên bản cũ chưa gắn tài khoản đích. Hãy kiểm tra bài chưa được đăng, xác nhận tài khoản đang kết nối rồi bấm Thử lại để xếp hàng lại.</string>
     <string name="publish_error_unknown">Kênh báo lỗi khi đăng bài.</string>
     <string name="publish_status_action_failed">Không cập nhật được hàng đợi đăng bài. Vui lòng thử lại.</string>
     <string name="publish_status_some_destinations_required">Một số bản nháp chưa được xếp hàng. Hãy kết nối đúng một tài khoản đủ điều kiện cho mỗi kênh rồi thử lại. LinkedIn chỉ hỗ trợ đăng bằng tài khoản thành viên; chưa hỗ trợ tài khoản tổ chức.</string>

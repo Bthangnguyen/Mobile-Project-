@@ -71,6 +71,8 @@ class BoundCommentReplyGatewayTest {
             token.copy(scope = "pages_read_engagement"),
             token.copy(isFacebookProfile = true),
             token.copy(pageTasks = listOf("CREATE_CONTENT")),
+            token.copy(pageTasks = listOf("MODERATE")),
+            token.copy(pageTasks = emptyList()),
         )) {
             accounts.tokens[owner] = invalid
             assertTrue(runCatching { client.reply(facebook.id, "Reply") }.isFailure)

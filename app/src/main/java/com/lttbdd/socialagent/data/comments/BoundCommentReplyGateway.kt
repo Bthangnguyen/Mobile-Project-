@@ -83,7 +83,7 @@ internal class BoundCommentReplyGateway(
                 ) throw CommentReplyException(ReplyFailure.HANDED_OFF)
                 if (owner.type == ChannelType.FACEBOOK &&
                     ("pages_manage_engagement" !in token.scope.orEmpty().split(Regex("[,\\s]+")) ||
-                        (token.pageTasks != null && "MODERATE" !in token.pageTasks))
+                        (token.pageTasks != null && !token.pageTasks.containsAll(FACEBOOK_REPLY_TASKS)))
                 ) throw CommentReplyException(ReplyFailure.PERMISSION)
             }
             val actor = if (owner.type == ChannelType.LINKEDIN) {
@@ -95,6 +95,8 @@ internal class BoundCommentReplyGateway(
     }
 
     private companion object {
+        // Cùng policy với ChannelCapabilityEvaluator; null là chưa biết, danh sách rỗng là thiếu task.
+        val FACEBOOK_REPLY_TASKS = setOf("MODERATE", "CREATE_CONTENT")
         val FACEBOOK_POST = Regex("[0-9]+(?:_[0-9]+)?")
         val LINKEDIN_POST = Regex("urn:li:(?:share|ugcPost|activity):[0-9]+")
         val NONCE = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")

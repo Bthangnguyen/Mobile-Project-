@@ -19,13 +19,21 @@ object VoiceTopicInput {
         ContentLanguage.EN -> LOCALE_EN
     }
 
-    /** Tạo [Intent] gọi dịch vụ nhận dạng giọng nói mặc định của hệ thống. */
+    /**
+     * Tạo [Intent] gọi dịch vụ nhận dạng giọng nói mặc định của hệ thống.
+     *
+     * App không tự ghi âm, lưu trữ hay gửi bản ghi âm lên server riêng/LLM; việc xử lý âm thanh
+     * do dịch vụ nhận dạng hệ thống đảm nhiệm. Đặt [RecognizerIntent.EXTRA_PREFER_OFFLINE] = `true`
+     * để ưu tiên nhận dạng ngoại tuyến khi thiết bị có sẵn gói ngôn ngữ (theo tài liệu Android,
+     * dịch vụ hệ thống vẫn có thể bỏ qua cờ này theo cấu hình/chính sách của hệ điều hành).
+     */
     fun createRecognizerIntent(language: ContentLanguage, prompt: String): Intent {
         val languageTag = languageTagFor(language)
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
         }
     }

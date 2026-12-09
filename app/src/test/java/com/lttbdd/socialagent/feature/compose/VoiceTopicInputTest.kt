@@ -5,6 +5,7 @@ import android.speech.RecognizerIntent
 import com.lttbdd.socialagent.core.model.ContentLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +34,7 @@ class VoiceTopicInputTest {
         )
         assertEquals("vi-VN", viIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
         assertEquals("vi-VN", viIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE))
+        assertTrue(viIntent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
         assertEquals("Hãy nói chủ đề", viIntent.getStringExtra(RecognizerIntent.EXTRA_PROMPT))
 
         val enIntent = VoiceTopicInput.createRecognizerIntent(
@@ -41,6 +43,7 @@ class VoiceTopicInputTest {
         )
         assertEquals("en-US", enIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
         assertEquals("en-US", enIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE))
+        assertTrue(enIntent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
         assertEquals("Speak your topic", enIntent.getStringExtra(RecognizerIntent.EXTRA_PROMPT))
     }
 

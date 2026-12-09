@@ -71,7 +71,7 @@ Khi merge #47, nếu có xung đột ở fetchMetrics, giữ implementation th�
 
 ## Kiểm thử
 
-Kết quả chạy tại môi trường tạo patch: **104 test JVM PASS** (gồm hồi quy đăng bài và policy/OAuth cũ) và **3 test tương thích source #47/#48 PASS**. Đây không phải kết quả Gradle Android build hoặc API thật.
+Kết quả chạy tại môi trường tạo patch: **114 test JVM PASS** (gồm hồi quy đăng bài và policy/OAuth cũ) và **3 test tương thích source #47/#48 PASS**. Đây không phải kết quả Gradle Android build hoặc API thật.
 
 - Unit test Fake/Interceptor: parser từng kênh, 0/thiếu/sai kiểu, đúng owner/post, quyền/token hết hạn, lỗi HTTP, cùng phạm vi, BigDecimal/số lớn, Room/cache, ViewModel/loading/lỗi, OAuth scopes và capability.
 - Standalone JVM: chạy các class production liên quan cùng test mới và SocialPublishClientsTest cũ. Các phụ thuộc Android storage/constant được thay bằng fixture trong harness; kết quả không thay thế Android build hoặc Hilt/resource processing.
@@ -110,3 +110,10 @@ Nguồn bổ sung cho mã lỗi: https://developers.facebook.com/docs/graph-api/
 - Thêm TEMPORARILY_BLOCKED riêng cho Graph error 368, ưu tiên mã lỗi cụ thể hơn HTTP chung; không gộp với INVALID_RESPONSE/RATE_LIMIT. UI hiển thị lý do chính sách bằng EN/VI, giữ reading/thời điểm cũ và cho người dùng thử lại sau; không tự retry.
 - Làm rõ công thức engagement chuẩn hóa của ứng dụng trong KDoc, tài liệu và màn hình. Không thêm request LINK_CLICKS hoặc thay đổi hợp đồng core/Room của #47/#48.
 - Thêm test 368 với HTTP 200/400/403/429, giới hạn mapping vào Facebook và ViewModel giữ cache rồi khôi phục sau khi người dùng refresh.
+
+## Bản sửa CI trên `565479d`
+
+- Tái hiện hai assertion fail trong `ChannelCapabilityEvaluatorTasksTest`: test cũ đòi ANALYZE cho Post counters trong khi #46 chỉ kiểm tra pages_read_engagement ở local. Bộ JVM trước gồm 104 test chưa chạy class Tasks và Scope nên bỏ sót xung đột này.
+- Cập nhật kỳ vọng và tên test theo endpoint Post fields, bổ sung kiểm tra pages_read_engagement đủ khi không có read_insights/ANALYZE. Giữ nguyên kiểm tra task CREATE_CONTENT/MODERATE của đăng bài, đọc và trả lời comment; thiếu scope đọc vẫn bị chặn.
+- Ràng buộc generic của Fake là non-null và kiểm tra kết quả Class.cast để xử lý warning Java type mismatch. Không thay production code hoặc core/.
+- Chạy lại bộ JVM mở rộng gồm cả Tasks/Scope: 114 test PASS, trước sửa tái hiện đúng 2 failure. Đây không phải toàn bộ 1209 test Gradle của CI. Lệnh assembleDebug/testDebugUnitTest/lintDebug vẫn bị chặn trong môi trường agent ở bước tải Gradle distribution do Network is unreachable; cần chạy lại CI sau khi áp dụng patch.

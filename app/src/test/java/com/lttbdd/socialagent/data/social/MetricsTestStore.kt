@@ -35,9 +35,9 @@ internal class MetricsTestStore {
         return post
     }
 
-    private fun <T> fake(type: Class<T>, invoke: (String, Array<out Any?>) -> Any?): T = type.cast(
+    private fun <T : Any> fake(type: Class<T>, invoke: (String, Array<out Any?>) -> Any?): T = requireNotNull(type.cast(
         Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args -> invoke(method.name, args.orEmpty()) },
-    )
+    ))
 
     /** Mô phỏng bài đã lưu với actor LinkedIn được gắn đích; không giả lập luồng kết nối Organization. */
     fun prepareBoundLinkedIn(owner: String): PostEntity {

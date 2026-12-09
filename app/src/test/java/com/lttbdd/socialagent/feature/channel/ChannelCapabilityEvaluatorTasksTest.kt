@@ -6,7 +6,7 @@ import com.lttbdd.socialagent.core.model.ConnectionStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Ma trận Facebook theo Page task của người dùng (docs/research-social-api.md, mục Page Tasks). */
+/** Ma trận Page task; riêng #46 đọc Post counters, không yêu cầu task/quyền của Page Insights. */
 class ChannelCapabilityEvaluatorTasksTest {
 
     private val account = ChannelAccount(
@@ -41,13 +41,13 @@ class ChannelCapabilityEvaluatorTasksTest {
     }
 
     @Test
-    fun `du task CREATE_CONTENT va MODERATE thi dang bai, doc va tra loi duoc, so lieu thi can ANALYZE`() {
+    fun `du task CREATE_CONTENT va MODERATE thi dang bai doc tra loi va doc Post counters duoc`() {
         val result = types(listOf("CREATE_CONTENT", "MODERATE"))
 
         assertEquals(CapabilityStatusType.SUPPORTED, result[0])
         assertEquals(CapabilityStatusType.SUPPORTED, result[1])
         assertEquals(CapabilityStatusType.SUPPORTED, result[2])
-        assertEquals(CapabilityStatusType.REQUIRES_PERMISSION, result[4])
+        assertEquals(CapabilityStatusType.SUPPORTED, result[4])
     }
 
     @Test
@@ -57,21 +57,23 @@ class ChannelCapabilityEvaluatorTasksTest {
     }
 
     @Test
-    fun `danh sach task rong nghia la khong co quyen nao tren Page`() {
+    fun `task rong chan dang bai doc va tra loi nhung khong chan Post counters khi du scope`() {
         val result = types(emptyList())
 
         assertEquals(CapabilityStatusType.REQUIRES_PERMISSION, result[0])
         assertEquals(CapabilityStatusType.REQUIRES_PERMISSION, result[1])
         assertEquals(CapabilityStatusType.REQUIRES_PERMISSION, result[2])
-        assertEquals(CapabilityStatusType.REQUIRES_PERMISSION, result[4])
+        assertEquals(CapabilityStatusType.SUPPORTED, result[4])
     }
 
     @Test
-    fun `so lieu can ca read_insights lan pages_read_engagement`() {
+    fun `Post counters can pages_read_engagement khong can read_insights hay ANALYZE`() {
         val all = listOf("CREATE_CONTENT", "MODERATE", "ANALYZE")
 
         assertEquals(CapabilityStatusType.REQUIRES_PERMISSION, types(all, "read_insights")[4])
         assertEquals(CapabilityStatusType.SUPPORTED, types(all, "read_insights,pages_read_engagement")[4])
+        assertEquals(CapabilityStatusType.SUPPORTED, types(all, "pages_read_engagement")[4])
+        assertEquals(CapabilityStatusType.SUPPORTED, types(emptyList(), "pages_read_engagement")[4])
     }
 
     @Test

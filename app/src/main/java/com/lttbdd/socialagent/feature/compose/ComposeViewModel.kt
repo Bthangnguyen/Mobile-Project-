@@ -52,6 +52,27 @@ class ComposeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Hợp nhất văn bản nhận dạng từ giọng nói vào trường chủ đề (Issue #57).
+     * Không ghi đè nội dung đã có và không tự động gọi [onSubmit] để người dùng kiểm tra lại trước khi tiếp tục.
+     */
+    fun onVoiceTopicRecognized(transcript: String?) {
+        val cleaned = transcript?.trim().orEmpty()
+        if (cleaned.isEmpty()) return
+
+        _uiState.update { current ->
+            if (current.isSubmitting) return@update current
+            val merged = VoiceTopicInput.mergeTopicText(current.formState.topic, cleaned)
+            if (merged == current.formState.topic) return@update current
+            savedStateHandle[KEY_TOPIC] = merged
+            val updated = current.formState.copy(
+                topic = merged,
+                topicError = TopicFormValidator.validateTopic(merged),
+            )
+            current.copy(formState = updateValidity(updated))
+        }
+    }
+
     fun onGoalChanged(goal: String) {
         _uiState.update { current ->
             if (goal == current.formState.goal) return@update current

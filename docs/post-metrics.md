@@ -6,7 +6,7 @@ Base: origin/main `2d5a814`. Nhánh triển khai: `feature/46-post-metrics`.
 
 Chỉ xem/làm mới số liệu của bài đã đăng thật. Không triển khai follower, WorkManager, lịch sử/biểu đồ hoặc dashboard thay #47/#48. Không thay chữ ký, field hoặc getter nào trong core; không đổi schema/DAO/entity/mapper/migration Room.
 
-Mở từ Bài viết → Trạng thái đăng → Xem số liệu trên dòng đã đăng. Repository xác nhận PUBLISHED và remotePostId; bài Demo, bàn giao thủ công hoặc khóa đích không xác minh được sẽ không gọi API.
+Mở từ Bài viết → Trạng thái đăng → Xem số liệu trên dòng đã đăng. Nút Xem số liệu nằm cùng nhóm hành động với Mở bài gốc, phía dưới dòng tên kênh/trạng thái. Hai nút chia đều chiều rộng và có contentDescription EN/VI kèm tên kênh để phân biệt khi dùng TalkBack. Repository xác nhận PUBLISHED và remotePostId; bài Demo, bàn giao thủ công hoặc khóa đích không xác minh được sẽ không gọi API.
 
 ## Hợp đồng và dữ liệu thiếu
 
@@ -71,13 +71,42 @@ Khi merge #47, nếu có xung đột ở fetchMetrics, giữ implementation th�
 
 ## Kiểm thử
 
-Kết quả chạy tại môi trường tạo patch: **114 test JVM PASS** (gồm hồi quy đăng bài và policy/OAuth cũ) và **3 test tương thích source #47/#48 PASS**. Đây không phải kết quả Gradle Android build hoặc API thật.
+Kết quả bộ logic ở đợt sửa CI trước bản sửa bố cục: **114 test JVM PASS** (gồm hồi quy đăng bài và policy/OAuth cũ) và **3 test tương thích source #47/#48 PASS**. Đây không phải kết quả Gradle Android build hoặc API thật.
+
+- Bản sửa review giao diện trên a2b0726: **4 test StringResourcesParityTest PASS**; kiểm tra tĩnh XML xác nhận hai nút cùng nhóm, ID không trùng và mô tả EN/VI có tên kênh. Chưa chạy APK/TalkBack hoặc xác minh bố cục trên thiết bị; không dùng kiểm tra tĩnh thay thế nghiệm thu UI.
 
 - Unit test Fake/Interceptor: parser từng kênh, 0/thiếu/sai kiểu, đúng owner/post, quyền/token hết hạn, lỗi HTTP, cùng phạm vi, BigDecimal/số lớn, Room/cache, ViewModel/loading/lỗi, OAuth scopes và capability.
 - Standalone JVM: chạy các class production liên quan cùng test mới và SocialPublishClientsTest cũ. Các phụ thuộc Android storage/constant được thay bằng fixture trong harness; kết quả không thay thế Android build hoặc Hilt/resource processing.
 - Chạy thêm harness với source thật của #47/#48 tại các SHA trên, không sửa core trong working tree để làm test tương thích.
 - `./gradlew assembleDebug testDebugUnitTest lintDebug` hiện bị chặn ở Gradle Wrapper do java.net.SocketException: Network is unreachable khi tải gradle-9.4.1-bin.zip. Chưa xác minh build, lint, Hilt/codegen hoặc resource merge của Android.
-- Chưa có token/tài khoản được cấp quyền để thử API thật; không tuyên bố Facebook/LinkedIn đã nghiệm thu live API.
+- Agent chưa trực tiếp gọi API thật và chưa có bằng chứng nghiệm thu Facebook Page v26.0 hoặc LinkedIn. Kết quả Graph API Explorer v27.0 do người dùng cung cấp được ghi riêng dưới đây; không thay thế nghiệm thu client v26.0 trong app.
+
+## Trạng thái nghiệm thu live API và checklist PR
+
+**Facebook Page v26.0: CHƯA NGHIỆM THU LIVE API.** App hiện lấy version từ `ChannelRepositoryImpl.FACEBOOK_GRAPH_API_VERSION = v26.0`. Unit test/Interceptor và ảnh app có counter chưa đủ xác nhận client gọi API thật đúng version. Không ghi PASS hoặc đánh dấu đủ AC dựa trên bằng chứng v27.0.
+
+| Phần kiểm chứng | Bằng chứng hiện có | Trạng thái |
+|---|---|---|
+| Facebook Page v26.0, endpoint Post fields mà app sử dụng | Chưa có cặp request/response đã lọc bí mật, đúng bài/actor và version | CHƯA NGHIỆM THU |
+| Facebook Page v27.0, Graph API Explorer | Người dùng cung cấp response cùng bài: reactions = 0, comments = 0, không có shares; Insights trả post_media_view lifetime = 6 | ĐÃ CÓ BẰNG CHỨNG RIÊNG v27.0, KHÔNG PHẢI NGHIỆM THU v26.0 |
+| LinkedIn Member/Organization | Chưa có token được cấp đủ scope/actor và response API thật để nghiệm thu | CHƯA NGHIỆM THU |
+| Giao diện nhóm hành động và TalkBack sau review | XML/resources đã sửa; cần xác nhận trên APK với EN/VI | CHƯA KIỂM THỬ TRÊN THIẾT BỊ |
+
+Response v27.0 ở trên là kết quả người dùng cung cấp, agent không tự chạy lại. Views không phải impressions và request Insights chưa được tích hợp vào #46. Field shares bị thiếu không chứng minh giá trị 0 hoặc cả endpoint không hỗ trợ. Không lưu nguyên response/paging vào Git vì URL phân trang có thể chứa token.
+
+### Cách bổ sung bằng chứng v26.0 đã lọc bí mật
+
+1. Dùng Page token hợp lệ của đúng Page trong Graph API Explorer và chọn v26.0, hoặc quan sát request của app bằng công cụ cục bộ không ghi Authorization/token vào log.
+2. Gọi đúng endpoint app đang dùng (placeholder dưới đây phải thay bằng ID thật trên máy người kiểm thử):
+
+   ```http
+   GET /v26.0/<PAGE_POST_ID>?fields=id,from,reactions.limit(0).summary(total_count),comments.limit(0).summary(true),shares
+   ```
+
+3. Ghi nguồn bằng chứng, thời điểm thử, commit APK, version, actor/post đã ẩn danh nhất quán, tên scope/task cần thiết và HTTP status. Lưu riêng kết quả trực tiếp API và kết quả end-to-end trên app.
+4. Chỉ giữ field cần đối chiếu: id/from.id đã ẩn danh và các counter. Xóa Authorization, access_token, app secret, paging/URL chứa token và thông tin cá nhân; giữ nguyên việc field bị thiếu, không bổ sung shares = 0.
+5. Với lỗi, chỉ giữ HTTP status, code/subcode và message đã lọc bí mật; không suy từ thiếu quyền hoặc sai token thành metric không được hỗ trợ.
+6. Sau khi reviewer đối chiếu bằng chứng, cập nhật đồng thời bảng này và checklist trong docs/pr-46.md/PR GitHub. Hiện chưa có bằng chứng để đánh dấu các ô trên.
 
 ## Reviewer chạy thử
 

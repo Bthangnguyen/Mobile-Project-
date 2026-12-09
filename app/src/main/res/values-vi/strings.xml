@@ -653,6 +653,7 @@
     <!-- F7 — Số liệu từng bài (#46) -->
     <string name="post_metrics_title">Số liệu bài viết</string>
     <string name="post_metrics_open">Xem số liệu</string>
+    <string name="post_metrics_cd_open">Xem số liệu bài viết trên %1$s</string>
     <string name="post_metrics_loading">Đang tải số liệu bài viết</string>
     <string name="post_metrics_refresh">Làm mới</string>
     <string name="post_metrics_unavailable">Không có dữ liệu / không hỗ trợ</string>

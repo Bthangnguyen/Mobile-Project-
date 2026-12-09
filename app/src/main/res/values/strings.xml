@@ -661,6 +661,7 @@
     <!-- F7 — Số liệu từng bài (#46) -->
     <string name="post_metrics_title">Post metrics</string>
     <string name="post_metrics_open">View metrics</string>
+    <string name="post_metrics_cd_open">View post metrics on %1$s</string>
     <string name="post_metrics_loading">Loading post metrics</string>
     <string name="post_metrics_refresh">Refresh</string>
     <string name="post_metrics_unavailable">No data / unsupported</string>

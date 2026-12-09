@@ -13,14 +13,7 @@
         android:minHeight="48dp"
         android:orientation="horizontal">
 
-        <com.lttbdd.socialagent.core.ui.components.TextButton
-        android:id="@+id/btnPostMetrics"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/post_metrics_open"
-        android:visibility="gone" />
-
-    <com.google.android.material.textview.MaterialTextView
+        <com.google.android.material.textview.MaterialTextView
             android:id="@+id/tvChannelName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -42,13 +35,29 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Mở bài gốc khi đã đăng (#40). -->
-    <com.lttbdd.socialagent.core.ui.components.TextButton
-        android:id="@+id/btnOpenPost"
-        android:layout_width="wrap_content"
+    <!-- Hành động trên bài đã đăng: mở bài gốc (#40) và xem số liệu (#46). -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/publish_status_open_post"
-        android:visibility="gone" />
+        android:orientation="horizontal">
+
+        <com.lttbdd.socialagent.core.ui.components.TextButton
+            android:id="@+id/btnOpenPost"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/publish_status_open_post"
+            android:visibility="gone" />
+
+        <com.lttbdd.socialagent.core.ui.components.TextButton
+            android:id="@+id/btnPostMetrics"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/component_spacing_small"
+            android:layout_weight="1"
+            android:text="@string/post_metrics_open"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/tvChannelHint"

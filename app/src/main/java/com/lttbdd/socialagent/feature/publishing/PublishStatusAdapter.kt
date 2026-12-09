@@ -96,6 +96,7 @@ class PublishStatusAdapter(
                 channelName,
             )
             row.btnOpenPost.contentDescription = context.getString(R.string.publish_status_cd_open_post, channelName)
+            row.btnPostMetrics.contentDescription = context.getString(R.string.post_metrics_cd_open, channelName)
             row.btnConfirmPublished.contentDescription =
                 context.getString(R.string.publish_status_cd_confirm_published, channelName)
             row.btnRequeue.contentDescription = context.getString(R.string.publish_status_cd_requeue, channelName)

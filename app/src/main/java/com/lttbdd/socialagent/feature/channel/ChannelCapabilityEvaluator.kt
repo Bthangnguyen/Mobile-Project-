@@ -50,7 +50,7 @@ object ChannelCapabilityEvaluator {
 
         val items = when (account.type) {
             ChannelType.FACEBOOK -> evaluateFacebook(scopes, pageTasks?.toSet(), isFacebookProfile)
-            ChannelType.LINKEDIN -> evaluateLinkedIn(scopes)
+            ChannelType.LINKEDIN -> evaluateLinkedIn(scopes, account.accountId)
         }
         val pageIssue = pageAccessIssue.takeIf { account.type == ChannelType.FACEBOOK && isFacebookProfile != true }
         val requiresReconnect = account.status == ConnectionStatus.TOKEN_EXPIRED ||
@@ -82,7 +82,8 @@ object ChannelCapabilityEvaluator {
     /**
      * Facebook: một khả năng chỉ "Hỗ trợ" khi vừa có quyền của app vừa có Page task của người dùng trên Page
      * (docs/research-social-api.md, mục Page Tasks): đăng bài cần CREATE_CONTENT; đọc comment cần MODERATE;
-     * trả lời cần MODERATE và CREATE_CONTENT; số liệu cần ANALYZE kèm `read_insights` và `pages_read_engagement`.
+     * trả lời cần MODERATE và CREATE_CONTENT. Số đếm Post fields chỉ kiểm tra `pages_read_engagement`
+     * ở local; ANALYZE thuộc Page Insights, không dùng để chặn Post counters (#46).
      * [tasks] là null khi chưa biết (token cũ, hồ sơ cá nhân): khi đó chỉ xét quyền, không đoán task.
      */
     private fun evaluateFacebook(
@@ -145,11 +146,11 @@ object ChannelCapabilityEvaluator {
             captionRes = R.string.cap_fb_mention_handed_off,
         )
 
-        // 5. Số liệu: read_insights + pages_read_engagement + task ANALYZE
+        // #46 đọc counters của bài; không dùng Insights/views thay cho impressions.
         val metricsState = item(
             R.string.cap_metrics,
-            scopes.contains("read_insights") && scopes.contains("pages_read_engagement"),
-            hasTasks("ANALYZE"),
+            scopes.contains("pages_read_engagement"),
+            true, // Không gọi Page Insights; API tiếp tục xác minh quyền đọc Post fields.
             R.string.cap_fb_metrics_ok,
             R.string.cap_fb_metrics_no_perm,
             R.string.cap_fb_metrics_no_task,
@@ -167,7 +168,7 @@ object ChannelCapabilityEvaluator {
         }
     }
 
-    private fun evaluateLinkedIn(scopes: Set<String>): List<CapabilityItemUiState> {
+    private fun evaluateLinkedIn(scopes: Set<String>, accountId: String): List<CapabilityItemUiState> {
         // 1. Đăng bài (Publish) - Quyền yêu cầu: w_organization_social hoặc w_member_social
         val publishState = if (scopes.contains("w_organization_social") || scopes.contains("w_member_social")) {
             CapabilityItemUiState(
@@ -229,13 +230,14 @@ object ChannelCapabilityEvaluator {
             captionRes = R.string.cap_li_mention_handed_off,
         )
 
-        // 5. Số liệu (Metrics) - Quyền yêu cầu: rw_organization_admin
-        val metricsState = if (scopes.contains("rw_organization_admin")) {
+        // #46: quyền đăng bài không chứng minh quyền analytics. Phân biệt actor Member/Organization.
+        val organization = accountId.startsWith("urn:li:organization:")
+        val metricsState = if (if (organization) "rw_organization_admin" in scopes else "r_member_postAnalytics" in scopes) {
             CapabilityItemUiState(
                 capabilityNameRes = R.string.cap_metrics,
                 statusTextRes = R.string.cap_status_supported,
                 statusType = CapabilityStatusType.SUPPORTED,
-                captionRes = R.string.cap_li_metrics_ok,
+                captionRes = if (organization) R.string.cap_li_metrics_ok else R.string.cap_li_metrics_member_ok,
             )
         } else {
             CapabilityItemUiState(

@@ -39,8 +39,13 @@ internal class LinkedInClient(
     private val readImage: suspend (String) -> RequestBody?,
     private val journal: PublishJournal = PublishJournal(),
     private val imagePollDelayMillis: Long = IMAGE_POLL_DELAY_MILLIS,
+    private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException("metrics_not_supported") },
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.LINKEDIN) {
     override val type = ChannelType.LINKEDIN
+
+    override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
+
+    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException("metrics_not_supported")
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
         ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)

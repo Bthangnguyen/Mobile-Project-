@@ -44,16 +44,24 @@ object LinkedInBffAuth {
     fun bffRedirectUri(baseUrl: String): String = normalizeBaseUrl(baseUrl) + CALLBACK_PATH
 
     /** Danh sách được cấu hình chỉ là yêu cầu OAuth, không chứng minh token đã được cấp quyền. */
-    fun requestedScope(readScopes: String): String {
+    fun requestedScope(readScopes: String, metricsScopes: String = ""): String {
         val scopes = parseScopes(readScopes)
         require(scopes.all { it in READ_SCOPES }) { "Unsupported LinkedIn comment read scope" }
-        return (listOf(SCOPE) + scopes.sorted()).joinToString(" ")
+        val metrics = parseScopes(metricsScopes)
+        require(metrics.all { it in setOf("r_member_postAnalytics", "rw_organization_admin") }) { "Unsupported LinkedIn metrics scope" }
+        return (listOf(SCOPE) + scopes.sorted() + metrics.sorted()).distinct().joinToString(" ")
     }
 
     fun needsReadReconnect(accountId: String, granted: String?, configured: String): Boolean {
         val required = if (accountId.startsWith("urn:li:organization")) {
             "r_organization_social_feed"
         } else "r_member_social_feed"
+        return required in parseScopes(configured) && required !in parseScopes(granted)
+    }
+
+    /** Chỉ hướng dẫn reconnect khi quản trị đã cấu hình quyền analytics phù hợp actor. */
+    fun needsMetricsReconnect(accountId: String, granted: String?, configured: String): Boolean {
+        val required = if (accountId.startsWith("urn:li:organization:")) "rw_organization_admin" else "r_member_postAnalytics"
         return required in parseScopes(configured) && required !in parseScopes(granted)
     }
 
@@ -67,11 +75,12 @@ object LinkedInBffAuth {
         baseUrl: String,
         state: String,
         readScopes: String = "",
+        metricsScopes: String = "",
     ): String = AUTHORIZATION_ENDPOINT + "?" + listOf(
         "response_type" to "code",
         "client_id" to clientId,
         "redirect_uri" to bffRedirectUri(baseUrl),
-        "scope" to requestedScope(readScopes),
+        "scope" to requestedScope(readScopes, metricsScopes),
         "state" to state,
     ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
 }

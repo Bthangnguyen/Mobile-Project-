@@ -150,7 +150,7 @@ class ChannelCapabilityEvaluatorTest {
     fun `linkedin capabilities with full scopes return supported for all 5 items`() {
         val account = ChannelAccount(
             type = ChannelType.LINKEDIN,
-            accountId = "li_202",
+            accountId = "urn:li:organization:202",
             displayName = "LinkedIn Org Test",
             status = ConnectionStatus.CONNECTED,
             capabilities = emptySet(),

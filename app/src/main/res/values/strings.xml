@@ -133,8 +133,8 @@
     <string name="cap_fb_reply_ok">Ready to reply via POST /{comment-id}/comments (pages_manage_engagement granted)</string>
     <string name="cap_fb_reply_no_perm">Missing required permission: pages_manage_engagement</string>
     <string name="cap_fb_mention_handed_off">Mention is only documented in comments/replies when the Page has Page Mentioning enabled; not verified, so Social Agent hands it off and you add the mention yourself</string>
-    <string name="cap_fb_metrics_ok">Ready to read insights via GET /{post-id}/insights (read_insights granted)</string>
-    <string name="cap_fb_metrics_no_perm">Missing required permission: read_insights, pages_read_engagement</string>
+    <string name="cap_fb_metrics_ok">Ready to read post counters; impressions are shown only when the API provides them.</string>
+    <string name="cap_fb_metrics_no_perm">Requires pages_read_engagement.</string>
 
     <string name="cap_li_publish_ok">Ready to publish via POST /rest/posts (w_organization_social / w_member_social granted)</string>
     <string name="cap_li_publish_no_perm">Missing required permission: w_organization_social or w_member_social</string>
@@ -657,4 +657,36 @@
     <string name="preview_rewrite_success">Paragraph updated. Please review and approve again before publishing.</string>
     <string name="preview_rewrite_failed">Could not rewrite the paragraph. Your existing text was kept.</string>
     <string name="preview_action_cancel">Cancel</string>
+
+    <!-- F7 — Số liệu từng bài (#46) -->
+    <string name="post_metrics_title">Post metrics</string>
+    <string name="post_metrics_open">View metrics</string>
+    <string name="post_metrics_loading">Loading post metrics</string>
+    <string name="post_metrics_refresh">Refresh</string>
+    <string name="post_metrics_unavailable">No data / unsupported</string>
+    <string name="post_metrics_identity">Account: %1$s\nPost: %2$s</string>
+    <string name="post_metrics_likes">Likes: %1$s</string>
+    <string name="post_metrics_reactions">Reactions: %1$s</string>
+    <string name="post_metrics_comments">Comments: %1$s</string>
+    <string name="post_metrics_shares">Shares: %1$s</string>
+    <string name="post_metrics_impressions">Impressions: %1$s</string>
+    <string name="post_metrics_rate">Engagement rate: %1$s</string>
+    <string name="post_metrics_rate_explanation">App formula: (reactions or likes + comments + shares) / impressions × 100. Excludes clicks and may differ from the engagement rate reported by LinkedIn.</string>
+    <string name="post_metrics_updated">Last updated: %1$s</string>
+    <string name="post_metrics_not_updated">Metrics have not been updated.</string>
+    <string name="post_metrics_scope_lifetime">Lifetime totals. Missing metrics are not treated as zero.</string>
+    <string name="post_metrics_scope_organic">Organic totals within the LinkedIn rolling 12-month window.</string>
+    <string name="post_metrics_scope_organic_adjusted">Organic totals within the LinkedIn rolling 12-month window. Likes include a negative adjustment for unlikes of sponsored content. The signed value is preserved; engagement rate is unavailable.</string>
+    <string name="post_metrics_stale">%1$s Displayed data has not been updated.</string>
+    <string name="post_metrics_error_network">Could not connect. Please try again.</string>
+    <string name="post_metrics_error_rate_limit">The channel is rate limiting requests. Try again later.</string>
+    <string name="post_metrics_error_temporarily_blocked">Meta has temporarily blocked this action for policy reasons. Wait before trying again.</string>
+    <string name="post_metrics_error_auth">The channel token is invalid or expired. Reconnect the account.</string>
+    <string name="post_metrics_error_permission">Reading metrics requires approved permissions. Configure approved scopes and reconnect the account.</string>
+    <string name="post_metrics_error_not_found">The post is no longer accessible.</string>
+    <string name="post_metrics_error_invalid">The channel returned invalid metrics. Please try again.</string>
+    <string name="post_metrics_error_account">The publishing account cannot be verified. Check the connected channel.</string>
+    <string name="post_metrics_error_storage">Could not read or save metrics on this device.</string>
+    <string name="post_metrics_error_unsupported">Metrics are unavailable for this post or account. Demo and manual handoff posts are not queried.</string>
+    <string name="cap_li_metrics_member_ok">Member analytics permission granted; API access is verified when loading the post.</string>
 </resources>

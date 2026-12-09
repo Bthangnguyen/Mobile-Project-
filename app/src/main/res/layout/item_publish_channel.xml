@@ -13,7 +13,14 @@
         android:minHeight="48dp"
         android:orientation="horizontal">
 
-        <com.google.android.material.textview.MaterialTextView
+        <com.lttbdd.socialagent.core.ui.components.TextButton
+        android:id="@+id/btnPostMetrics"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/post_metrics_open"
+        android:visibility="gone" />
+
+    <com.google.android.material.textview.MaterialTextView
             android:id="@+id/tvChannelName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

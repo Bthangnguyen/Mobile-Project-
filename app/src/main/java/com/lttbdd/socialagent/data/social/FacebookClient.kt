@@ -28,9 +28,14 @@ internal class FacebookClient(
     private val destinations: PublishDestinations,
     private val http: PublishHttp,
     private val journal: PublishJournal = PublishJournal(),
+    private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException("metrics_not_supported") },
     private val readImage: suspend (String) -> RequestBody?,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK) {
     override val type = ChannelType.FACEBOOK
+
+    override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
+
+    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException("metrics_not_supported")
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
         ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)

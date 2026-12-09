@@ -55,6 +55,14 @@ require(linkedinCommentReadScopes.all { it in setOf("r_member_social_feed", "r_o
     "LINKEDIN_COMMENT_READ_SCOPES contains an unsupported scope"
 }
 
+// #46: chỉ cấu hình sau khi sản phẩm/quyền analytics đã được LinkedIn phê duyệt.
+val linkedinMetricsScopes = (System.getenv("LINKEDIN_METRICS_SCOPES")
+    ?: localProperties.getProperty("LINKEDIN_METRICS_SCOPES") ?: "")
+    .split(Regex("[,\\s]+")).filter(String::isNotBlank).distinct()
+require(linkedinMetricsScopes.all { it in setOf("r_member_postAnalytics", "rw_organization_admin") }) {
+    "LINKEDIN_METRICS_SCOPES contains an unsupported scope"
+}
+
 android {
     namespace = "com.lttbdd.socialagent"
     compileSdk = 36
@@ -74,6 +82,7 @@ android {
         buildConfigField("String", "FACEBOOK_CLIENT_TOKEN", "\"$facebookClientToken\"")
         buildConfigField("String", "LINKEDIN_MEMBER_CLIENT_ID", "\"$linkedinMemberClientId\"")
         buildConfigField("String", "LINKEDIN_BFF_URL", "\"$linkedinBffUrl\"")
+        buildConfigField("String", "LINKEDIN_METRICS_SCOPES", "\"${linkedinMetricsScopes.joinToString(" ")}\"")
 
         buildConfigField("String", "LINKEDIN_COMMENT_READ_SCOPES", "\"${linkedinCommentReadScopes.joinToString(" ")}\"")
 

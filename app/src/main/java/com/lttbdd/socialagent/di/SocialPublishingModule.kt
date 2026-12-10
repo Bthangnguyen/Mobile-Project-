@@ -12,6 +12,7 @@ import com.lttbdd.socialagent.data.publishing.PublishReceiptMaintenance
 import com.lttbdd.socialagent.data.social.FacebookClient
 import com.lttbdd.socialagent.data.social.LinkedInClient
 import com.lttbdd.socialagent.data.social.PublishDestinations
+import com.lttbdd.socialagent.data.social.PostMetricsGateway
 import com.lttbdd.socialagent.data.social.PublishHttp
 import com.lttbdd.socialagent.data.social.readPublishImage
 import dagger.Module
@@ -49,8 +50,9 @@ internal object SocialPublishingModule {
         destinations: PublishDestinations,
         http: PublishHttp,
         journal: PublishJournal,
+        metricsGateway: PostMetricsGateway,
     ): SocialChannelClient = DemoPublishingClient(
-        FacebookClient(destinations, http, journal) { readPublishImage(context.contentResolver, it) },
+        FacebookClient(destinations, http, journal, metrics = { metricsGateway.fetch(com.lttbdd.socialagent.core.model.ChannelType.FACEBOOK, it) }) { readPublishImage(context.contentResolver, it) },
         journal,
     )
 
@@ -62,12 +64,14 @@ internal object SocialPublishingModule {
         destinations: PublishDestinations,
         http: PublishHttp,
         journal: PublishJournal,
+        metricsGateway: PostMetricsGateway,
     ): SocialChannelClient = DemoPublishingClient(
         LinkedInClient(
             destinations = destinations,
             http = http,
             readImage = { readPublishImage(context.contentResolver, it) },
             journal = journal,
+            metrics = { metricsGateway.fetch(com.lttbdd.socialagent.core.model.ChannelType.LINKEDIN, it) },
         ),
         journal,
     )

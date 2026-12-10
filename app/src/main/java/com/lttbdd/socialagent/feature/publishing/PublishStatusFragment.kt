@@ -8,6 +8,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.navigation.fragment.findNavController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -45,6 +46,7 @@ class PublishStatusFragment : Fragment() {
             onConfirmPublished = viewModel::onConfirmPublishedRequested,
             onRequeue = viewModel::onRequeueRequested,
             onOpenPost = ::openPost,
+            onMetrics = { postId -> findNavController().navigate(R.id.postMetricsFragment, Bundle().apply { putString("postId", postId) }) },
         )
         binding.rvTopics.layoutManager = LinearLayoutManager(requireContext())
         binding.rvTopics.adapter = adapter

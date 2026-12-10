@@ -157,4 +157,11 @@
         android:name="com.lttbdd.socialagent.feature.agentlog.AgentLogFragment"
         android:label="@string/agent_log_title" />
 
+    <!-- #46 tách khỏi destination analyticsFragment thuộc dashboard #48. -->
+    <fragment
+        android:id="@+id/postMetricsFragment"
+        android:name="com.lttbdd.socialagent.feature.postmetrics.PostMetricsFragment"
+        android:label="@string/post_metrics_title">
+        <argument android:name="postId" app:argType="string" />
+    </fragment>
 </navigation>

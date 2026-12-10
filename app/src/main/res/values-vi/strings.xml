@@ -132,8 +132,8 @@
     <string name="cap_fb_reply_ok">Sẵn sàng trả lời comment qua POST /{comment-id}/comments (đã có pages_manage_engagement)</string>
     <string name="cap_fb_reply_no_perm">Cần cấp thêm quyền: pages_manage_engagement</string>
     <string name="cap_fb_mention_handed_off">Tài liệu Meta chỉ mô tả mention trong bình luận khi Page bật Page Mentioning; chưa xác minh nên Social Agent bàn giao, bạn tự thêm mention</string>
-    <string name="cap_fb_metrics_ok">Sẵn sàng đọc chỉ số qua GET /{post-id}/insights (đã có read_insights)</string>
-    <string name="cap_fb_metrics_no_perm">Cần cấp thêm quyền: read_insights, pages_read_engagement</string>
+    <string name="cap_fb_metrics_ok">Sẵn sàng đọc số đếm của bài; chỉ hiển thị impressions khi API cung cấp.</string>
+    <string name="cap_fb_metrics_no_perm">Cần quyền pages_read_engagement.</string>
 
     <string name="cap_li_publish_ok">Sẵn sàng đăng bài qua POST /rest/posts (đã có w_organization_social / w_member_social)</string>
     <string name="cap_li_publish_no_perm">Cần cấp thêm quyền: w_organization_social hoặc w_member_social</string>
@@ -649,6 +649,39 @@
     <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
     <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
     <string name="preview_action_cancel">Hủy</string>
+
+    <!-- F7 — Số liệu từng bài (#46) -->
+    <string name="post_metrics_title">Số liệu bài viết</string>
+    <string name="post_metrics_open">Xem số liệu</string>
+    <string name="post_metrics_cd_open">Xem số liệu bài viết trên %1$s</string>
+    <string name="post_metrics_loading">Đang tải số liệu bài viết</string>
+    <string name="post_metrics_refresh">Làm mới</string>
+    <string name="post_metrics_unavailable">Không có dữ liệu / không hỗ trợ</string>
+    <string name="post_metrics_identity">Tài khoản: %1$s\nBài viết: %2$s</string>
+    <string name="post_metrics_likes">Lượt thích: %1$s</string>
+    <string name="post_metrics_reactions">Cảm xúc: %1$s</string>
+    <string name="post_metrics_comments">Bình luận: %1$s</string>
+    <string name="post_metrics_shares">Chia sẻ: %1$s</string>
+    <string name="post_metrics_impressions">Lượt hiển thị: %1$s</string>
+    <string name="post_metrics_rate">Tỉ lệ tương tác: %1$s</string>
+    <string name="post_metrics_rate_explanation">Công thức của app: (cảm xúc hoặc lượt thích + bình luận + chia sẻ) / lượt hiển thị × 100. Không gồm lượt nhấp và có thể khác tỉ lệ tương tác do LinkedIn báo cáo.</string>
+    <string name="post_metrics_updated">Cập nhật gần nhất: %1$s</string>
+    <string name="post_metrics_not_updated">Chưa cập nhật được số liệu.</string>
+    <string name="post_metrics_scope_lifetime">Tổng từ khi đăng. Chỉ số thiếu không được xem là 0.</string>
+    <string name="post_metrics_scope_organic">Số liệu tự nhiên trong cửa sổ 12 tháng gần nhất của LinkedIn.</string>
+    <string name="post_metrics_scope_organic_adjusted">Số liệu tự nhiên trong 12 tháng gần nhất của LinkedIn. Lượt thích có điều chỉnh âm do bỏ thích nội dung tài trợ. App giữ nguyên số âm và không tính tỉ lệ tương tác.</string>
+    <string name="post_metrics_stale">%1$s Dữ liệu đang hiển thị chưa được cập nhật.</string>
+    <string name="post_metrics_error_network">Không kết nối được. Vui lòng thử lại.</string>
+    <string name="post_metrics_error_rate_limit">Kênh đang giới hạn tần suất. Vui lòng thử lại sau.</string>
+    <string name="post_metrics_error_temporarily_blocked">Meta tạm thời chặn thao tác này vì lý do chính sách. Hãy chờ rồi thử lại sau.</string>
+    <string name="post_metrics_error_auth">Token kênh không hợp lệ hoặc đã hết hạn. Hãy kết nối lại tài khoản.</string>
+    <string name="post_metrics_error_permission">Đọc số liệu cần quyền đã được duyệt. Cấu hình quyền phù hợp rồi kết nối lại tài khoản.</string>
+    <string name="post_metrics_error_not_found">Không còn truy cập được bài viết.</string>
+    <string name="post_metrics_error_invalid">Kênh trả số liệu không hợp lệ. Vui lòng thử lại.</string>
+    <string name="post_metrics_error_account">Không xác minh được tài khoản đã đăng bài. Hãy kiểm tra kênh đã kết nối.</string>
+    <string name="post_metrics_error_storage">Không đọc hoặc lưu được số liệu trên thiết bị.</string>
+    <string name="post_metrics_error_unsupported">Chưa hỗ trợ số liệu cho bài viết hoặc tài khoản này. Không truy vấn bài Demo hoặc bài bàn giao thủ công.</string>
+    <string name="cap_li_metrics_member_ok">Đã có quyền analytics Member; khả năng truy cập API được kiểm tra khi tải bài.</string>
 
     <!-- F6: AI gợi ý và trả lời bình luận do người dùng duyệt. -->
     <string name="comment_reply_title">Trả lời bình luận</string>

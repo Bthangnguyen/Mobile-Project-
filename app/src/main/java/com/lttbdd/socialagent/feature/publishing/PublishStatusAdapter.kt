@@ -19,6 +19,7 @@ class PublishStatusAdapter(
     private val onConfirmPublished: (postId: String) -> Unit,
     private val onRequeue: (postId: String) -> Unit,
     private val onOpenPost: (url: String) -> Unit,
+    private val onMetrics: (postId: String) -> Unit = {},
 ) : ListAdapter<TopicPublishItem, PublishStatusAdapter.TopicViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TopicViewHolder =
@@ -95,11 +96,14 @@ class PublishStatusAdapter(
                 channelName,
             )
             row.btnOpenPost.contentDescription = context.getString(R.string.publish_status_cd_open_post, channelName)
+            row.btnPostMetrics.contentDescription = context.getString(R.string.post_metrics_cd_open, channelName)
             row.btnConfirmPublished.contentDescription =
                 context.getString(R.string.publish_status_cd_confirm_published, channelName)
             row.btnRequeue.contentDescription = context.getString(R.string.publish_status_cd_requeue, channelName)
 
             val postId = state.postId
+            row.btnPostMetrics.isVisible = state.status == com.lttbdd.socialagent.core.model.PostStatus.PUBLISHED && postId != null
+            row.btnPostMetrics.setOnClickListener { postId?.let(onMetrics) }
             row.confirmActions.isVisible = item.action == ChannelAction.CONFIRM_OUTCOME && postId != null
             if (postId != null) {
                 row.btnConfirmPublished.setOnClickListener { onConfirmPublished(postId) }

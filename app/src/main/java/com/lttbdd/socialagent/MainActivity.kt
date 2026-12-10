@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 /**
  * Activity duy nhất của app: chứa NavHostFragment và bottom navigation 5 tab.
  *
- * Deep link LinkedIn: BFF chuyển trình duyệt về `com.lttbdd.socialagent://oauth/linkedin/callback?...`. Activity
+ * HTTPS App Link LinkedIn: BFF chuyển trình duyệt về `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback?...`. Activity
  * exported này KHÔNG tự kết nối kênh từ intent bên ngoài; nó chỉ chuyển URL đúng dạng sang [LinkedInCallbackBus],
  * còn ViewModel mới quyết định (chỉ khi đang chờ đăng nhập, `state` khớp, có `code_verifier` trong RAM).
  * Facebook đăng nhập qua Meta SDK nên không đi qua đây.

@@ -25,14 +25,14 @@
             </intent-filter>
             <!-- BFF chuyển trình duyệt về app sau đăng nhập LinkedIn (exchange_code dùng một lần + state).
                  Phải trùng LinkedInBffAuth.APP_REDIRECT_URI và APP_REDIRECT_URI của BFF. -->
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="com.lttbdd.socialagent"
-                    android:host="oauth"
-                    android:path="/linkedin/callback" />
+                    android:scheme="https"
+                    android:host="social-agent-linkedin-bff.onrender.com"
+                    android:path="/oauth/linkedin/app-callback" />
             </intent-filter>
         </activity>
 

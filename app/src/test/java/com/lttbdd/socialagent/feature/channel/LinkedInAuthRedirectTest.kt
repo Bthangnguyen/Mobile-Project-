@@ -1,5 +1,6 @@
 package com.lttbdd.socialagent.feature.channel
 
+import com.lttbdd.socialagent.data.network.LinkedInBffAuth
 import com.lttbdd.socialagent.feature.channel.LinkedInAuthRedirect.FailureReason
 import com.lttbdd.socialagent.feature.channel.LinkedInAuthRedirect.Result
 import org.junit.Assert.assertEquals
@@ -15,7 +16,7 @@ import org.junit.Test
 class LinkedInAuthRedirectTest {
 
     private val state = "state-abc"
-    private val base = "com.lttbdd.socialagent://oauth/linkedin/callback"
+    private val base = LinkedInBffAuth.APP_REDIRECT_URI
 
     @Test
     fun `tra ve code khi state khop`() {
@@ -133,10 +134,28 @@ class LinkedInAuthRedirectTest {
     }
 
     @Test
-    fun `cong khac hoac host khac khong phai redirect`() {
-        assertNull(LinkedInAuthRedirect.parse("com.lttbdd.socialagent://oauth/khac?exchange_code=AQT123&state=$state", base, state))
-        assertNull(LinkedInAuthRedirect.parse("com.ung.dung.khac://oauth/linkedin/callback?exchange_code=AQT123&state=$state", base, state))
-        assertFalse(LinkedInAuthRedirect.isRedirect("com.lttbdd.socialagent://oauth/linkedin/callbackx?exchange_code=a", base))
+    fun `chi nhan HTTPS dung host cong va path cua App Link`() {
+        listOf(
+            base.replace("https://", "http://"),
+            base.replace(".onrender.com/", ".onrender.com.attacker.example/"),
+            base.replace(".onrender.com/", ".onrender.com:8443/"),
+            base.replace(".onrender.com/", ".onrender.com@attacker.example/"),
+            base.replace("/oauth/linkedin/app-callback", "/auth/linkedin/callback"),
+            "$base/extra",
+            "${base}x",
+            "com.lttbdd.socialagent://oauth/linkedin/callback",
+        ).forEach { uri ->
+            val url = "$uri?exchange_code=AQT123&state=$state"
+            assertFalse(uri, LinkedInAuthRedirect.isRedirect(url, base))
+            assertNull(uri, LinkedInAuthRedirect.parse(url, base, state))
+        }
         assertFalse(LinkedInAuthRedirect.isRedirect("$base?exchange_code=a", ""))
+    }
+
+    @Test
+    fun `tham so khong lien quan khong thay doi ma va state`() {
+        val url = "$base?source=browser&exchange_code=AQT123&state=$state&extra=x"
+
+        assertEquals(Result.Code("AQT123"), LinkedInAuthRedirect.parse(url, base, state))
     }
 }

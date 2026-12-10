@@ -15,7 +15,7 @@ object LinkedInBffAuth {
 
     /**
      * Quyền đăng nhập và đăng bài. Quyền đọc bình luận Member cần LinkedIn cấp riêng;
-     * cấu hình LINKEDIN_COMMENT_READ_SCOPES bổ sung yêu cầu OAuth sau khi app được duyệt.
+     * cấu hình LINKEDIN_COMMENT_READ_SCOPES / LINKEDIN_COMMENT_WRITE_SCOPES chỉ bật sau khi app được duyệt.
      * Đồng bộ vẫn kiểm tra scope thật trong token và bàn giao thủ công khi thiếu quyền.
      */
     const val SCOPE = "openid profile w_member_social"
@@ -44,34 +44,56 @@ object LinkedInBffAuth {
     fun bffRedirectUri(baseUrl: String): String = normalizeBaseUrl(baseUrl) + CALLBACK_PATH
 
     /** Danh sách được cấu hình chỉ là yêu cầu OAuth, không chứng minh token đã được cấp quyền. */
-    fun requestedScope(readScopes: String): String {
-        val scopes = parseScopes(readScopes)
-        require(scopes.all { it in READ_SCOPES }) { "Unsupported LinkedIn comment read scope" }
-        return (listOf(SCOPE) + scopes.sorted()).joinToString(" ")
+    fun requestedScope(readScopes: String, writeScopes: String = ""): String {
+        val read = LinkedInCommentPermissions.parse(readScopes)
+        val write = LinkedInCommentPermissions.parse(writeScopes)
+        require(read.all { it in LinkedInCommentPermissions.readScopes }) { "Unsupported LinkedIn comment read scope" }
+        require(write.all { it in LinkedInCommentPermissions.writeScopes }) { "Unsupported LinkedIn comment write scope" }
+        // Reply phải GET khóa comment cha trước POST, nên xin kèm quyền đọc cùng loại tài khoản.
+        val pairedRead = write.map { "r_" + it.removePrefix("w_") }
+        return (listOf(SCOPE) + (read + write + pairedRead).sorted()).joinToString(" ")
     }
 
     fun needsReadReconnect(accountId: String, granted: String?, configured: String): Boolean {
-        val required = if (accountId.startsWith("urn:li:organization")) {
-            "r_organization_social_feed"
-        } else "r_member_social_feed"
-        return required in parseScopes(configured) && required !in parseScopes(granted)
+        return needsCommentReconnect(accountId, granted, configured)
     }
 
-    private fun parseScopes(raw: String?) = raw.orEmpty().split(Regex("[,\\s]+"))
-        .filter(String::isNotBlank).toSet()
+    fun needsCommentReconnect(
+        accountId: String,
+        granted: String?,
+        configuredRead: String,
+        configuredWrite: String = "",
+    ): Boolean {
+        if (!LinkedInCommentPermissions.isMemberAccount(accountId)) return false
+        val requested = LinkedInCommentPermissions.parse(requestedScope(configuredRead, configuredWrite))
+        val required = requested.intersect(LinkedInCommentPermissions.requiredReplyScopes(accountId))
+        return !LinkedInCommentPermissions.parse(granted).containsAll(required)
+    }
 
-    private val READ_SCOPES = setOf("r_member_social_feed", "r_organization_social_feed")
+    /** Chỉ hướng dẫn reconnect để Reply nếu bản build yêu cầu đủ cả quyền đọc lẫn ghi. */
+    fun needsReplyReconnect(
+        accountId: String,
+        granted: String?,
+        configuredRead: String,
+        configuredWrite: String = "",
+    ): Boolean {
+        if (!LinkedInCommentPermissions.isMemberAccount(accountId)) return false
+        val required = LinkedInCommentPermissions.requiredReplyScopes(accountId)
+        val requested = LinkedInCommentPermissions.parse(requestedScope(configuredRead, configuredWrite))
+        return requested.containsAll(required) && !LinkedInCommentPermissions.parse(granted).containsAll(required)
+    }
 
     fun authorizationUrl(
         clientId: String,
         baseUrl: String,
         state: String,
         readScopes: String = "",
+        writeScopes: String = "",
     ): String = AUTHORIZATION_ENDPOINT + "?" + listOf(
         "response_type" to "code",
         "client_id" to clientId,
         "redirect_uri" to bffRedirectUri(baseUrl),
-        "scope" to requestedScope(readScopes),
+        "scope" to requestedScope(readScopes, writeScopes),
         "state" to state,
     ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
 }

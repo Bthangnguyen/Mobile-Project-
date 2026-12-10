@@ -138,10 +138,10 @@
 
     <string name="cap_li_publish_ok">Ready to publish via POST /rest/posts (w_organization_social / w_member_social granted)</string>
     <string name="cap_li_publish_no_perm">Missing required permission: w_organization_social or w_member_social</string>
-    <string name="cap_li_read_comments_ok">Ready to read comments via GET /rest/socialActions/{urn}/comments (r_organization_social_feed granted)</string>
+    <string name="cap_li_read_comments_ok">Ready to read comments via GET /rest/socialActions/{urn}/comments (r_member_social_feed granted)</string>
     <string name="cap_li_read_comments_handed_off">LinkedIn restricts comment read access. Until the app is approved and a new connection grants access, read comments directly on LinkedIn.</string>
-    <string name="cap_li_reply_ok">Ready to reply via POST /rest/socialActions/{urn}/comments (w_organization_social_feed granted)</string>
-    <string name="cap_li_reply_handed_off">Not available through the API for this app (needs LinkedIn Community Management API approval); Social Agent notifies you and you reply on LinkedIn yourself</string>
+    <string name="cap_li_reply_ok">Token has the required comment read and write scopes. LinkedIn still checks product access and the account role.</string>
+    <string name="cap_li_reply_handed_off">Approved Member comment scopes are configured, but this token is missing them. Reconnect to request access, or reply manually on LinkedIn.</string>
     <string name="cap_li_mention_handed_off">Mention needs the target person/organization URN and there is no API to look it up; Social Agent hands it off and you add the mention yourself</string>
     <string name="cap_li_metrics_ok">Ready to read statistics via GET /rest/organizationalEntityShareStatistics (rw_organization_admin granted)</string>
     <string name="cap_li_metrics_handed_off">Not available through the API for this app (needs LinkedIn Community Management API approval); Social Agent notifies you and you check statistics on LinkedIn yourself</string>
@@ -657,4 +657,47 @@
     <string name="preview_rewrite_success">Paragraph updated. Please review and approve again before publishing.</string>
     <string name="preview_rewrite_failed">Could not rewrite the paragraph. Your existing text was kept.</string>
     <string name="preview_action_cancel">Cancel</string>
+
+    <!-- F6: AI gợi ý và trả lời bình luận do người dùng duyệt. -->
+    <string name="comment_reply_title">Reply to comment</string>
+    <string name="comment_reply_open">View and reply</string>
+    <string name="comment_reply_back">Back to inbox</string>
+    <string name="comment_reply_author_channel">%1$s · %2$s</string>
+    <string name="comment_reply_original_post">Original post</string>
+    <string name="comment_reply_tone">Reply tone</string>
+    <string name="comment_reply_tone_friendly">Friendly</string>
+    <string name="comment_reply_tone_professional">Professional</string>
+    <string name="comment_reply_tone_empathetic">Empathetic</string>
+    <string name="comment_reply_suggest">Suggest with AI</string>
+    <string name="comment_reply_text">Your reply</string>
+    <string name="comment_reply_send">Send</string>
+    <string name="comment_reply_review_notice">AI only drafts a suggestion. Review and edit it before sending. The app does not send replies automatically.</string>
+    <string name="comment_reply_retry_context">Recheck channel and original post</string>
+    <string name="comment_reply_loading">Loading the comment and original post…</string>
+    <string name="comment_reply_generating">AI is drafting a reply…</string>
+    <string name="comment_reply_sending">Sending your reply…</string>
+    <string name="comment_reply_sent">Reply sent. The comment is marked as replied.</string>
+    <string name="comment_reply_sent_status_pending">Reply sent, but the inbox status could not be saved. Do not send again; check the original post.</string>
+    <string name="comment_reply_comment_unavailable">This comment could not be loaded. Go back to the inbox and refresh, or retry.</string>
+    <string name="comment_reply_post_unavailable">The original post text is unavailable. Retry loading it before requesting an AI suggestion. You can still write a reply yourself.</string>
+    <string name="comment_reply_ai_failed">AI could not draft a reply. Your text is kept. Check your model, API key and connection, then try again.</string>
+    <string name="comment_reply_account_failed">The account that published this post could not be verified. Reconnect that channel and try again. Your text is kept.</string>
+    <string name="comment_reply_permission_failed">This channel does not have permission to reply. Check its permissions and reconnect. Your text is kept.</string>
+    <string name="comment_reply_network_failed">Delivery could not be confirmed due to a connection error. Your text is kept. Check the original comment before sending again.</string>
+    <string name="comment_reply_send_failed">The reply could not be confirmed. Your text is kept. Check the original comment before trying again.</string>
+    <string name="comment_reply_handoff_notice">Manual reply required: LinkedIn API access is unavailable for this channel. Copy your reply, open the original post, and choose the correct account and comment. The app has not sent it and will not mark it as replied.</string>
+    <string name="comment_reply_copy">Copy reply</string>
+    <string name="comment_reply_open_post">Open original post to reply manually</string>
+    <string name="comment_reply_copied">Reply copied. It has not been sent.</string>
+    <string name="comment_reply_open_failed">No app could open the original post. Your draft is kept.</string>
+    <string name="channel_status_linkedin_comment_reconnect">Reconnect to request the configured comment read/write permissions. API replies remain unavailable until LinkedIn grants them in the new token.</string>
+    <string name="cap_li_reply_admin_setup">API reply is not configured in this build. An administrator must first configure approved Member comment scopes and rebuild the app. After that, reconnect to request those scopes. For now, reply manually on LinkedIn.</string>
+    <string name="cap_li_reply_member_only">This connection flow supports LinkedIn Member replies only. Replying as an Organization requires a separate Organization connection flow. Reply manually on LinkedIn for now.</string>
+    <string name="comment_reply_language">Reply language</string>
+    <string name="comment_reply_language_comment">Same language as the comment</string>
+    <string name="comment_reply_language_vi">Vietnamese</string>
+    <string name="comment_reply_language_en">English</string>
+    <string name="comment_reply_ai_demo">Demo mode uses sample content. Turn off Demo to request an AI reply for a real comment.</string>
+    <string name="comment_reply_ai_configuration">Check the selected LLM provider, model and API key in Settings.</string>
+    <string name="comment_reply_ai_permission">The LLM account or project does not have permission to use this model or resource. Check access with your provider or select another available model.</string>
 </resources>

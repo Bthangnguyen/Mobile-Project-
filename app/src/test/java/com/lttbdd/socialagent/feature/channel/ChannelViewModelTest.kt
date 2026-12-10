@@ -882,6 +882,17 @@ class ChannelViewModelTest {
         assertTrue(notices.isEmpty())
     }
 
+    @Test
+    fun configuredWritePermissionAndItsReadDependencyReachBffOAuthUrl() = runTest {
+        viewModel.linkedInCommentReadScopes = ""
+        viewModel.linkedInCommentWriteScopes = "w_member_social_feed"
+        val (urls, notices) = startLinkedIn()
+        assertEquals(1, fakeRepository.sessions.size)
+        assertTrue(urls.single().contains("w_member_social_feed"))
+        assertTrue(urls.single().contains("r_member_social_feed"))
+        assertTrue(notices.isEmpty())
+    }
+
     private fun stateOf(url: String) = Regex("state=([^&]+)").find(url)!!.groupValues[1]
 
     @Test

@@ -9,6 +9,7 @@ import com.lttbdd.socialagent.core.model.CommentStatus
 import com.lttbdd.socialagent.core.model.ConnectionStatus
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.model.OAuthToken
+import com.lttbdd.socialagent.data.network.LinkedInCommentPermissions
 import com.lttbdd.socialagent.data.social.CommentApiException
 import com.lttbdd.socialagent.data.social.RemoteCommentPage
 import java.io.IOException
@@ -99,13 +100,7 @@ internal class CommentSyncRepository(
                     val token = accounts.withToken(account) { it } ?: break
                     if (account.type == ChannelType.FACEBOOK && token.isFacebookProfile != false) break
                     if (account.type == ChannelType.LINKEDIN) {
-                        val scopes = token.scope.orEmpty().split(Regex("[,\\s]+")).toSet()
-                        val readScope = if (account.accountId.startsWith("urn:li:organization")) {
-                            "r_organization_social_feed"
-                        } else {
-                            "r_member_social_feed"
-                        }
-                        if (readScope !in scopes) {
+                        if (!LinkedInCommentPermissions.canRead(account.accountId, token.scope)) {
                             handedOff = true
                             break
                         }

@@ -137,10 +137,10 @@
 
     <string name="cap_li_publish_ok">Sẵn sàng đăng bài qua POST /rest/posts (đã có w_organization_social / w_member_social)</string>
     <string name="cap_li_publish_no_perm">Cần cấp thêm quyền: w_organization_social hoặc w_member_social</string>
-    <string name="cap_li_read_comments_ok">Sẵn sàng đọc comment qua GET /rest/socialActions/{urn}/comments (đã có r_organization_social_feed)</string>
+    <string name="cap_li_read_comments_ok">Sẵn sàng đọc comment qua GET /rest/socialActions/{urn}/comments (đã có r_member_social_feed)</string>
     <string name="cap_li_read_comments_handed_off">LinkedIn hạn chế quyền đọc bình luận. Khi app chưa được duyệt và kết nối mới chưa cấp quyền, hãy đọc bình luận trực tiếp trên LinkedIn.</string>
-    <string name="cap_li_reply_ok">Sẵn sàng trả lời comment qua POST /rest/socialActions/{urn}/comments (đã có w_organization_social_feed)</string>
-    <string name="cap_li_reply_handed_off">App này không trả lời được qua API (cần LinkedIn duyệt Community Management API); Social Agent sẽ thông báo và bạn tự trả lời trên LinkedIn</string>
+    <string name="cap_li_reply_ok">Token có đủ quyền đọc và ghi bình luận. LinkedIn vẫn kiểm tra quyền sản phẩm và vai trò tài khoản.</string>
+    <string name="cap_li_reply_handed_off">Scope bình luận Member đã được cấu hình nhưng token này còn thiếu quyền. Kết nối lại để xin quyền hoặc trả lời thủ công trên LinkedIn.</string>
     <string name="cap_li_mention_handed_off">Mention cần URN của người/tổ chức được nhắc và không có API tra cứu URN; Social Agent bàn giao, bạn tự thêm mention</string>
     <string name="cap_li_metrics_ok">Sẵn sàng đọc thống kê qua GET /rest/organizationalEntityShareStatistics (đã có rw_organization_admin)</string>
     <string name="cap_li_metrics_handed_off">App này không lấy được số liệu qua API (cần LinkedIn duyệt Community Management API); Social Agent sẽ thông báo và bạn tự xem số liệu trên LinkedIn</string>
@@ -649,4 +649,47 @@
     <string name="preview_rewrite_success">Đã cập nhật đoạn văn. Vui lòng xem lại và duyệt lại trước khi đăng.</string>
     <string name="preview_rewrite_failed">Không thể viết lại đoạn văn. Nội dung cũ vẫn được giữ nguyên.</string>
     <string name="preview_action_cancel">Hủy</string>
+
+    <!-- F6: AI gợi ý và trả lời bình luận do người dùng duyệt. -->
+    <string name="comment_reply_title">Trả lời bình luận</string>
+    <string name="comment_reply_open">Xem và trả lời</string>
+    <string name="comment_reply_back">Về hộp thư bình luận</string>
+    <string name="comment_reply_author_channel">%1$s · %2$s</string>
+    <string name="comment_reply_original_post">Bài viết gốc</string>
+    <string name="comment_reply_tone">Giọng văn trả lời</string>
+    <string name="comment_reply_tone_friendly">Thân thiện</string>
+    <string name="comment_reply_tone_professional">Chuyên nghiệp</string>
+    <string name="comment_reply_tone_empathetic">Đồng cảm</string>
+    <string name="comment_reply_suggest">AI gợi ý</string>
+    <string name="comment_reply_text">Nội dung trả lời</string>
+    <string name="comment_reply_send">Gửi</string>
+    <string name="comment_reply_review_notice">AI chỉ tạo bản gợi ý. Hãy xem và chỉnh sửa trước khi gửi. App không tự động gửi câu trả lời.</string>
+    <string name="comment_reply_retry_context">Kiểm tra lại kênh và bài viết gốc</string>
+    <string name="comment_reply_loading">Đang tải bình luận và bài viết gốc…</string>
+    <string name="comment_reply_generating">AI đang soạn câu trả lời…</string>
+    <string name="comment_reply_sending">Đang gửi câu trả lời…</string>
+    <string name="comment_reply_sent">Đã gửi câu trả lời và cập nhật trạng thái bình luận.</string>
+    <string name="comment_reply_sent_status_pending">Đã gửi nhưng chưa lưu được trạng thái trong hộp thư. Không gửi lại; hãy kiểm tra bài viết gốc.</string>
+    <string name="comment_reply_comment_unavailable">Chưa tải được bình luận. Hãy về hộp thư để làm mới hoặc thử lại.</string>
+    <string name="comment_reply_post_unavailable">Chưa lấy được nội dung bài viết gốc. Hãy thử tải lại trước khi yêu cầu AI gợi ý. Bạn vẫn có thể tự viết câu trả lời.</string>
+    <string name="comment_reply_ai_failed">AI chưa soạn được câu trả lời. Nội dung đang soạn được giữ lại. Kiểm tra model, API key và kết nối rồi thử lại.</string>
+    <string name="comment_reply_account_failed">Chưa xác minh được tài khoản đã đăng bài. Kết nối lại đúng kênh rồi thử lại. Nội dung đang soạn được giữ lại.</string>
+    <string name="comment_reply_permission_failed">Kênh chưa có quyền trả lời bình luận. Kiểm tra quyền và kết nối lại. Nội dung đang soạn được giữ lại.</string>
+    <string name="comment_reply_network_failed">Chưa xác nhận được kết quả gửi do lỗi kết nối. Nội dung đang soạn được giữ lại. Kiểm tra bình luận gốc trước khi gửi lại.</string>
+    <string name="comment_reply_send_failed">Chưa xác nhận được kết quả gửi. Nội dung đang soạn được giữ lại. Kiểm tra bình luận gốc trước khi thử lại.</string>
+    <string name="comment_reply_handoff_notice">Cần trả lời thủ công: kênh LinkedIn chưa khả dụng để gửi qua API. Hãy sao chép nội dung, mở bài gốc và chọn đúng tài khoản, bình luận. App chưa gửi và không đánh dấu đã trả lời.</string>
+    <string name="comment_reply_copy">Sao chép câu trả lời</string>
+    <string name="comment_reply_open_post">Mở bài gốc để trả lời thủ công</string>
+    <string name="comment_reply_copied">Đã sao chép câu trả lời, chưa gửi.</string>
+    <string name="comment_reply_open_failed">Không có ứng dụng mở được bài gốc. Nội dung đang soạn được giữ lại.</string>
+    <string name="channel_status_linkedin_comment_reconnect">Kết nối lại để xin quyền đọc/ghi bình luận đã cấu hình. Chỉ gửi qua API sau khi LinkedIn cấp đủ quyền trong token mới.</string>
+    <string name="cap_li_reply_admin_setup">Bản build này chưa cấu hình quyền reply API. Quản trị viên cần cấu hình scope bình luận Member đã được duyệt và build lại app trước. Sau đó hãy kết nối lại để xin quyền. Hiện tại, trả lời thủ công trên LinkedIn.</string>
+    <string name="cap_li_reply_member_only">Luồng kết nối hiện tại chỉ hỗ trợ trả lời với tư cách LinkedIn Member. Trả lời bằng Organization cần luồng kết nối Organization riêng. Hiện tại, hãy trả lời thủ công trên LinkedIn.</string>
+    <string name="comment_reply_language">Ngôn ngữ trả lời</string>
+    <string name="comment_reply_language_comment">Theo ngôn ngữ bình luận</string>
+    <string name="comment_reply_language_vi">Tiếng Việt</string>
+    <string name="comment_reply_language_en">Tiếng Anh</string>
+    <string name="comment_reply_ai_demo">Chế độ Demo dùng nội dung mẫu. Hãy tắt Demo để yêu cầu AI gợi ý cho bình luận thật.</string>
+    <string name="comment_reply_ai_configuration">Hãy kiểm tra nhà cung cấp LLM, model và API key đã chọn trong Cài đặt.</string>
+    <string name="comment_reply_ai_permission">Tài khoản hoặc project LLM chưa có quyền sử dụng model hoặc tài nguyên này. Hãy kiểm tra quyền với nhà cung cấp hoặc chọn model khác được phép sử dụng.</string>
 </resources>

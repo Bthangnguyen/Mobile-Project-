@@ -56,7 +56,17 @@
     <fragment
         android:id="@+id/commentsFragment"
         android:name="com.lttbdd.socialagent.feature.comments.CommentInboxFragment"
-        android:label="@string/nav_comments" />
+        android:label="@string/nav_comments">
+        <action android:id="@+id/action_comments_to_reply" app:destination="@id/commentReplyFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/commentReplyFragment"
+        android:name="com.lttbdd.socialagent.feature.comments.CommentReplyFragment"
+        android:label="@string/comment_reply_title">
+        <argument android:name="commentId" app:argType="string" />
+        <argument android:name="channel" app:argType="string" />
+    </fragment>
 
     <fragment
         android:id="@+id/analyticsFragment"

@@ -19,6 +19,56 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class AutoReplyDaoTest {
+    @Test fun unownedThenManualAttemptPersistsCurrentTargetAfterSuccessAndReopen() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val name = "manual-target-${UUID.randomUUID()}.db"
+        fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        var db = open()
+        try {
+            var store = RoomAutoReplyStore(db.autoReplyDao())
+            store.unowned(sampleComment.copy(remotePostId = "old-post"), 200)
+            val unrelated = sampleComment.copy(id = "other")
+            store.unowned(unrelated, 200)
+            val otherChannel = sampleComment.copy(channel = ChannelType.LINKEDIN)
+            store.unowned(otherChannel, 200)
+            store.manualAttempt(sampleComment, "123", 100)
+            val pending = store.decision(sampleComment.channel, sampleComment.id)!!
+            assertEquals("123", pending.accountId)
+            assertEquals(sampleComment.remotePostId, pending.remotePostId)
+            assertEquals(AutoReplyOutcome.UNKNOWN, pending.outcome)
+            assertEquals(AutoReplyReason.DELIVERY_UNKNOWN, pending.reason)
+            assertEquals(201L, pending.atMillis)
+            assertEquals("", store.decision(unrelated.channel, unrelated.id)!!.accountId)
+            assertEquals("", store.decision(otherChannel.channel, otherChannel.id)!!.accountId)
+            store.finish(sampleComment, AutoReplyOutcome.REPLIED, AutoReplyReason.SENT, 300, pending.atMillis)
+            db.close()
+            db = open()
+            store = RoomAutoReplyStore(db.autoReplyDao())
+            val sent = store.decision(sampleComment.channel, sampleComment.id)!!
+            assertEquals("123", sent.accountId)
+            assertEquals(sampleComment.remotePostId, sent.remotePostId)
+            assertEquals(AutoReplyOutcome.REPLIED, sent.outcome)
+            assertEquals(AutoReplyReason.SENT, sent.reason)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun blockedManualAttemptNeverRewritesUnknownOrRepliedMetadata() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val store = RoomAutoReplyStore(db.autoReplyDao())
+            store.manualAttempt(sampleComment, "123", 200)
+            val unknown = store.decision(sampleComment.channel, sampleComment.id)!!
+            val changedTarget = sampleComment.copy(remotePostId = "different-post")
+            assertTrue(runCatching { store.manualAttempt(changedTarget, "different-owner", 300) }.isFailure)
+            assertEquals(unknown, store.decision(sampleComment.channel, sampleComment.id))
+            store.finish(sampleComment, AutoReplyOutcome.REPLIED, AutoReplyReason.SENT, 400, unknown.atMillis)
+            val replied = store.decision(sampleComment.channel, sampleComment.id)!!
+            assertTrue(runCatching { store.manualAttempt(changedTarget, "different-owner", 500) }.isFailure)
+            assertEquals(replied, store.decision(sampleComment.channel, sampleComment.id))
+        } finally { db.close() }
+    }
+
     @Test fun reconciliationSurvivesReopenAndNeverReenqueuesAuto() = runTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val name = "review-${UUID.randomUUID()}.db"

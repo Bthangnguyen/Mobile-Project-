@@ -130,9 +130,14 @@ abstract class AutoReplyDao {
         if (unresolved(comment.channel, comment.id) != 0) return false
         insertDecision(AutoReplyDecisionEntity(comment.channel, comment.id, accountId, comment.remotePostId, now,
             "SKIPPED", "MANUAL"))
+        // Insert có thể bị IGNORE khi đã có lịch sử; cập nhật đích cùng transaction giữ chỗ gửi.
+        updateManualTarget(comment.channel, comment.id, accountId, comment.remotePostId)
         reserveManual(comment.channel, comment.id, now)
         return true
     }
+
+    @Query("UPDATE auto_reply_decision SET accountId = :accountId, remotePostId = :postId WHERE channel = :channel AND commentId = :id")
+    protected abstract suspend fun updateManualTarget(channel: ChannelType, id: String, accountId: String, postId: String)
 
     @Query("UPDATE auto_reply_decision SET outcome = 'UNKNOWN', reason = 'DELIVERY_UNKNOWN', atMillis = MAX(atMillis + 1, :now) WHERE channel = :channel AND commentId = :id")
     protected abstract suspend fun reserveManual(channel: ChannelType, id: String, now: Long)

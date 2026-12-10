@@ -76,6 +76,11 @@ internal class MemoryAutoReplyStore : AutoReplyStore {
         }
         if (existing == null) decisions.value += AutoReplyDecision(comment.channel, comment.id, accountId,
             comment.remotePostId, now)
+        decisions.value = decisions.value.map {
+            if (it.channel == comment.channel && it.commentId == comment.id) {
+                it.copy(accountId = accountId, remotePostId = comment.remotePostId)
+            } else it
+        }
         val row = decision(comment.channel, comment.id)!!
         update(comment, AutoReplyOutcome.UNKNOWN, AutoReplyReason.DELIVERY_UNKNOWN, maxOf(row.atMillis + 1, now))
     }

@@ -1,177 +1,145 @@
-# Triển khai LinkedIn Android App Links (#90, kế thừa OAuth/BFF #88)
+# LinkedIn Android App Links — triển khai và nghiệm thu #90
 
-## Phạm vi và địa chỉ cố định
+## Hợp đồng callback
 
-Android nhận callback BFF bằng HTTPS App Link, không có custom scheme fallback.
-`MainActivity` giữ `onCreate`/`onNewIntent`; callback vẫn đi qua bus tới ViewModel,
-chỉ đổi token khi có phiên chờ, `state` đúng và `code_verifier` tương ứng trong RAM.
-Không đổi hợp đồng `core/`, Facebook SDK hay chữ ký các API OAuth.
+Android nhận LinkedIn callback bằng HTTPS App Link, không có custom scheme fallback. MainActivity xử lý onCreate/onNewIntent; LinkedInAuthRedirect kiểm tra đúng URI và state. Phiên chờ, PKCE S256, code_verifier trong RAM và mã đổi dùng một lần vẫn được giữ nguyên. Không đổi core/ hoặc luồng Facebook.
 
 | Mục | Giá trị |
 |---|---|
-| Android package | `com.lttbdd.socialagent` |
-| BFF → Android (`APP_REDIRECT_URI`) | `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback` |
-| LinkedIn → BFF (Developer Portal) | `https://social-agent-linkedin-bff.onrender.com/auth/linkedin/callback` |
-| File xác minh | `https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json` |
+| Package | `com.lttbdd.socialagent` |
+| BFF → Android, APP_REDIRECT_URI | `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback` |
+| LinkedIn → BFF, Redirect URL trong Developer Portal | `https://social-agent-linkedin-bff.onrender.com/auth/linkedin/callback` |
+| Digital Asset Links | `https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json` |
 
-Hai callback khác nhau. Không thay URL của Developer Portal bằng App Link Android.
-`LinkedInBffAuth.CALLBACK_PATH` vẫn là `/auth/linkedin/callback`.
+Provider callback vẫn là /auth/linkedin/callback. App Link /oauth/linkedin/app-callback là đích BFF chuyển về Android; không hoán đổi hai URL trong Developer Portal.
 
-## Kết quả kiểm tra và giới hạn của bản vá
+## Bằng chứng hiện có
 
-- Base Android: `2d5a81433bb565d9174c4f01c2636fde4e3f1bd6` của `main`.
-- `LinkedInBffAuthTest` và `LinkedInAuthRedirectTest`: **25 test PASS** khi biên dịch
-  các class thật bằng Kotlin 2.3.21 và chạy JUnit 4.13.2 trên JVM độc lập.
-  Đây không phải kết quả toàn bộ `testDebugUnitTest` của Android.
-- Bổ sung test ở `ChannelViewModelTest`: URL giả/custom scheme cũ không đổi token,
-  không hủy phiên thật; App Link đúng tiếp theo vẫn xử lý được. Test này cần chạy
-  trong bộ unit test Android; chưa thực thi tại môi trường tạo patch.
-- Đã thử `./gradlew assembleDebug testDebugUnitTest lintDebug signingReport`;
-  Wrapper dừng trước khi chạy task do `java.net.SocketException: Network is unreachable`
-  khi tải `gradle-9.4.1-bin.zip`. Build, lint, merged manifest và signingReport
-  **chưa xác minh**, không phải PASS.
-- Đọc endpoint công khai: `assetlinks.json` trả đúng package và fingerprint bên dưới;
-  App Link path không có mã/query trả **HTTP 404**. JSON hợp lệ không thay cho bằng chứng
-  `verified` trên thiết bị.
-- Chưa có thiết bị Android, APK của người dùng hoặc quyền đọc cấu hình Render;
-  chưa xác minh fingerprint APK, biến `APP_REDIRECT_URI` đang chạy hay OAuth end-to-end.
-- Không đổi production environment, fingerprint, secret hoặc cấu hình LinkedIn Portal.
+Rà soát ngày **10/12/2026 (Asia/Bangkok)**. Snapshot chỉ chứa thông tin công khai: [evidence/linkedin-app-links-2026-12-10.json](evidence/linkedin-app-links-2026-12-10.json).
 
-## Đối chiếu BFF chỉ đọc
+| Hạng mục | Kết quả | Phạm vi bằng chứng |
+|---|---|---|
+| Source Android | `fabed56fb2b814d2342bd3adcb9cc102a84e8afe` | Nhánh feature/90-linkedin-app-links, PR #142 có base main tại 2d5a814; không đồng nghĩa PR đã merge |
+| Build, Unit tests, Lint | **PASS** | [Android CI run 48004828324](https://github.com/Bthangnguyen/Mobile-Project-/actions/runs/48004828324), đúng head fabed56; cả ba step success |
+| CI của lần cập nhật tài liệu này | Chưa chạy | CI ở trên xác minh source Android; chưa có commit/run mới cho phần tài liệu |
+| Source BFF | `feature/90-linkedin-app-links`, `9c0097dbe64cd5154bb98024215ebc7bbb7564a0` | [Repository BFF](https://github.com/dhminh678/social-agent-linkedin-bff/tree/feature/90-linkedin-app-links); đang hơn main 72d2f59 hai commit, không behind; chưa merge vào main |
+| BFF npm test | **48 PASS, 0 fail, 0 skipped** | Chạy local trên source 9c0097d bằng Fake LinkedIn/local HTTP; không phải OAuth thật hoặc CI BFF |
+| Assetlinks public | **HTTP 200** | Đúng package, relation handle_all_urls và một fingerprint bên dưới; không redirect |
+| App Link fallback public | **HTTP 200** | HTML, no-store, no-referrer, nosniff và CSP; không phải bằng chứng đổi token/OAuth thành công |
+| Health public | **HTTP 200**, ok | /healthz; không chứng minh SHA/env đang Live |
+| Emulator | **Người dùng đã xác nhận** | Build/cài APK, domain verified, Chrome chuyển về MainActivity, tài khoản kết nối và đăng bài LinkedIn thật thành công ở lần thử trước |
+| Render Live SHA và APP_REDIRECT_URI thực tế | **CHƯA XÁC NHẬN** | Cần người quản lý kiểm tra dashboard; default trong source hoặc HTTP 200 không chứng minh env production |
+| OAuth sau deployment BFF mới nhất | **CHƯA XÁC NHẬN** | Không dùng kết quả Emulator trước đó thay cho lần smoke test sau deploy |
+| Máy Android vật lý, app kiểm thử scheme cũ | **CHƯA NGHIỆM THU** | Kế hoạch và tiêu chí bên dưới |
+| Fingerprint mọi APK thành viên, release/Play App Signing | **CHƯA XÁC NHẬN ĐẦY ĐỦ** | Chưa có danh sách APK/chứng chỉ được nhóm chốt |
 
-Repository: https://github.com/dhminh678/social-agent-linkedin-bff
+Bằng chứng source BFF được đối chiếu trên nhánh #90; trạng thái source, endpoint công khai và deployment production được ghi riêng, không suy ra lẫn nhau.
 
-Ở lần kiểm tra tạo patch, `main` của BFF chỉ có commit khởi tạo không chứa mã ứng dụng.
-Mã BFF nằm tại `feature/22-linkedin-bff`, SHA
-`6c7d90790c3939a82ce6a69693819ae51a954209`:
+## Đồng bộ Render và chứng chỉ trước khi merge
 
-| Thành phần | Kết quả đọc source |
-|---|---|
-| `src/server.js` | Đọc `APP_REDIRECT_URI` từ env, mặc định vẫn là scheme cũ |
-| Fingerprint | Đọc `ANDROID_APP_LINK_SHA256_FINGERPRINTS`, tách theo dấu phẩy/khoảng trắng, đổi thành chữ hoa |
-| `src/app.js` | Kiểm tra fingerprint SHA-256, phục vụ `/.well-known/assetlinks.json`; chưa cấu hình trả 503 |
-| Redirect | Ghép đích từ config cố định; không nhận redirect tùy ý từ request |
-| Callback LinkedIn | Giữ `/auth/linkedin/callback`; mã đổi gắn state/challenge và dùng một lần |
-| App Link fallback page | Chưa có handler `/oauth/linkedin/app-callback`; endpoint công khai cũng trả 404 |
-| Log source đã đọc | Không thấy log token/code/state/verifier; server log cổng/proxy hops, handler lỗi trả mã chung |
-| README, `.env.example` | Vẫn mô tả scheme cũ; người phụ trách BFF cần cập nhật cùng đợt triển khai |
+1. Chọn đúng service, ghi branch và SHA **đang Live** từ deployment thành công. Source Live phải chứa thay đổi App Links #90; source có trên nhánh BFF chưa chứng minh đã deploy. Nếu deploy nhánh #90 trực tiếp thì ghi rõ, không gọi đó là đã merge main.
+2. Kiểm tra env production:
 
-Đây là kiểm tra source công khai và endpoint đọc, không chứng minh toàn bộ cấu hình
-deployment, access log của hạ tầng hoặc nhánh thực tế Render đang triển khai.
+   ```text
+   APP_REDIRECT_URI=https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback
+   ```
 
-## 1. Áp dụng patch Android
+   Giữ nguyên client ID/secret và BFF_PUBLIC_URL đang hoạt động. Provider callback trên LinkedIn Portal vẫn là URL /auth/linkedin/callback trong bảng hợp đồng.
+3. Đối chiếu ANDROID_APP_LINK_SHA256_FINGERPRINTS với **chứng chỉ ký từng APK nhóm sẽ dùng**. Biến nhận nhiều fingerprint thật, phân cách dấu phẩy hoặc khoảng trắng; giữ fingerprint còn sử dụng. SHA-256 là dấu vân tay chứng chỉ, không phải bí mật/keystore.
+4. Với APK do thành viên tự build, lấy đúng variant:
 
-Chạy từ thư mục gốc repo Android, với working tree phù hợp base:
+   ```powershell
+   .\gradlew.bat signingReport
+   ```
 
-```powershell
-git status
-git apply --check issue-90-linkedin-app-links.patch
-git apply issue-90-linkedin-app-links.patch
-.\gradlew.bat assembleDebug testDebugUnitTest lintDebug signingReport
-```
+   Chỉ ghi variant, SHA-256 và tên người xác nhận. Nếu mọi người cài cùng một APK đã ký thì có thể dùng cùng fingerprint; nếu tự build bằng khóa debug riêng thì cần đối chiếu từng khóa. Không mặc định một fingerprint hiện tại bao phủ cả nhóm.
+5. Nếu phải thay env/source BFF, phối hợp thời điểm deploy với APK mới, đợi service Live rồi kiểm tra public endpoints và OAuth mới. Phiên OAuth trong RAM mất khi BFF restart: bắt đầu lại phiên sau deploy.
+6. Trước khi merge Android vào main, nhóm xác nhận APK của những người sẽ dùng đã được cài và domain verified; thực hiện ít nhất một OAuth smoke test mới sau deployment BFF cần nghiệm thu. Nhóm chưa xác nhận các mục này thì trạng thái rollout còn mở.
 
-Nếu `git apply --check` báo không khớp, không dùng `--reject` hoặc áp dụng lặp lại.
-Kiểm tra branch/base và thay đổi đã có trước; lỗi `already exists` có thể là patch đã áp dụng.
-Với branch feat #44 có thay đổi riêng ở file test OAuth, có thể cần đối chiếu diff
-trước khi áp dụng; bản vá này được tạo từ `main`, không chứa sửa đổi feat #44 đang làm.
-
-Sau build, kiểm tra merged manifest bằng Android Studio tab **Merged Manifest**:
-
-- MainActivity giữ exported và launchMode hiện có.
-- LinkedIn có autoVerify, HTTPS, host và path đúng bảng trên.
-- Không có filter scheme `com.lttbdd.socialagent` của LinkedIn.
-- Launcher và Facebook CustomTab vẫn như trước.
-
-## 2. Đối chiếu chữ ký APK, giữ fingerprint đã cấu hình
-
-Fingerprint server đã được cung cấp và đối chiếu với JSON công khai:
+Fingerprint đang có trên endpoint công khai:
 
 ```text
 AA:7C:6B:5D:C2:24:C4:60:6C:0D:19:7B:30:0E:1F:E8:41:3C:05:DD:50:4B:A7:B6:9F:B1:AD:3F:2C:95:25:D9
 ```
 
-Không tự thay giá trị đó. Chạy `signingReport` trên máy build APK và so sánh SHA-256
-đúng variant. Debug của máy khác có thể dùng chứng chỉ khác; release/Play App Signing
-cũng có chứng chỉ riêng. Nếu cần thêm, người quản lý BFF bổ sung fingerprint được
-phép và giữ fingerprint cũ còn sử dụng; không chia sẻ keystore hoặc mật khẩu.
+Giá trị này trùng fingerprint APK debug đã được người dùng cung cấp trước đây. Chưa có bằng chứng đây là chứng chỉ release/Play App Signing hoặc chứng chỉ debug của mọi thành viên.
 
-Kiểm tra JSON qua Windows:
+| APK/chứng chỉ cần đối chiếu | Hiện trạng | Người quản lý cần ghi thêm |
+|---|---|---|
+| APK debug đã kiểm tra trên Emulator | Fingerprint nêu trên có trong assetlinks | Tên người xác nhận và APK/variant cụ thể |
+| Các APK debug khác của nhóm | Chưa có danh sách | Thành viên, variant, SHA-256, đã có trên endpoint, kết quả verified |
+| Release/Play App Signing | Chưa có chứng chỉ đã đối chiếu | Chứng chỉ ký APK phát hành; với Play dùng App signing certificate |
+
+### Kiểm tra endpoint sau deployment
 
 ```powershell
+curl.exe -i "https://social-agent-linkedin-bff.onrender.com/healthz"
 curl.exe -i "https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json"
+curl.exe -i "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback"
 ```
 
-Yêu cầu HTTP 200, JSON thật, `Content-Type: application/json`, không redirect,
-không đăng nhập. Package phải đúng applicationId của APK đang cài.
+Dùng URL không có query xác thực. Kỳ vọng health ok, assetlinks JSON/package/fingerprint đúng và fallback HTML HTTP 200 với no-store/no-referrer/nosniff. Không đưa URL callback có exchange_code/state thật vào báo cáo hoặc access log. Không suy ra APP_REDIRECT_URI/SHA Live từ việc ba endpoint trả 200.
 
-## 3. Cài APK và xác minh domain trước khi chuyển Render
+### Tránh gãy đăng nhập khi rollout
 
-Android 12 trở lên, thiết bị có Internet và USB debugging:
+APK cũ chỉ nhận custom scheme sẽ không nhận được callback HTTPS mới. Vì vậy, đối chiếu **source BFF + env + assetlinks + APK** như một đợt triển khai có phối hợp. Nếu Render đã chuyển HTTPS, các thành viên còn APK cũ cần chuyển sang APK App Links đã verified.
 
-```powershell
-adb devices
-adb shell pm set-app-links --package com.lttbdd.socialagent 0 all
-adb shell pm verify-app-links --re-verify com.lttbdd.socialagent
-```
+Nếu smoke test lỗi, tạm dừng rollout/merge và kiểm tra sai chứng chỉ, APK hoặc env trước. BFF #90 từ chối cấu hình redirect bằng scheme cũ; không sửa env đơn lẻ về scheme cũ, không thêm fallback vào APK mới và không bỏ kiểm tra URI/state/PKCE. Quyết định rollback phải do người phụ trách chọn một bộ source/env/APK đã biết tương thích.
 
-Đợi vài phút rồi kiểm tra:
+## Kế hoạch nghiệm thu trên máy thật
 
-```powershell
-adb shell pm get-app-links com.lttbdd.socialagent
-```
+Nhóm điền **người chạy, lịch chạy và nơi lưu bằng chứng** vào PR trước khi chốt kế hoạch. Các bước dưới đây là kế hoạch, chưa được đánh dấu PASS.
 
-Cần thấy `social-agent-linkedin-bff.onrender.com: verified`. Không ép approved hoặc
-bật link thủ công rồi coi đó là bằng chứng domain verification thành công.
+1. Chọn điện thoại Android vật lý, ưu tiên Android 12+ để dùng các lệnh verify bên dưới. Ghi model/OS/trình duyệt, commit APK và SHA-256 chứng chỉ. Cài APK có chữ ký phù hợp; không xóa dữ liệu app chỉ để tạo lại bằng chứng.
+2. Đối chiếu assetlinks, rồi xác minh:
 
-Thử phân giải link không chứa mã thật:
+   ```powershell
+   adb shell pm verify-app-links --re-verify com.lttbdd.socialagent
+   adb shell pm get-app-links com.lttbdd.socialagent
+   ```
 
-```powershell
-adb shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback"
-```
+   Đợi hệ thống kiểm tra; cần thấy domain social-agent-linkedin-bff.onrender.com là **verified**. Bật mở link bằng tay hoặc ép approved không được xem là bằng chứng autoVerify.
+3. Mở link không có code/state thật:
 
-Không thêm `-p`/component ép mở ứng dụng. App mở nhưng không được tự kết nối tài khoản
-vì URL thử không có phiên đăng nhập/mã/state hợp lệ. Nếu chưa verified, kiểm tra
-fingerprint, package, JSON/HTTPS và mạng trước; chưa chuyển production OAuth.
+   ```powershell
+   adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback"
+   ```
 
-## 4. Công việc người quản lý BFF/Render cần thực hiện
+   Không thêm -p/component để ép app. Kỳ vọng mở MainActivity, không hiện hộp chọn app và không tự kết nối tài khoản từ link không có phiên. Thử cả app đang mở và cold start.
+4. Bắt đầu phiên mới từ app → Kênh → Kết nối LinkedIn → trình duyệt → BFF → app. Kỳ vọng callback HTTPS mở đúng app và tài khoản Đã kết nối. Đây mới là kiểm thử OAuth trọn luồng, không thay bằng lệnh ADB.
+5. Thử hủy đăng nhập, callback không hợp lệ và callback lặp theo fixture/unit test. Nếu tiến trình bị kết thúc làm mất verifier RAM, app phải yêu cầu đăng nhập lại; cold start bằng link trống không chứng minh khôi phục phiên OAuth đã mất.
+6. Lưu ảnh/video mở app, verified và trạng thái kết nối; che thông tin tài khoản, không ghi token/code/state/verifier hoặc URL callback thật.
 
-Sau khi APK mới đã verified:
+## Kế hoạch thử app kiểm thử đăng ký scheme cũ
 
-1. Đối chiếu nhánh/SHA BFF thật được Render deploy. Cập nhật README và `.env.example`
-   để mô tả HTTPS App Link mới, fingerprint và thứ tự triển khai này.
-2. Bổ sung route dự phòng `/oauth/linkedin/app-callback` trả trang thông báo tĩnh
-   khi trình duyệt không mở app; không echo query, mã hoặc token, không analytics
-   trên trang callback. Dùng no-store/no-referrer và rà soát access log hạ tầng.
-   Route dự phòng không thay thế Android verification; 404 hiện tại không tự chứng minh
-   filter Android sai nhưng cần xử lý để trải nghiệm web phù hợp.
-3. Đổi `APP_REDIRECT_URI` sang:
-   `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback`.
-4. Giữ callback Developer Portal `/auth/linkedin/callback`, state/PKCE, TTL ≤60 giây,
-   mã dùng một lần, không refresh token/log bí mật; không thêm scheme cũ làm fallback.
-5. Triển khai có phối hợp với APK mới. APK cũ chỉ nhận scheme sẽ không nhận callback
-   mới; nếu rollout lỗi, khôi phục BFF chỉ cùng APK cũ tương ứng, không nới kiểm tra app mới.
+Chỉ dùng APK kiểm thử do nhóm kiểm soát trên thiết bị thử. App có package khác, đăng ký scheme com.lttbdd.socialagent, host oauth, path /linkedin/callback; Activity chỉ hiển thị trang kiểm thử tĩnh, không thu thập/log URI, code hoặc token.
 
-Nếu chưa có quyền quản trị Render, chuyển các bước này cho người phụ trách.
-Không coi việc sửa constant Android là đã chuyển được cấu hình server.
+1. Cài đồng thời APK thật #90 và APK kiểm thử. Mở URI cũ không có query để xác nhận fixture đã đăng ký đúng:
 
-## 5. OAuth end-to-end và nghiệm thu
+   ```powershell
+   adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "com.lttbdd.socialagent://oauth/linkedin/callback"
+   ```
 
-- Mở Kênh → kết nối LinkedIn → trình duyệt → LinkedIn → BFF → đúng app.
-- Thử app đang ở nền và Activity nhận intent mới; state/verifier đúng mới đổi token.
-- Thử hủy, sai state, thiếu mã, URI giả và callback lặp; không tự kết nối ngoài ý muốn.
-- Nếu tiến trình mất verifier trong RAM, yêu cầu đăng nhập lại, không bỏ PKCE.
-- Thử app giả trên thiết bị thử của nhóm đăng ký scheme cũ; callback mới phải dùng HTTPS.
-- Kiểm tra cả APK release nếu dùng demo/phân phối.
-- Test adb chỉ chứng minh phân giải URL; phải kiểm tra redirect/Custom Tabs thực tế
-  trên trình duyệt dùng để đăng nhập. Không phục hồi custom scheme để làm test xanh.
-- Lưu bằng chứng build/test, merged manifest, `verified` và video OAuth; che thông tin
-  tài khoản và không lưu URL có mã/token vào log/báo cáo.
+2. Xác minh domain của app thật rồi chạy lại OAuth mới qua HTTPS App Link. Kỳ vọng chỉ app thật nhận callback, không có hộp chọn app kiểm thử; APK kiểm thử không mở trong luồng OAuth mới.
+3. Ghi model/OS, package fixture, commit APK thật và kết quả; không lưu dữ liệu xác thực. Gỡ APK kiểm thử sau khi hoàn tất.
 
-Chỉ đánh dấu #90 hoàn thành sau khi có cả bằng chứng domain verified, cấu hình server
-đúng và OAuth thật thành công. Bản vá không tự tạo các bằng chứng đó.
+Đã viết unit test spoof URL không đồng nghĩa đã chạy thử nghiệm hai APK trên điện thoại thật.
+
+## Điều kiện đóng Issue #90
+
+- CI source Android đã PASS; CI cho commit tài liệu mới vẫn phải được theo dõi riêng.
+- Người quản lý xác nhận Render Live SHA/env và chứng chỉ APK cần dùng; smoke test OAuth sau deploy thành công.
+- Điện thoại thật autoVerify thành verified, App Link mở đúng app không chooser và OAuth chạy trọn luồng.
+- Thử app kiểm thử scheme cũ đã có bằng chứng; debug/release fingerprint được đối chiếu theo phạm vi phát hành.
+- Không còn custom scheme trong luồng mới và không đổi hợp đồng core/.
+
+Hiện còn các mục production/máy thật/chứng chỉ chưa xác nhận. Mô tả PR dùng **Related to #90**, chưa dùng Closes #90 hoặc đánh dấu đáp ứng đủ AC.
 
 ## Nguồn
 
+- [Issue #90](https://github.com/Bthangnguyen/Mobile-Project-/issues/90)
+- [PR #142](https://github.com/Bthangnguyen/Mobile-Project-/pull/142)
 - https://developer.android.com/training/app-links/verify-applinks
 - https://developer.android.com/training/app-links/configure-assetlinks
-- https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
+- https://render.com/docs/deploys
+- https://render.com/docs/configure-environment-variables

@@ -167,6 +167,53 @@ class BoundCommentReplyGatewayTest {
         assertEquals(ReplyDelivery.HANDED_OFF, gateway.delivery(legacy))
     }
 
+    @Test fun automaticClientChecksAccountExpiryAndPermissionsBeforePost() = runTest {
+        val owner = accounts.connect(ChannelType.FACEBOOK, "123")
+        post(facebook, key(owner))
+        val fixture = CommentReplyApiFixture { error("Không được POST") }
+        val gateway = gateway(fixture)
+        assertTrue(runCatching { gateway.clientForAutomatic(facebook, "999") {}.reply(facebook.id, "Reply") }.isFailure)
+        val valid = accounts.tokens.getValue(owner)
+        for (invalid in listOf(valid.copy(expiresAt = 1), valid.copy(scope = "pages_read_engagement"), valid.copy(pageTasks = listOf("CREATE_CONTENT")))) {
+            accounts.tokens[owner] = invalid
+            assertTrue(runCatching { gateway.clientForAutomatic(facebook, "123") {}.reply(facebook.id, "Reply") }.isFailure)
+        }
+        assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test fun automaticLinkedInMissingReadOrWriteNeverPosts() = runTest {
+        val owner = accounts.connect(ChannelType.LINKEDIN, "owner")
+        val comment = facebook.copy(id = "7", channel = ChannelType.LINKEDIN, remotePostId = "urn:li:share:42")
+        post(comment, key(owner))
+        val fixture = CommentReplyApiFixture { error("Không được HTTP") }
+        for (scope in listOf("r_member_social_feed", "w_member_social_feed")) {
+            accounts.tokens[owner] = accounts.tokens.getValue(owner).copy(scope = scope)
+            assertTrue(runCatching { gateway(fixture).clientForAutomatic(comment, "owner") {}.reply("7", "Reply") }.isFailure)
+        }
+        assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test fun automaticLinkedInFinalGuardCanCancelAfterParentGet() = runTest {
+        val owner = accounts.connect(ChannelType.LINKEDIN, "owner")
+        val comment = facebook.copy(id = "7", channel = ChannelType.LINKEDIN, remotePostId = "urn:li:share:42")
+        post(comment, key(owner))
+        val fixture = CommentReplyApiFixture { """{"id":"7","object":"urn:li:activity:99","commentUrn":"urn:li:comment:(urn:li:activity:99,7)"}""" }
+        val client = gateway(fixture).clientForAutomatic(comment, "owner") { error("Đã tắt chế độ") }
+        assertTrue(runCatching { client.reply("7", "Reply") }.isFailure)
+        assertEquals(listOf("GET"), fixture.requests.map { it.method })
+    }
+
+    @Test fun automaticClientUsesRealHttpAdapterInsteadOfFakeReply() = runTest {
+        val owner = accounts.connect(ChannelType.FACEBOOK, "123")
+        post(facebook, key(owner))
+        val fixture = CommentReplyApiFixture { """{"id":"reply"}""" }
+        var guarded = false
+        gateway(fixture).clientForAutomatic(facebook, "123") { guarded = true }.reply(facebook.id, "Reply")
+        assertTrue(guarded)
+        assertEquals(listOf("POST"), fixture.requests.map { it.method })
+        assertEquals("Bearer token-123", fixture.requests.single().header("Authorization"))
+    }
+
     private fun gateway(fixture: CommentReplyApiFixture) = BoundCommentReplyGateway(
         db.postDao(), accounts,
         ChannelType.entries.map { channel ->

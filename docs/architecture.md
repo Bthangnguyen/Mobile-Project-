@@ -21,6 +21,34 @@ UI layer                          Data layer
   `core/model`, nên repository F5 dùng thẳng `PostEntity` (muốn có model `Post` thì mở issue `contract`). Đổi schema thì tăng `version` trong
   `AppDatabase`, thêm migration và commit file mới trong `app/schemas/`.
 
+### Lưu trữ tự trả lời F6 (#45)
+
+- Bốn bảng `auto_reply_config`, `approved_faq`, `auto_reply_decision`, `auto_reply_cleanup` nằm trong
+  `AppDatabase` version 6, với AutoMigration 5 → 6 và schema được commit trong `app/schemas/`.
+  Migration chỉ thêm bảng; giữ nguyên dữ liệu hiện có. Tài khoản chưa có cấu hình luôn mặc định tắt.
+- `core/database` giữ entity/DAO; `RoomAutoReplyStore` ở tầng data ánh xạ model, giọng văn và mã quyết định.
+  Các thao tác claim, bắt đầu gửi, đối soát và ngắt kết nối vẫn được bảo vệ bằng transaction/CAS của DAO.
+  Giữ lịch sử `UNKNOWN` và khóa chống gửi trùng sau khi ngắt tài khoản; tắt cấu hình và xóa FAQ đúng tài khoản.
+- Giữ nguyên `allowBackup=false`; quy tắc backup/device transfer loại trừ DB chung và WAL/SHM vì chứa
+  opt-in gửi tự động. Tiếp tục loại trừ tệp DB cũ của APK thử nghiệm; không bật lại tự trả lời qua khôi phục.
+- Bỏ database riêng `comment_auto_reply.db` và migration 1 → 2 của bản nháp chưa có trên `main`.
+  Đây không phải migration dữ liệu từ APK thử nghiệm cũ: nếu đã dùng bản nháp, cần đối soát các lần gửi
+  chưa rõ trên mạng xã hội trước khi bật lại trong bản mới; không xóa biên nhận để tự động thử gửi lại.
+- Thay đổi `core/` chỉ bổ sung entity, DAO và accessor; không đổi chữ ký `LlmClient`,
+  `SocialChannelClient` hay các hàm đã có. Phần database cần chủ sở hữu `core/database` review trước merge.
+
+### Điều kiện và chi phí tự trả lời (#45)
+
+- FAQ phải khớp sau chuẩn hóa Unicode, hoa/thường và khoảng trắng; không khớp theo ý nghĩa và không bỏ dấu câu.
+  “Giá bao nhiêu ạ?” không khớp “Giá bao nhiêu?”. Chỉ một FAQ đúng kênh/tài khoản được chấp nhận.
+- Khi đủ điều kiện FAQ, processor dùng câu trả lời đã duyệt (bỏ khoảng trắng ở hai đầu), không gọi LLM viết lại.
+  Bộ chặn cục bộ và bước kiểm tra độc lập vẫn chạy; nếu không an toàn/không chắc chắn thì chuyển duyệt tay.
+  Người dùng cần duyệt FAQ bằng đúng ngôn ngữ/giọng văn muốn gửi.
+- Một bình luận khen đủ điều kiện dùng tối đa 3 lượt gọi LLM (đánh giá, soạn, kiểm tra);
+  FAQ dùng tối đa 2 (đánh giá, kiểm tra). Chặn cục bộ trước đánh giá không gọi LLM.
+  Chi phí tiền phụ thuộc model/token theo cấu hình và bị giới hạn bởi ngân sách #71, không có mức giá cố định.
+  WorkManager lên lịch lặp tối thiểu 15 phút; thời điểm chạy thực tế do Android quyết định.
+
 ## Hợp đồng chung (`core/`)
 
 Các mảng giao tiếp với nhau **chỉ qua interface trong `core/`**:

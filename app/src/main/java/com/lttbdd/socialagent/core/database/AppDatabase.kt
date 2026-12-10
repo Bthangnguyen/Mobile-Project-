@@ -13,6 +13,7 @@ import com.lttbdd.socialagent.core.database.entity.ChannelCleanupReceipt
 import com.lttbdd.socialagent.core.database.entity.CommentEntity
 import com.lttbdd.socialagent.core.database.entity.DeferredChannelPostCleanup
 import com.lttbdd.socialagent.core.database.entity.DraftEntity
+import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
 import com.lttbdd.socialagent.core.database.entity.MetricsSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.PostEntity
@@ -25,6 +26,7 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
  *
  * Version 4 (#74) chỉ thêm bảng `llm_usage`, nên dùng AutoMigration và giữ nguyên dữ liệu cũ.
  * Version 5 (#94) chỉ thêm cột `posts.reconcileRequeueCount` (mặc định 0), nên dùng AutoMigration.
+ * Version 6 (#47) chỉ thêm bảng `follower_snapshots`, nên dùng AutoMigration.
  */
 @Database(
     entities = [
@@ -35,13 +37,15 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
         ChannelCleanupReceipt::class,
         DeferredChannelPostCleanup::class,
         LlmUsageEntity::class,
+        FollowerSnapshotEntity::class,
     ],
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
     exportSchema = true,
 )

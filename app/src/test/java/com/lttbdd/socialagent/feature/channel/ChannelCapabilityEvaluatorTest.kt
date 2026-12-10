@@ -147,7 +147,7 @@ class ChannelCapabilityEvaluatorTest {
     }
 
     @Test
-    fun `linkedin capabilities with full scopes return supported for all 5 items`() {
+    fun `organization comment capabilities remain handed off in Member connection flow`() {
         val account = ChannelAccount(
             type = ChannelType.LINKEDIN,
             accountId = "urn:li:organization:202",
@@ -161,10 +161,74 @@ class ChannelCapabilityEvaluatorTest {
 
         assertEquals(5, items.size)
         assertEquals(CapabilityStatusType.SUPPORTED, items[0].statusType)
-        assertEquals(CapabilityStatusType.SUPPORTED, items[1].statusType)
-        assertEquals(CapabilityStatusType.SUPPORTED, items[2].statusType)
+        assertEquals(CapabilityStatusType.HANDED_OFF, items[1].statusType)
+        assertEquals(CapabilityStatusType.HANDED_OFF, items[2].statusType)
+        assertEquals(R.string.cap_li_reply_member_only, items[2].captionRes)
         assertEquals(CapabilityStatusType.HANDED_OFF, items[3].statusType)
         assertEquals(CapabilityStatusType.SUPPORTED, items[4].statusType)
+    }
+
+    @Test
+    fun linkedinReplyNeedsReadAndWriteForMemberAccount() {
+        for ((id, kind) in listOf("member" to "member", "urn:li:person:member" to "member")) {
+            val account = ChannelAccount(ChannelType.LINKEDIN, id, id, ConnectionStatus.CONNECTED, emptySet())
+            for (scope in listOf("r_${kind}_social_feed", "w_${kind}_social_feed")) {
+                val reply = ChannelCapabilityEvaluator.evaluateCapabilities(account, scope)
+                    .single { it.capabilityNameRes == R.string.cap_reply }
+                assertEquals(CapabilityStatusType.HANDED_OFF, reply.statusType)
+            }
+            val reply = ChannelCapabilityEvaluator.evaluateCapabilities(account, "r_${kind}_social_feed w_${kind}_social_feed")
+                .single { it.capabilityNameRes == R.string.cap_reply }
+            assertEquals(CapabilityStatusType.SUPPORTED, reply.statusType)
+        }
+    }
+
+    @Test
+    fun defaultConfigurationExplainsAdministratorSetupWithoutPromisingReconnect() {
+        val account = ChannelAccount(ChannelType.LINKEDIN, "member", "Member", ConnectionStatus.CONNECTED, emptySet())
+        val scope = "openid profile w_member_social"
+        val reply = ChannelCapabilityEvaluator.evaluateCapabilities(account, scope)
+            .single { it.capabilityNameRes == R.string.cap_reply }
+        assertEquals(CapabilityStatusType.HANDED_OFF, reply.statusType)
+        assertEquals(R.string.cap_li_reply_admin_setup, reply.captionRes)
+        assertEquals(false, com.lttbdd.socialagent.data.network.LinkedInBffAuth.needsCommentReconnect("member", scope, "", ""))
+    }
+
+    @Test
+    fun configuredApprovedPermissionsExplainReconnectAndEnableReconnectCondition() {
+        val account = ChannelAccount(ChannelType.LINKEDIN, "member", "Member", ConnectionStatus.CONNECTED, emptySet())
+        val scope = "openid profile w_member_social"
+        val reply = ChannelCapabilityEvaluator.evaluateCapabilities(
+            account, scope, linkedInCommentWriteScopes = "w_member_social_feed",
+        ).single { it.capabilityNameRes == R.string.cap_reply }
+        assertEquals(R.string.cap_li_reply_handed_off, reply.captionRes)
+        assertEquals(true, com.lttbdd.socialagent.data.network.LinkedInBffAuth.needsReplyReconnect("member", scope, "", "w_member_social_feed"))
+    }
+
+    @Test
+    fun readOnlyConfigurationKeepsReplyAtAdminSetupBeforeAndAfterReconnect() {
+        val account = ChannelAccount(ChannelType.LINKEDIN, "member", "Member", ConnectionStatus.CONNECTED, emptySet())
+        for (granted in listOf("openid profile w_member_social", "openid profile w_member_social r_member_social_feed")) {
+            val items = ChannelCapabilityEvaluator.evaluateCapabilities(
+                account, granted, linkedInCommentReadScopes = "r_member_social_feed",
+            )
+            val reply = items.single { it.capabilityNameRes == R.string.cap_reply }
+            assertEquals(CapabilityStatusType.HANDED_OFF, reply.statusType)
+            assertEquals(R.string.cap_li_reply_admin_setup, reply.captionRes)
+        }
+        val read = ChannelCapabilityEvaluator.evaluateCapabilities(
+            account, "r_member_social_feed", linkedInCommentReadScopes = "r_member_social_feed",
+        ).single { it.capabilityNameRes == R.string.cap_read_comments }
+        assertEquals(CapabilityStatusType.SUPPORTED, read.statusType)
+        assertEquals(R.string.cap_li_read_comments_ok, read.captionRes)
+    }
+
+    @Test
+    fun linkedInOrganizationScopesDoNotEnableReplyForMemberAccount() {
+        val member = ChannelAccount(ChannelType.LINKEDIN, "member", "Member", ConnectionStatus.CONNECTED, emptySet())
+        val items = ChannelCapabilityEvaluator.evaluateCapabilities(member, "r_organization_social_feed w_organization_social_feed")
+        assertEquals(CapabilityStatusType.HANDED_OFF, items.single { it.capabilityNameRes == R.string.cap_reply }.statusType)
+        assertEquals(CapabilityStatusType.HANDED_OFF, items.single { it.capabilityNameRes == R.string.cap_read_comments }.statusType)
     }
 
     @Test

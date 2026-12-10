@@ -51,8 +51,16 @@ val linkedinBffUrl = System.getenv("LINKEDIN_BFF_URL")
 val linkedinCommentReadScopes = (System.getenv("LINKEDIN_COMMENT_READ_SCOPES")
     ?: localProperties.getProperty("LINKEDIN_COMMENT_READ_SCOPES") ?: "")
     .split(Regex("[,\\s]+")).filter(String::isNotBlank).distinct()
-require(linkedinCommentReadScopes.all { it in setOf("r_member_social_feed", "r_organization_social_feed") }) {
-    "LINKEDIN_COMMENT_READ_SCOPES contains an unsupported scope"
+require(linkedinCommentReadScopes.all { it == "r_member_social_feed" }) {
+    "LINKEDIN_COMMENT_READ_SCOPES only supports r_member_social_feed in the current Member BFF flow"
+}
+
+// Opt-in sau khi app/client tương ứng được LinkedIn duyệt. Không mặc định xin quyền ghi mới.
+val linkedinCommentWriteScopes = (System.getenv("LINKEDIN_COMMENT_WRITE_SCOPES")
+    ?: localProperties.getProperty("LINKEDIN_COMMENT_WRITE_SCOPES") ?: "")
+    .split(Regex("[,\\s]+")).filter(String::isNotBlank).distinct()
+require(linkedinCommentWriteScopes.all { it == "w_member_social_feed" }) {
+    "LINKEDIN_COMMENT_WRITE_SCOPES only supports w_member_social_feed in the current Member BFF flow"
 }
 
 // #46: chỉ cấu hình sau khi sản phẩm/quyền analytics đã được LinkedIn phê duyệt.
@@ -85,6 +93,7 @@ android {
         buildConfigField("String", "LINKEDIN_METRICS_SCOPES", "\"${linkedinMetricsScopes.joinToString(" ")}\"")
 
         buildConfigField("String", "LINKEDIN_COMMENT_READ_SCOPES", "\"${linkedinCommentReadScopes.joinToString(" ")}\"")
+        buildConfigField("String", "LINKEDIN_COMMENT_WRITE_SCOPES", "\"${linkedinCommentWriteScopes.joinToString(" ")}\"")
 
         resValue("string", "facebook_app_id", facebookAppId)
         resValue("string", "facebook_client_token", facebookClientToken)

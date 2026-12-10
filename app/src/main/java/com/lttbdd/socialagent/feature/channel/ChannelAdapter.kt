@@ -76,6 +76,11 @@ class ChannelAdapter(
             val pageAccessIssue = facebookPageAccessIssue(account)
             val pagePermissionRequired = pageAccessIssue == FacebookPageAccessIssue.PERMISSION_REQUIRED
             val pageUnlisted = isFacebookPageUnlisted(account)
+            val needsReplyReconnect = account.type == ChannelType.LINKEDIN &&
+                LinkedInBffAuth.needsReplyReconnect(
+                    account.accountId, getScopeForAccount(account), BuildConfig.LINKEDIN_COMMENT_READ_SCOPES,
+                    BuildConfig.LINKEDIN_COMMENT_WRITE_SCOPES,
+                )
             val needsReadReconnect = account.type == ChannelType.LINKEDIN &&
                 LinkedInBffAuth.needsReadReconnect(
                     account.accountId, getScopeForAccount(account), BuildConfig.LINKEDIN_COMMENT_READ_SCOPES,
@@ -83,9 +88,11 @@ class ChannelAdapter(
             val needsMetricsReconnect = account.type == ChannelType.LINKEDIN && LinkedInBffAuth.needsMetricsReconnect(
                 account.accountId, getScopeForAccount(account), BuildConfig.LINKEDIN_METRICS_SCOPES,
             )
-            val showReconnect = needsMetricsReconnect || needsReadReconnect || needsReconnect || pageUnlisted || account.status == ConnectionStatus.TOKEN_EXPIRED
+            val showReconnect = needsMetricsReconnect || needsReplyReconnect || needsReadReconnect || needsReconnect || pageUnlisted ||
+                account.status == ConnectionStatus.TOKEN_EXPIRED
             val statusRes = when {
                 needsMetricsReconnect -> R.string.channel_status_reconnect_required
+                needsReplyReconnect -> R.string.channel_status_linkedin_comment_reconnect
                 needsReadReconnect -> R.string.channel_status_linkedin_read_reconnect
                 needsReconnect -> R.string.channel_status_reconnect_required
                 pagePermissionRequired -> R.string.channel_status_page_permission_required
@@ -120,6 +127,8 @@ class ChannelAdapter(
                 pageTasks = getTasksForAccount(account),
                 isFacebookProfile = isFacebookProfile(account),
                 pageAccessIssue = pageAccessIssue,
+                linkedInCommentReadScopes = BuildConfig.LINKEDIN_COMMENT_READ_SCOPES,
+                linkedInCommentWriteScopes = BuildConfig.LINKEDIN_COMMENT_WRITE_SCOPES,
             )
 
             val inflater = LayoutInflater.from(context)

@@ -5,6 +5,8 @@ import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ConnectionStatus
 import com.lttbdd.socialagent.data.model.FacebookPageAccessIssue
+import com.lttbdd.socialagent.data.network.LinkedInCommentPermissions
+import com.lttbdd.socialagent.data.network.LinkedInBffAuth
 
 enum class CapabilityStatusType {
     SUPPORTED,
@@ -45,12 +47,16 @@ object ChannelCapabilityEvaluator {
         pageTasks: List<String>? = null,
         isFacebookProfile: Boolean? = null,
         pageAccessIssue: FacebookPageAccessIssue? = null,
+        linkedInCommentReadScopes: String = "",
+        linkedInCommentWriteScopes: String = "",
     ): List<CapabilityItemUiState> {
         val scopes = parseScopes(scopeString)
 
         val items = when (account.type) {
             ChannelType.FACEBOOK -> evaluateFacebook(scopes, pageTasks?.toSet(), isFacebookProfile)
-            ChannelType.LINKEDIN -> evaluateLinkedIn(scopes, account.accountId)
+            ChannelType.LINKEDIN -> evaluateLinkedIn(
+                account.accountId, scopes, linkedInCommentReadScopes, linkedInCommentWriteScopes,
+            )
         }
         val pageIssue = pageAccessIssue.takeIf { account.type == ChannelType.FACEBOOK && isFacebookProfile != true }
         val requiresReconnect = account.status == ConnectionStatus.TOKEN_EXPIRED ||
@@ -168,7 +174,12 @@ object ChannelCapabilityEvaluator {
         }
     }
 
-    private fun evaluateLinkedIn(scopes: Set<String>, accountId: String): List<CapabilityItemUiState> {
+    private fun evaluateLinkedIn(
+        accountId: String,
+        scopes: Set<String>,
+        configuredRead: String,
+        configuredWrite: String,
+    ): List<CapabilityItemUiState> {
         // 1. Đăng bài (Publish) - Quyền yêu cầu: w_organization_social hoặc w_member_social
         val publishState = if (scopes.contains("w_organization_social") || scopes.contains("w_member_social")) {
             CapabilityItemUiState(
@@ -189,7 +200,7 @@ object ChannelCapabilityEvaluator {
         // Các quyền đọc/trả lời comment và số liệu của LinkedIn chỉ có khi app được duyệt Community Management API
         // (hoặc cấp riêng cho "select developers"); cấu hình xin thêm quyền chỉ dùng sau phê duyệt; thiếu quyền thật thì bàn giao thủ công.
         // 2. Đọc comment (Read Comments) - Quyền yêu cầu: r_organization_social_feed hoặc r_member_social_feed
-        val readCommentsState = if (scopes.contains("r_organization_social_feed") || scopes.contains("r_member_social_feed")) {
+        val readCommentsState = if (LinkedInCommentPermissions.canRead(accountId, scopes.joinToString(" "))) {
             CapabilityItemUiState(
                 capabilityNameRes = R.string.cap_read_comments,
                 statusTextRes = R.string.cap_status_supported,
@@ -205,8 +216,8 @@ object ChannelCapabilityEvaluator {
             )
         }
 
-        // 3. Trả lời comment (Reply) - Quyền yêu cầu: w_organization_social_feed hoặc w_member_social_feed
-        val replyState = if (scopes.contains("w_organization_social_feed") || scopes.contains("w_member_social_feed")) {
+        // 3. F6 cần cả GET comment cha và POST reply, cùng loại Member/Organization như gateway.
+        val replyState = if (LinkedInCommentPermissions.canReply(accountId, scopes.joinToString(" "))) {
             CapabilityItemUiState(
                 capabilityNameRes = R.string.cap_reply,
                 statusTextRes = R.string.cap_status_supported,
@@ -218,7 +229,12 @@ object ChannelCapabilityEvaluator {
                 capabilityNameRes = R.string.cap_reply,
                 statusTextRes = R.string.cap_status_handed_off,
                 statusType = CapabilityStatusType.HANDED_OFF,
-                captionRes = R.string.cap_li_reply_handed_off,
+                captionRes = when {
+                    !LinkedInCommentPermissions.isMemberAccount(accountId) -> R.string.cap_li_reply_member_only
+                    LinkedInBffAuth.needsReplyReconnect(accountId, scopes.joinToString(" "), configuredRead, configuredWrite) ->
+                        R.string.cap_li_reply_handed_off
+                    else -> R.string.cap_li_reply_admin_setup
+                },
             )
         }
 

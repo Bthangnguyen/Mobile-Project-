@@ -68,7 +68,9 @@ class AutoReplyProcessor(
             stage = AutoReplyReason.AI_ERROR
             val assessment = policy.assess(comment, post, config, faqs)
             assessment.reason?.let { throw AutoReplyBlocked(it) }
-            val reply = policy.draft(comment, post, config, assessment.faq)
+            // FAQ đã được duyệt: không gọi LLM viết lại hoặc thêm lời chào/cam kết.
+            val reply = assessment.faq?.answer?.trim()
+                ?: policy.draft(comment, post, config, null)
             // Kiểm tra cục bộ kể cả khi policy được thay bằng implementation khác.
             if (reply.isBlank()) throw AutoReplyBlocked(AutoReplyReason.EMPTY_REPLY)
             AutoReplyTextSafety.blocked(reply)?.let { throw AutoReplyBlocked(it) }

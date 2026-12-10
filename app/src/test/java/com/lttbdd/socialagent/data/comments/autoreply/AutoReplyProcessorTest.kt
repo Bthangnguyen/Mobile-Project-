@@ -92,12 +92,30 @@ class AutoReplyProcessorTest {
         assertEquals(AutoReplyReason.SENT, decision().reason)
     }
 
-    @Test fun approvedFaqCanUseSameDeliveryPath() = runTest {
+    @Test fun approvedFaqSkipsDraftEvenIfLlmWouldAddGreetingOrWhitespace() = runTest {
         store.approved.value = listOf(sampleFaq)
         policy.assessment = AutoReplyAssessment(faq = sampleFaq)
-        policy.text = sampleFaq.answer
+        policy.text = "  Hello! ${sampleFaq.answer}  \n"
         processor().run()
         assertEquals(sampleFaq.answer, transport.sent.single().third)
+        assertEquals(0, policy.draftCalls)
+        assertEquals(listOf(sampleFaq.answer), policy.validatedReplies)
+        assertEquals(AutoReplyOutcome.REPLIED, decision().outcome)
+    }
+
+    @Test fun approvedFaqStillFailsLocalSafetyAndIndependentValidation() = runTest {
+        policy.assessment = AutoReplyAssessment(faq = sampleFaq.copy(answer = "Contact a@example.com"))
+        processor().run()
+        assertEquals(AutoReplyReason.PERSONAL_DATA, decision().reason)
+        assertTrue(policy.validatedReplies.isEmpty())
+        transport.comments = listOf(sampleComment.copy(id = "another"))
+        policy.assessment = AutoReplyAssessment(faq = sampleFaq)
+        policy.outputReason = AutoReplyReason.UNSAFE
+        processor().run()
+        assertEquals(AutoReplyReason.UNSAFE, store.decisions.value.last().reason)
+        assertEquals(listOf(sampleFaq.answer), policy.validatedReplies)
+        assertEquals(0, policy.draftCalls)
+        assertEquals(0, transport.networkCalls)
     }
 
     @Test fun defaultOffAndOtherAccountOrChannelNeverSend() = runTest {

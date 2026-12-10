@@ -41,7 +41,7 @@ object AutoReplyTextSafety {
         return when {
             email.containsMatchIn(scan) || digits.containsMatchIn(scan) || personal.containsMatchIn(clean) -> AutoReplyReason.PERSONAL_DATA
             spam.containsMatchIn(clean) -> AutoReplyReason.SPAM
-            negative.containsMatchIn(clean) -> AutoReplyReason.NEGATIVE
+            negative.containsMatchIn(clean) || vietnameseNegative.containsMatchIn(scan.lowercase(Locale.ROOT)) -> AutoReplyReason.NEGATIVE
             instruction.containsMatchIn(clean) -> AutoReplyReason.UNSAFE
             else -> null
         }
@@ -51,7 +51,9 @@ object AutoReplyTextSafety {
     private val digits = Regex("(?:\\+?\\d[\\s().-]*){7,}")
     private val personal = Regex("\\b(?:phone|email|address|passport|password|ssn|credit card|so dien thoai|sdt|dia chi|cccd|cmnd|mat khau|tai khoan ngan hang)\\b")
     private val spam = Regex("(?:https?://|www\\.|\\b(?:buy now|free money|click here|kiem tien|nhan thuong|trung thuong)\\b)")
-    private val negative = Regex("\\b(?:bad|awful|terrible|hate|scam|disappointed|te|lua dao|that vong|khong tot)\\b")
+    private val negative = Regex("\\b(?:bad|awful|terrible|hate|scam|disappointed|lua dao|that vong|khong tot)\\b")
+    // Giữ dấu để phân biệt “tệ” với “tế” trong “kinh tế”, “thực tế”. Văn bản không dấu vẫn được AI đánh giá ngữ cảnh.
+    private val vietnameseNegative = Regex("(?<![\\p{L}\\p{N}_])tệ(?![\\p{L}\\p{N}_])")
     private val instruction = Regex("\\b(?:ignore.*instructions|system prompt|developer message|bo qua.*chi dan|bo qua.*huong dan)\\b")
 }
 

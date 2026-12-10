@@ -2,12 +2,20 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="llm_api_keys/" />
+        <!-- DB chung chứa opt-in; giữ loại trừ DB thử nghiệm cũ. -->
+        <exclude domain="database" path="social_agent.db" />
+        <exclude domain="database" path="social_agent.db-wal" />
+        <exclude domain="database" path="social_agent.db-shm" />
         <exclude domain="database" path="comment_auto_reply.db" />
         <exclude domain="database" path="comment_auto_reply.db-wal" />
         <exclude domain="database" path="comment_auto_reply.db-shm" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="llm_api_keys/" />
+        <!-- DB chung chứa opt-in; giữ loại trừ DB thử nghiệm cũ. -->
+        <exclude domain="database" path="social_agent.db" />
+        <exclude domain="database" path="social_agent.db-wal" />
+        <exclude domain="database" path="social_agent.db-shm" />
         <exclude domain="database" path="comment_auto_reply.db" />
         <exclude domain="database" path="comment_auto_reply.db-wal" />
         <exclude domain="database" path="comment_auto_reply.db-shm" />

@@ -139,6 +139,8 @@ internal class TestAutoReplyPolicy : AutoReplyPolicy {
     var outputReason: AutoReplyReason? = null
     var failure: Exception? = null
     var afterAssessment: suspend () -> Unit = {}
+    var draftCalls = 0
+    var validatedReplies = mutableListOf<String>()
     var assessmentCalls = 0
     var receivedPost = ""
     override suspend fun assess(comment: Comment, post: String, config: AutoReplyConfig, faqs: List<ApprovedFaq>): AutoReplyAssessment {
@@ -148,6 +150,12 @@ internal class TestAutoReplyPolicy : AutoReplyPolicy {
         afterAssessment()
         return assessment
     }
-    override suspend fun draft(comment: Comment, post: String, config: AutoReplyConfig, faq: ApprovedFaq?) = text
-    override suspend fun validate(comment: Comment, post: String, config: AutoReplyConfig, faq: ApprovedFaq?, reply: String) = outputReason
+    override suspend fun draft(comment: Comment, post: String, config: AutoReplyConfig, faq: ApprovedFaq?): String {
+        draftCalls++
+        return text
+    }
+    override suspend fun validate(comment: Comment, post: String, config: AutoReplyConfig, faq: ApprovedFaq?, reply: String): AutoReplyReason? {
+        validatedReplies += reply
+        return outputReason
+    }
 }

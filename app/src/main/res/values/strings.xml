@@ -701,7 +701,7 @@
     <string name="auto_reply_enabled">Enable automatic replies for this account</string>
     <string name="auto_reply_explanation">Off by default. Only new comments created after enabling can be answered automatically. Only safe praise or an exact approved FAQ match qualifies. Both safety checks require confidence of at least 0.98. Other comments stay for manual review.</string>
     <string name="auto_reply_enable_title">Enable automatic sending?</string>
-    <string name="auto_reply_enable_notice">The app will SEND eligible replies using this account without asking you to approve each reply. Negative, spam, personal, mixed or uncertain comments will stay for review. API permission and full post context are required. Turning this off stops tasks that have not started sending; a request already in progress may finish.</string>
+    <string name="auto_reply_enable_notice">The app will SEND eligible replies using this account without asking you to approve each reply. Negative, spam, personal, mixed or uncertain comments will stay for review. API permission and full post context are required. Turning this off stops tasks that have not started sending; a request already in progress may finish.\n\nEligible praise uses up to 3 AI requests; FAQ uses up to 2 and sends the approved answer without rewriting it. Cost depends on your model and token usage and is subject to your AI budget. Background checks are scheduled at least 15 minutes apart; Android may delay them.</string>
     <string name="auto_reply_enable_confirm">Enable and allow sending</string>
     <string name="auto_reply_cancel">Cancel</string>
     <string name="auto_reply_language">Reply language</string>
@@ -711,7 +711,7 @@
     <string name="auto_reply_no_accounts">Connect a channel account first.</string>
     <string name="auto_reply_saved">Saved.</string>
     <string name="auto_reply_error">Could not save or load settings. Check your connection and the FAQ fields, approve the answer, then try again. Your unsaved text is kept.</string>
-    <string name="auto_reply_faq_help">Approved FAQs for this account. Questions must match exactly, ignoring case and extra spaces. Answers are sent verbatim after safety checks, so approve them in the selected language. To change an answer, delete it and approve a replacement.</string>
+    <string name="auto_reply_faq_help">Approved FAQs for this account. Questions must match exactly, ignoring case and extra spaces; adding words or changing punctuation does not match. Answers are sent verbatim after safety checks, so approve them in the selected language and tone. To change an answer, delete it and approve a replacement.</string>
     <string name="auto_reply_faq_question">FAQ question</string>
     <string name="auto_reply_faq_answer">Approved answer</string>
     <string name="auto_reply_faq_approve">I reviewed this answer and approve automatic use for this account.</string>

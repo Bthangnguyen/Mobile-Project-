@@ -1,8 +1,8 @@
 package com.lttbdd.socialagent.di
 
 import android.content.Context
-import androidx.room.Room
-import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyDatabase
+import com.lttbdd.socialagent.core.database.AppDatabase
+import com.lttbdd.socialagent.data.comments.autoreply.RoomAutoReplyStore
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyPolicy
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyProcessor
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplySettings
@@ -25,11 +25,7 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 internal object AutoReplyModule {
     @Provides @Singleton
-    fun database(@ApplicationContext context: Context): AutoReplyDatabase =
-        Room.databaseBuilder(context, AutoReplyDatabase::class.java, "comment_auto_reply.db").addMigrations(com.lttbdd.socialagent.data.comments.autoreply.AUTO_REPLY_MIGRATION_1_2).build()
-
-    @Provides
-    fun store(database: AutoReplyDatabase): AutoReplyStore = database.autoReplyDao()
+    fun store(database: AppDatabase): AutoReplyStore = RoomAutoReplyStore(database.autoReplyDao())
 
     @Provides
     fun policy(implementation: LlmAutoReplyPolicy): AutoReplyPolicy = implementation

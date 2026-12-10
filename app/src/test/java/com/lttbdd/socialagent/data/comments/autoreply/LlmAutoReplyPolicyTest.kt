@@ -5,6 +5,7 @@ import com.lttbdd.socialagent.core.model.ChatChunk
 import com.lttbdd.socialagent.core.model.ChatRequest
 import com.lttbdd.socialagent.core.model.ChatRole
 import com.lttbdd.socialagent.core.model.CommentCategory
+import com.lttbdd.socialagent.core.model.LlmTask
 import com.lttbdd.socialagent.data.comments.ReplyTone
 import com.lttbdd.socialagent.data.fake.FakeLlmClient
 import kotlinx.coroutines.flow.flow
@@ -76,6 +77,42 @@ class LlmAutoReplyPolicyTest {
             assertNotNull(text, policy.assess(sampleComment.copy(text = text), "Post", sampleConfig, emptyList()).reason)
         }
         assertTrue(requests.isEmpty())
+    }
+
+    @Test fun approvedFaqUsesOnlyAssessmentAndValidationLlmCalls() = runTest {
+        response = report("FAQ").dropLast(1) + ",\"allowed\":true}"
+        val store = MemoryAutoReplyStore().apply { approved.value = listOf(sampleFaq) }
+        val transport = TestAutoReplyTransport().apply {
+            comments = listOf(sampleComment.copy(text = sampleFaq.question, category = CommentCategory.QUESTION))
+        }
+        AutoReplyProcessor(store, transport, policy) { 300 }.run()
+        assertEquals(sampleFaq.answer, transport.sent.single().third)
+        assertEquals(listOf(LlmTask.CLASSIFY_COMMENT, LlmTask.CLASSIFY_COMMENT), requests.map { it.task })
+        val data = Json.parseToJsonElement(requests.last().messages.single { it.role == ChatRole.USER }.content).jsonObject
+        assertEquals(sampleFaq.answer, data.getValue("reply").jsonPrimitive.content)
+    }
+
+    @Test fun neutralVietnameseTeIsAssessedInContextWhileActualNegativeTeStillBlocks() = runTest {
+        for (text in listOf("Bài viết kinh tế rất hay!", "Ví dụ thực tế rất hữu ích!", "Kinh te rat hay!")) {
+            assertNull(text, policy.assess(sampleComment.copy(text = text), "Post", sampleConfig, emptyList()).reason)
+        }
+        assertEquals(3, requests.size)
+        for (text in listOf("Dịch vụ tệ", "Rất TỆ!", "Tệ quá!")) {
+            assertEquals(text, AutoReplyReason.NEGATIVE, policy.assess(sampleComment.copy(text = text), "Post", sampleConfig, emptyList()).reason)
+        }
+        assertEquals(3, requests.size)
+        response = report().replace("\"negative\":false", "\"negative\":true")
+        assertEquals(AutoReplyReason.NEGATIVE,
+            policy.assess(sampleComment.copy(text = "Dich vu te"), "Post", sampleConfig, emptyList()).reason)
+    }
+
+    @Test fun faqExtraWordsOrPunctuationDoNotCountAsExactMatch() = runTest {
+        response = report("FAQ")
+        val faq = sampleFaq.copy(question = "Giá bao nhiêu?")
+        for (text in listOf("Giá bao nhiêu ạ?", "Giá bao nhiêu!")) {
+            assertEquals(AutoReplyReason.FAQ_MISSING,
+                policy.assess(sampleComment.copy(text = text, category = CommentCategory.QUESTION), "Post", sampleConfig, listOf(faq)).reason)
+        }
     }
 
     @Test fun questionLabelWithoutApprovedFaqIsNotEnough() = runTest {

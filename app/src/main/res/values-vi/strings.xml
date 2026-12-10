@@ -693,7 +693,7 @@
     <string name="auto_reply_enabled">Bật tự trả lời cho tài khoản này</string>
     <string name="auto_reply_explanation">Mặc định tắt. Chỉ tự xử lý bình luận mới được tạo sau khi bật. Chỉ nhóm khen an toàn hoặc câu hỏi khớp chính xác FAQ đã duyệt mới đủ điều kiện. Cả hai lần kiểm tra an toàn phải đạt độ tin cậy từ 0,98. Các bình luận khác được giữ để xử lý thủ công.</string>
     <string name="auto_reply_enable_title">Bật gửi trả lời tự động?</string>
-    <string name="auto_reply_enable_notice">Ứng dụng sẽ GỬI câu trả lời đủ điều kiện bằng tài khoản này mà không yêu cầu duyệt từng câu. Bình luận tiêu cực, spam, có thông tin cá nhân, nội dung pha trộn hoặc chưa chắc chắn được giữ để bạn xử lý. Phải có quyền API và đầy đủ bài viết gốc. Tắt chế độ sẽ chặn tác vụ chưa bắt đầu gửi; yêu cầu đang gửi có thể vẫn hoàn tất.</string>
+    <string name="auto_reply_enable_notice">Ứng dụng sẽ GỬI câu trả lời đủ điều kiện bằng tài khoản này mà không yêu cầu duyệt từng câu. Bình luận tiêu cực, spam, có thông tin cá nhân, nội dung pha trộn hoặc chưa chắc chắn được giữ để bạn xử lý. Phải có quyền API và đầy đủ bài viết gốc. Tắt chế độ sẽ chặn tác vụ chưa bắt đầu gửi; yêu cầu đang gửi có thể vẫn hoàn tất.\n\nMỗi bình luận khen đủ điều kiện dùng tối đa 3 lượt gọi AI; FAQ dùng tối đa 2 lượt và gửi câu trả lời đã duyệt, không viết lại. Chi phí phụ thuộc model và số token, chịu giới hạn ngân sách AI đã đặt. Kiểm tra nền được lên lịch cách nhau ít nhất 15 phút; Android có thể trì hoãn.</string>
     <string name="auto_reply_enable_confirm">Bật và cho phép gửi</string>
     <string name="auto_reply_cancel">Hủy</string>
     <string name="auto_reply_language">Ngôn ngữ trả lời</string>
@@ -703,7 +703,7 @@
     <string name="auto_reply_no_accounts">Hãy kết nối tài khoản kênh trước.</string>
     <string name="auto_reply_saved">Đã lưu.</string>
     <string name="auto_reply_error">Không thể lưu hoặc tải cấu hình. Hãy kiểm tra kết nối, nội dung FAQ và xác nhận duyệt câu trả lời rồi thử lại. Nội dung chưa lưu vẫn được giữ.</string>
-    <string name="auto_reply_faq_help">FAQ đã duyệt cho tài khoản này. Câu hỏi phải khớp chính xác, không phân biệt hoa thường và khoảng trắng thừa. Câu trả lời được gửi nguyên văn sau khi kiểm tra an toàn; hãy duyệt bằng ngôn ngữ đã chọn. Để sửa, hãy xóa và duyệt bản thay thế.</string>
+    <string name="auto_reply_faq_help">FAQ đã duyệt cho tài khoản này. Câu hỏi phải khớp chính xác, không phân biệt hoa thường và khoảng trắng thừa; thêm từ hoặc đổi dấu câu sẽ không khớp. Ví dụ: “Giá bao nhiêu ạ?” không khớp “Giá bao nhiêu?”. Câu trả lời được gửi nguyên văn sau khi kiểm tra an toàn; hãy duyệt bằng ngôn ngữ và giọng văn đã chọn. Để sửa, hãy xóa và duyệt bản thay thế.</string>
     <string name="auto_reply_faq_question">Câu hỏi FAQ</string>
     <string name="auto_reply_faq_answer">Câu trả lời đã duyệt</string>
     <string name="auto_reply_faq_approve">Tôi đã kiểm tra và duyệt câu trả lời này để tự động sử dụng cho tài khoản đang chọn.</string>

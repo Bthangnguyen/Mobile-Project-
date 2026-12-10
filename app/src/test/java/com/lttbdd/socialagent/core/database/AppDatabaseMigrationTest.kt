@@ -9,6 +9,8 @@ import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.LlmProvider
 import com.lttbdd.socialagent.core.model.LlmTask
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyConfig
+import com.lttbdd.socialagent.data.comments.autoreply.RoomAutoReplyStore
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -18,6 +20,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,8 +30,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Migration 3 → 4 (#74), rồi tiếp 4 → 5 (#94): dựng DB version 3 đúng theo `app/schemas/.../3.json` rồi mở bằng
- * Room hiện tại (version 5). Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
+ * Migration 3 → 4 (#74), rồi tiếp 4 → 5 (#94) → 6 (#45): dựng DB version 3 đúng theo `app/schemas/.../3.json` rồi mở bằng
+ * Room hiện tại (version 6). Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
  * Chuỗi 1 → mới nhất đã được [PostRetryAfterMigrationTest] chạy qua vì test đó mở DB version 1 bằng Room hiện tại.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -63,7 +67,7 @@ class AppDatabaseMigrationTest {
             assertEquals(3, cursor.getInt(1))
         }
         assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
-        assertEquals(5, db.openHelper.writableDatabase.version)
+        assertEquals(6, db.openHelper.writableDatabase.version)
 
         val usage = LlmUsageEntity(
             id = "u1",
@@ -78,6 +82,30 @@ class AppDatabaseMigrationTest {
         )
         db.llmUsageDao().insert(usage)
         assertEquals(listOf(usage), db.llmUsageDao().observeBetween(0, 2_000).first())
+    }
+
+    @Test
+    fun `migrating from version 5 preserves user data and adds disabled auto reply storage`() = runTest {
+        createDatabase(version = 5)
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+            .also { room = it }
+        val store = RoomAutoReplyStore(db.autoReplyDao())
+        assertTrue(store.configs().first().isEmpty())
+        assertTrue(store.faqs().first().isEmpty())
+        assertTrue(store.history().first().isEmpty())
+        assertNull(store.config(ChannelType.FACEBOOK, "123"))
+        db.openHelper.writableDatabase.query("SELECT text FROM drafts WHERE id = 'd1'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Bản nháp trước khi nâng cấp", cursor.getString(0))
+        }
+        assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
+        val config = AutoReplyConfig(ChannelType.FACEBOOK, "123")
+        store.saveConfig(config, 100)
+        assertFalse(store.config(ChannelType.FACEBOOK, "123")!!.enabled)
+        store.clearAccount(ChannelType.FACEBOOK, "123", "disconnect-after-migration")
+        assertEquals(6, db.openHelper.writableDatabase.version)
     }
 
     /** Dựng DB đúng schema [version] từ file JSON Room đã commit, kèm dữ liệu của người dùng trước khi nâng cấp. */

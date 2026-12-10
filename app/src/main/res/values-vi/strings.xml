@@ -725,5 +725,4 @@
     <string name="comment_reply_ai_demo">Chế độ Demo dùng nội dung mẫu. Hãy tắt Demo để yêu cầu AI gợi ý cho bình luận thật.</string>
     <string name="comment_reply_ai_configuration">Hãy kiểm tra nhà cung cấp LLM, model và API key đã chọn trong Cài đặt.</string>
     <string name="comment_reply_ai_permission">Tài khoản hoặc project LLM chưa có quyền sử dụng model hoặc tài nguyên này. Hãy kiểm tra quyền với nhà cung cấp hoặc chọn model khác được phép sử dụng.</string>
->>>>>>> main
 </resources>

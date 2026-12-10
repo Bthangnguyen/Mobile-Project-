@@ -685,7 +685,6 @@
     <string name="channel_status_linkedin_comment_reconnect">Kết nối lại để xin quyền đọc/ghi bình luận đã cấu hình. Chỉ gửi qua API sau khi LinkedIn cấp đủ quyền trong token mới.</string>
     <string name="cap_li_reply_admin_setup">Bản build này chưa cấu hình quyền reply API. Quản trị viên cần cấu hình scope bình luận Member đã được duyệt và build lại app trước. Sau đó hãy kết nối lại để xin quyền. Hiện tại, trả lời thủ công trên LinkedIn.</string>
     <string name="cap_li_reply_member_only">Luồng kết nối hiện tại chỉ hỗ trợ trả lời với tư cách LinkedIn Member. Trả lời bằng Organization cần luồng kết nối Organization riêng. Hiện tại, hãy trả lời thủ công trên LinkedIn.</string>
-
     <!-- F6: Tự trả lời có giới hạn, Issue #45. -->
     <string name="auto_reply_title">Tự trả lời có giới hạn</string>
     <string name="auto_reply_back">Về hộp thư bình luận</string>
@@ -752,4 +751,11 @@
     <string name="comment_reply_confirm_sent_notice">Chỉ xác nhận sau khi thấy câu trả lời trên mạng xã hội. App sẽ đánh dấu bình luận đã trả lời và giữ khóa chống gửi trùng. Không gọi API gửi trả lời.</string>
     <string name="comment_reply_confirm_not_sent_notice">Chỉ xác nhận sau khi kiểm tra bình luận gốc và xác minh chưa có câu trả lời. Thao tác này chỉ mở khóa gửi thủ công. Bạn cần kiểm tra nội dung rồi chủ động bấm Gửi; hệ thống vẫn không tự gửi lại.</string>
     <string name="comment_reply_confirm_checked">Tôi đã kiểm tra và xác nhận</string>
+    <string name="comment_reply_language">Ngôn ngữ trả lời</string>
+    <string name="comment_reply_language_comment">Theo ngôn ngữ bình luận</string>
+    <string name="comment_reply_language_vi">Tiếng Việt</string>
+    <string name="comment_reply_language_en">Tiếng Anh</string>
+    <string name="comment_reply_ai_demo">Chế độ Demo dùng nội dung mẫu. Hãy tắt Demo để yêu cầu AI gợi ý cho bình luận thật.</string>
+    <string name="comment_reply_ai_configuration">Hãy kiểm tra nhà cung cấp LLM, model và API key đã chọn trong Cài đặt.</string>
+    <string name="comment_reply_ai_permission">Tài khoản hoặc project LLM chưa có quyền sử dụng model hoặc tài nguyên này. Hãy kiểm tra quyền với nhà cung cấp hoặc chọn model khác được phép sử dụng.</string>
 </resources>

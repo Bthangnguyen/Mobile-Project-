@@ -37,6 +37,32 @@ App tự xin kèm `r_member_social_feed` vì cần GET comment cha trước POST
 - Cấu hình chỉ là yêu cầu OAuth. Kho tài khoản vẫn lưu scope thực tế BFF trả về, không lấy danh sách cấu hình làm bằng chứng quyền được cấp.
 - Không thêm endpoint/secret, không thay đổi ngoại lệ BFF #88. Backend ở repo riêng chưa được kiểm thử ở đây. Quyền Member có thể bị LinkedIn giới hạn; phải có phê duyệt phù hợp trước khi bật.
 
+## Điều chỉnh theo review PR #134
+
+- CI, SSE deadline (120 giây) và HTTP read timeout (60 giây) giữ nguyên cấu hình `main`; không tăng timeout chung cho viết bài, fallback hoặc ngân sách.
+- Riêng `CommentReplyRepository.suggest()` có deadline 120 giây bao gồm toàn bộ lượt soạn và fallback. Hết thời gian thì hủy nguồn, bỏ nội dung trả về dở và giữ bản soạn của người dùng. Đây là giới hạn của F6, không phải số liệu đo hiệu năng API thật.
+- Lỗi AI được chuyển ở adapter DI sang mã F6 an toàn: cấu hình/key, xác thực, rate limit, timeout, mạng, nội dung bị chặn và ngân sách ngày/tháng/không đọc được ngân sách. Demo báo rõ cần tắt Demo trước khi soạn cho bình luận thật. Không hiển thị exception/body gốc.
+- Ngôn ngữ mặc định theo bình luận, không theo locale giao diện. Người dùng có thể chọn VI/EN; lựa chọn được giữ trong ViewModel và khóa khi đang xử lý.
+- Đồng bộ LinkedIn sử dụng cùng `LinkedInCommentPermissions.canRead()` như màn năng lực; tài khoản Organization không được gọi API bình luận trong luồng Member hiện tại.
+
+### Bổ sung theo review ở head aa7ef2e
+
+- SocialCommentReplyApi chỉ giải mã Graph code/subcode khi kênh là Facebook. Graph 190/subcode 492 được báo PERMISSION (mất quyền/vai trò Page), còn 102 hoặc 190 khác vẫn là ACCOUNT. LinkedIn dùng HTTP 401/403 tương ứng ACCOUNT/PERMISSION, không diễn giải error.code theo bảng Meta.
+- Ngay lúc gửi Facebook, Gateway đọc lại token/quyền: cần pages_manage_engagement và, nếu danh sách Page tasks đã biết, phải có cả MODERATE lẫn CREATE_CONTENT như ChannelCapabilityEvaluator. Danh sách rỗng hoặc thiếu một task bị chặn trước POST; task null giữ policy token legacy, kiểm tra scope và để API xác minh quyền thực tế. Đọc ngữ cảnh bài không bị chặn bởi các task ghi này.
+- Không đổi contract core/, timeout LLM toàn cục hoặc luồng biên nhận của #135.
+
+### Giới hạn khi merge #134 độc lập
+
+#134 không có biên nhận `UNKNOWN` bền vững sau POST timeout. Mạng xã hội có thể đã nhận reply dù app chưa nhận được phản hồi; người dùng gửi thủ công lần nữa có thể tạo reply trùng. Không đánh dấu cơ chế chống gửi trùng sau timeout là hoàn thành chỉ dựa trên #134. Cần tích hợp luồng biên nhận/đối soát của PR #135 (#45) để có khóa bền vững; việc tăng timeout không thay thế cơ chế này. Khi kiểm thử riêng #134, phải kiểm tra bình luận gốc trên mạng xã hội trước khi gửi lại. Nội dung này cần được giữ rõ trong mô tả PR/release nếu #134 merge trước #135.
+
+## Kiểm chứng bản sửa review trên aa7ef2e
+
+- Đã chạy **81 test JVM liên quan, 0 fail**: SocialCommentReplyApi, Gateway permissions với Fake PostDao/token, draft deadline/ngôn ngữ, adapter lỗi LLM, LinkedIn permissions, ma trận capability (gồm Tasks/Scope) và ViewModel. Trước sửa, bộ này tái hiện 5 failure tương ứng các nhánh cần chỉnh. Test mới không gọi mạng xã hội thật hoặc client reply giả làm fallback.
+- Kiểm tra Graph 190/492 trên GET/POST và HTTP 200/400/401/403; Graph code không đổi nghĩa lỗi LinkedIn; thiếu một trong hai Page task chặn POST; task null vẫn để API quyết định; task bị thu hồi sau khi tạo adapter được đọc lại lúc gửi.
+- Các test nằm trong app/src/test. Bộ chạy JVM riêng dùng source SUT thật, thay phụ thuộc Android storage/constant bằng fixture; không thay thế Gradle Android, Hilt/codegen hoặc Room/Robolectric. BoundCommentReplyGatewayTest dùng Room được bổ sung MODERATE-only và danh sách task rỗng, nhưng chưa thực thi tại môi trường agent.
+- Đã thử `./gradlew assembleDebug testDebugUnitTest lintDebug`; Gradle Wrapper dừng khi tải gradle-9.4.1-bin.zip với `java.net.SocketException: Network is unreachable`. Chưa xác minh build/full unit test/lint cho bản sửa này; kết quả CI ở aa7ef2e trong review không được xem là kết quả của patch mới.
+- Chưa gửi reply thật; quyền LinkedIn và kết quả API thật tiếp tục cần xác nhận theo checklist bên dưới.
+
 ## Kiểm thử thật còn cần làm
 
 1. Chạy build, unit test, lint trên đúng commit mới; lưu link run/check và report số passed/failed/skipped.

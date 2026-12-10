@@ -197,6 +197,63 @@ class SocialCommentReplyApiTest {
             assertEquals(1, fixture.requests.size)
         }
     }
+
+    @Test fun facebook190With492IsPermissionLossForPostReadAndReply() = runTest {
+        for (status in listOf(200, 400, 401, 403)) {
+            val fixture = CommentReplyApiFixture(status) {
+                """{"error":{"code":190,"error_subcode":492,"message":"private payload"}}"""
+            }
+            for (operation in listOf<suspend () -> Unit>(
+                { fixture.api.postText(facebook, "fake") },
+                { fixture.api.reply(facebook, "123", "fake", "Edited reply") },
+            )) {
+                val error = runCatching { operation() }.exceptionOrNull() as CommentReplyException
+                assertEquals(ReplyFailure.PERMISSION, error.failure)
+                assertEquals("PERMISSION", error.message)
+                assertNull(error.cause)
+                assertFalse(error.toString().contains("private payload"))
+            }
+            assertEquals(listOf("GET", "POST"), fixture.requests.map { it.method })
+        }
+    }
+
+    @Test fun otherFacebookSessionErrorsStillRequireAccountReconnect() = runTest {
+        for (payload in listOf(
+            """{"error":{"code":190}}""",
+            """{"error":{"code":190,"error_subcode":463}}""",
+            """{"error":{"code":102}}""",
+        )) {
+            val fixture = CommentReplyApiFixture(400) { payload }
+            val error = runCatching { fixture.api.reply(facebook, "123", "fake", "Reply") }.exceptionOrNull() as CommentReplyException
+            assertEquals(ReplyFailure.ACCOUNT, error.failure)
+            assertEquals(1, fixture.requests.size)
+        }
+    }
+
+    @Test fun graphCodesDoNotReclassifyLinkedInPostOrParentReadFailures() = runTest {
+        for (code in listOf(102, 190, 10, 200, 299)) {
+            val fixture = CommentReplyApiFixture(400) {
+                """{"error":{"code":$code,"error_subcode":492}}"""
+            }
+            val postError = runCatching { fixture.api.postText(linkedin, "fake") }.exceptionOrNull() as CommentReplyException
+            assertEquals(ReplyFailure.POST_UNAVAILABLE, postError.failure)
+            val replyError = runCatching {
+                fixture.api.reply(linkedin, "urn:li:person:owner", "fake", "Reply")
+            }.exceptionOrNull() as CommentReplyException
+            assertEquals(ReplyFailure.SEND, replyError.failure)
+            assertEquals(listOf("GET", "GET"), fixture.requests.map { it.method })
+        }
+    }
+
+    @Test fun linkedInHttpStatusStillControlsAccountAndPermissionFailures() = runTest {
+        for ((status, expected) in listOf(401 to ReplyFailure.ACCOUNT, 403 to ReplyFailure.PERMISSION)) {
+            val fixture = CommentReplyApiFixture(status) { """{"error":{"code":190,"error_subcode":492}}""" }
+            val error = runCatching { fixture.api.postText(linkedin, "fake") }.exceptionOrNull() as CommentReplyException
+            assertEquals(expected, error.failure)
+            assertEquals(1, fixture.requests.size)
+        }
+    }
+
 }
 
 internal class CommentReplyApiFixture(status: Int = 200, body: (Request) -> String) {

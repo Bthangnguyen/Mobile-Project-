@@ -8,6 +8,7 @@ import com.lttbdd.socialagent.data.comments.CommentReplyException
 import com.lttbdd.socialagent.data.comments.CommentReplyOperations
 import com.lttbdd.socialagent.data.comments.ReplyDelivery
 import com.lttbdd.socialagent.data.comments.ReplyFailure
+import com.lttbdd.socialagent.data.comments.ReplyLanguage
 import com.lttbdd.socialagent.data.comments.ReplySent
 import com.lttbdd.socialagent.data.comments.ReplyTone
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyDecision
@@ -197,6 +198,41 @@ class CommentReplyViewModelTest {
         vm.resolveReview(false, expected)
         advanceUntilIdle()
         assertEquals(fake.review, vm.uiState.value.pendingReview)
+        assertTrue(fake.sends.isEmpty())
+    }
+
+    @Test fun languageDefaultsToCommentAndCanBeSelectedExplicitly() = runTest {
+        val fake = FakeReplies()
+        val vm = open(fake)
+        advanceUntilIdle()
+        assertEquals(ReplyLanguage.COMMENT, vm.uiState.value.language)
+        vm.suggest()
+        advanceUntilIdle()
+        assertEquals("auto", fake.suggestions.last().language)
+        for (language in listOf(ReplyLanguage.VI, ReplyLanguage.EN)) {
+            vm.selectLanguage(language)
+            vm.suggest()
+            advanceUntilIdle()
+            assertEquals(language.code, fake.suggestions.last().language)
+        }
+        assertTrue(fake.sends.isEmpty())
+    }
+
+    @Test fun specificAiFailuresKeepDraftAndNeverSend() = runTest {
+        val fake = FakeReplies()
+        val vm = open(fake)
+        advanceUntilIdle()
+        for (failure in listOf(ReplyFailure.AI_MISSING_KEY, ReplyFailure.AI_AUTHENTICATION, ReplyFailure.AI_PERMISSION,
+            ReplyFailure.AI_BUDGET_DAILY, ReplyFailure.AI_BUDGET_MONTHLY, ReplyFailure.AI_BUDGET_UNAVAILABLE,
+            ReplyFailure.AI_TIMEOUT, ReplyFailure.AI_NETWORK, ReplyFailure.AI_DEMO)) {
+            vm.edit("Keep this edited reply")
+            fake.aiFailure = CommentReplyException(failure)
+            vm.suggest()
+            advanceUntilIdle()
+            assertEquals(failure, vm.uiState.value.error)
+            assertEquals("Keep this edited reply", vm.uiState.value.text)
+            assertFalse(vm.uiState.value.isGenerating)
+        }
         assertTrue(fake.sends.isEmpty())
     }
 

@@ -16,11 +16,19 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Provider
+import javax.inject.Named
+import com.lttbdd.socialagent.core.ai.LlmClient
+import com.lttbdd.socialagent.data.demo.DemoModeStore
 import kotlinx.coroutines.flow.first
 
 @Module
 @InstallIn(SingletonComponent::class)
 internal object CommentReplyModule {
+    @Provides
+    @Named("comment-reply-llm")
+    fun replyLlm(delegate: LlmClient, demoMode: DemoModeStore): LlmClient =
+        CommentReplyLlmAdapter(delegate, demoMode::isEnabled)
+
     @Provides
     fun operations(repository: CommentReplyRepository): CommentReplyOperations = repository
 

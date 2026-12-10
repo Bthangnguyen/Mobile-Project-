@@ -10,6 +10,7 @@ import com.lttbdd.socialagent.data.comments.CommentReplyException
 import com.lttbdd.socialagent.data.comments.CommentReplyOperations
 import com.lttbdd.socialagent.data.comments.ReplyDelivery
 import com.lttbdd.socialagent.data.comments.ReplyFailure
+import com.lttbdd.socialagent.data.comments.ReplyLanguage
 import com.lttbdd.socialagent.data.comments.ReplySent
 import com.lttbdd.socialagent.data.comments.ReplyTone
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyDecision
@@ -29,6 +30,7 @@ data class CommentReplyState(
     val delivery: ReplyDelivery? = null,
     val postText: String? = null,
     val tone: ReplyTone = ReplyTone.FRIENDLY,
+    val language: ReplyLanguage = ReplyLanguage.COMMENT,
     val text: String = "",
     val isLoading: Boolean = false,
     val isGenerating: Boolean = false,
@@ -163,7 +165,11 @@ class CommentReplyViewModel @Inject constructor(
         return CommentReplyHandoff(state.text, "https://www.linkedin.com/feed/update/$postId/")
     }
 
-    fun suggest(language: String) {
+    fun selectLanguage(language: ReplyLanguage) {
+        if (!uiState.value.busy && uiState.value.sent == null) mutableState.update { it.copy(language = language) }
+    }
+
+    fun suggest(language: String = uiState.value.language.code) {
         val state = uiState.value
         if (!state.canSuggest) return
         val comment = checkNotNull(state.comment)
@@ -177,8 +183,8 @@ class CommentReplyViewModel @Inject constructor(
                 mutableState.update { it.copy(text = reply) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                mutableState.update { it.copy(error = ReplyFailure.AI) }
+            } catch (e: Exception) {
+                mutableState.update { it.copy(error = (e as? CommentReplyException)?.failure ?: ReplyFailure.AI) }
             } finally {
                 mutableState.update { it.copy(isGenerating = false) }
             }

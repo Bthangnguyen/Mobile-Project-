@@ -28,6 +28,7 @@ import com.lttbdd.socialagent.data.comments.ReplyFailure
 import com.lttbdd.socialagent.data.comments.ReplyDelivery
 import com.lttbdd.socialagent.data.comments.ReplySent
 import com.lttbdd.socialagent.data.comments.ReplyTone
+import com.lttbdd.socialagent.data.comments.ReplyLanguage
 import com.lttbdd.socialagent.databinding.FragmentCommentReplyBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -49,9 +50,12 @@ class CommentReplyFragment : Fragment() {
         binding.tone.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1,
             ReplyTone.entries.map { getString(it.label()) }))
         binding.tone.setOnItemClickListener { _, _, position, _ -> viewModel.selectTone(ReplyTone.entries[position]) }
+        binding.replyLanguage.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1,
+            ReplyLanguage.entries.map { getString(it.label()) }))
+        binding.replyLanguage.setOnItemClickListener { _, _, position, _ -> viewModel.selectLanguage(ReplyLanguage.entries[position]) }
         binding.reply.doAfterTextChanged { viewModel.edit(it?.toString().orEmpty()) }
         binding.suggest.setOnClickListener {
-            viewModel.suggest(resources.configuration.locales[0].language)
+            viewModel.suggest()
         }
         binding.send.setOnClickListener { viewModel.send() }
         binding.copyReply.setOnClickListener {
@@ -104,6 +108,8 @@ class CommentReplyFragment : Fragment() {
             binding.reply.setSelection(state.text.length)
         }
         binding.replyInput.isEnabled = state.comment != null && !state.busy && state.sent == null
+        binding.replyLanguage.setText(getString(state.language.label()), false)
+        binding.replyLanguage.isEnabled = !state.busy && state.sent == null
         binding.tone.isEnabled = !state.busy && state.sent == null
         binding.suggest.isEnabled = state.canSuggest
         binding.send.isEnabled = state.canSend
@@ -132,6 +138,19 @@ class CommentReplyFragment : Fragment() {
             else -> when (state.displayError) {
                 ReplyFailure.COMMENT_UNAVAILABLE -> R.string.comment_reply_comment_unavailable
                 ReplyFailure.POST_UNAVAILABLE -> R.string.comment_reply_post_unavailable
+                ReplyFailure.AI_MISSING_KEY -> R.string.agent_error_missing_api_key
+                ReplyFailure.AI_CONFIGURATION -> R.string.comment_reply_ai_configuration
+                ReplyFailure.AI_AUTHENTICATION -> R.string.agent_error_auth_failed
+                ReplyFailure.AI_PERMISSION -> R.string.comment_reply_ai_permission
+                ReplyFailure.AI_RATE_LIMIT -> R.string.agent_error_rate_limit
+                ReplyFailure.AI_TIMEOUT -> R.string.agent_error_timeout
+                ReplyFailure.AI_NETWORK -> R.string.agent_error_network
+                ReplyFailure.AI_CONTENT_BLOCKED -> R.string.agent_error_content_blocked
+                ReplyFailure.AI_BUDGET_DAILY -> R.string.agent_error_budget_daily_exceeded
+                ReplyFailure.AI_BUDGET_MONTHLY -> R.string.agent_error_budget_monthly_exceeded
+                ReplyFailure.AI_BUDGET -> R.string.agent_error_budget_exceeded
+                ReplyFailure.AI_BUDGET_UNAVAILABLE -> R.string.agent_error_budget_unavailable
+                ReplyFailure.AI_DEMO -> R.string.comment_reply_ai_demo
                 ReplyFailure.AI -> R.string.comment_reply_ai_failed
                 ReplyFailure.ACCOUNT -> R.string.comment_reply_account_failed
                 ReplyFailure.PERMISSION -> R.string.comment_reply_permission_failed
@@ -144,6 +163,12 @@ class CommentReplyFragment : Fragment() {
         }
         binding.message.isVisible = message != null
         if (message != null) binding.message.setText(message)
+    }
+
+    private fun ReplyLanguage.label(): Int = when (this) {
+        ReplyLanguage.COMMENT -> R.string.comment_reply_language_comment
+        ReplyLanguage.VI -> R.string.comment_reply_language_vi
+        ReplyLanguage.EN -> R.string.comment_reply_language_en
     }
 
     private fun ReplyTone.label(): Int = when (this) {

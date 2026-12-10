@@ -31,7 +31,7 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
             ChannelType.LINKEDIN -> linkedInPosts.newBuilder()
                 .addEncodedPathSegment(encodedUrn(comment.remotePostId)).build()
         }
-        val payload = read(request(comment.channel, url, token).build(), ReplyFailure.POST_UNAVAILABLE)
+        val payload = read(comment.channel, request(comment.channel, url, token).build(), ReplyFailure.POST_UNAVAILABLE)
         return payload[if (comment.channel == ChannelType.FACEBOOK) "message" else "commentary"].text()
             ?.takeIf(String::isNotBlank) ?: throw CommentReplyException(ReplyFailure.POST_UNAVAILABLE)
     }
@@ -57,7 +57,7 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
                 // ID bình luận không mang thread URN: đọc khóa chuẩn, không suy diễn từ share/ugcPost.
                 val parentUrl = linkedInActions.newBuilder().addEncodedPathSegment(encodedUrn(comment.remotePostId))
                     .addPathSegment("comments").addPathSegment(comment.id).build()
-                val parent = read(request(comment.channel, parentUrl, token).build())
+                val parent = read(comment.channel, request(comment.channel, parentUrl, token).build())
                 val threadUrn = parent["object"].text()?.takeIf(postUrn::matches)
                     ?: throw CommentReplyException(ReplyFailure.SEND)
                 val parentUrn = parent["commentUrn"].text() ?: throw CommentReplyException(ReplyFailure.SEND)
@@ -77,7 +77,7 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
             }
         }
         beforeSend()
-        read(request)
+        read(comment.channel, request)
     }
 
     private fun request(channel: ChannelType, url: HttpUrl, token: String): Request.Builder =
@@ -88,7 +88,11 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
             }
         }
 
-    private suspend fun read(request: Request, failure: ReplyFailure = ReplyFailure.SEND): JsonObject = http.execute(request) { response, _ ->
+    private suspend fun read(
+        channel: ChannelType,
+        request: Request,
+        failure: ReplyFailure = ReplyFailure.SEND,
+    ): JsonObject = http.execute(request) { response, _ ->
         // Bài Facebook có thể dài hơn 64 KB UTF-8; đọc đầy đủ trong giới hạn cố định.
         val bytes = response.peekBody(MAX_RESPONSE_BYTES + 1).bytes()
         if (bytes.size > MAX_RESPONSE_BYTES) throw CommentReplyException(failure)
@@ -99,8 +103,10 @@ internal class SocialCommentReplyApi @Inject constructor(private val http: Publi
         }
         val error = payload?.get("error") as? JsonObject
         if (!response.isSuccessful || error != null) {
-            val graphCode = error?.get("code").text()?.toIntOrNull()
+            // Mã Graph chỉ có ý nghĩa với Facebook; LinkedIn vẫn phân loại theo HTTP status.
+            val graphCode = error?.get("code").text()?.toIntOrNull()?.takeIf { channel == ChannelType.FACEBOOK }
             val reason = when {
+                graphCode == 190 && error?.get("error_subcode").text() == "492" -> ReplyFailure.PERMISSION
                 response.code == 401 || graphCode == 190 || graphCode == 102 -> ReplyFailure.ACCOUNT
                 response.code == 403 || graphCode == 10 || (graphCode != null && graphCode in 200..299) -> ReplyFailure.PERMISSION
                 else -> failure

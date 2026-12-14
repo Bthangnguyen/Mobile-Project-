@@ -63,6 +63,23 @@ class OkHttpSseTransportTest {
     }
 
     @Test
+    fun `default stream deadline is 120 seconds and cancels without retry`() = runTest {
+        val factory = FakeEventSourceFactory()
+        val result = async {
+            expectFailure(LlmFailure.TIMEOUT) { OkHttpSseTransport(factory).events(request).toList() }
+        }
+        runCurrent()
+        advanceTimeBy(119_999)
+        runCurrent()
+        assertFalse(result.isCompleted)
+        advanceTimeBy(2)
+        runCurrent()
+        result.await()
+        assertTrue(factory.cancelled)
+        assertEquals(1, factory.calls)
+    }
+
+    @Test
     fun `deadline cancels pending request even before response headers`() = runTest {
         val factory = FakeEventSourceFactory()
         val result = async {

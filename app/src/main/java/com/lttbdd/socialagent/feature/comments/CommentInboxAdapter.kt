@@ -18,13 +18,15 @@ import java.util.Date
 
 internal data class CommentInboxItem(val comment: Comment, val postExcerpt: String?)
 
-internal class CommentInboxAdapter : ListAdapter<CommentInboxItem, CommentInboxAdapter.CommentRow>(CommentDiff) {
+internal class CommentInboxAdapter(private val onReply: (Comment) -> Unit = {}) :
+    ListAdapter<CommentInboxItem, CommentInboxAdapter.CommentRow>(CommentDiff) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CommentRow =
-        CommentRow(ItemInboxCommentBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        CommentRow(ItemInboxCommentBinding.inflate(LayoutInflater.from(parent.context), parent, false), onReply)
 
     override fun onBindViewHolder(holder: CommentRow, position: Int) = holder.bind(getItem(position))
 
-    class CommentRow(private val binding: ItemInboxCommentBinding) : RecyclerView.ViewHolder(binding.root) {
+    class CommentRow(private val binding: ItemInboxCommentBinding, private val onReply: (Comment) -> Unit) :
+        RecyclerView.ViewHolder(binding.root) {
         private val context = binding.root.context
         private val dateFormat = DateFormat.getDateTimeInstance(
             DateFormat.MEDIUM,
@@ -42,6 +44,7 @@ internal class CommentInboxAdapter : ListAdapter<CommentInboxItem, CommentInboxA
             )
             binding.time.text = dateFormat.format(Date(comment.createdAtMillis))
             binding.status.setText(comment.status.inboxLabel())
+            binding.reply.setOnClickListener { onReply(comment) }
         }
     }
 

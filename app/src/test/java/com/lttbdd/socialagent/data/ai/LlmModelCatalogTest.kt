@@ -148,4 +148,38 @@ class LlmModelCatalogTest {
             LlmModelCatalog.validate(LlmProvider.ANTHROPIC, LlmTask.WRITE_POST, "claude-haiku-4-5"),
         )
     }
+
+    @Test
+    fun `known writing models read images according to provider documentation`() {
+        for ((provider, model) in listOf(
+            LlmProvider.GEMINI to "gemini-2.5-flash",
+            LlmProvider.GEMINI to "gemini-2.5-flash-lite",
+            LlmProvider.OPENAI to "gpt-6-luna",
+            LlmProvider.OPENAI to "gpt-6.1-terra",
+        )) {
+            assertEquals(model, ImageInputSupport.SUPPORTED, LlmModelCatalog.imageInputSupport(provider, model))
+        }
+    }
+
+    @Test
+    fun `every writing suggestion reads images so the default writing model can read slides`() {
+        for (provider in LlmModelCatalog.supportedProviders) {
+            for (model in LlmModelCatalog.suggestions(provider, LlmTask.WRITE_POST)) {
+                assertEquals(model, ImageInputSupport.SUPPORTED, LlmModelCatalog.imageInputSupport(provider, model))
+            }
+        }
+    }
+
+    @Test
+    fun `image generation models are known not to read images and custom ids are unknown`() {
+        assertEquals(
+            ImageInputSupport.UNSUPPORTED,
+            LlmModelCatalog.imageInputSupport(LlmProvider.GEMINI, "gemini-3.1-flash-lite-image"),
+        )
+        assertEquals(ImageInputSupport.UNSUPPORTED, LlmModelCatalog.imageInputSupport(LlmProvider.OPENAI, "gpt-image-1"))
+        assertEquals(ImageInputSupport.UNKNOWN, LlmModelCatalog.imageInputSupport(LlmProvider.OPENAI, "ft:my-model:org::1"))
+        // Cùng ID nhưng khác nhà cung cấp thì không phải model trong danh mục.
+        assertEquals(ImageInputSupport.UNKNOWN, LlmModelCatalog.imageInputSupport(LlmProvider.OPENAI, "gemini-2.5-flash"))
+        assertEquals(ImageInputSupport.UNKNOWN, LlmModelCatalog.imageInputSupport(LlmProvider.ANTHROPIC, "claude-haiku-4-5"))
+    }
 }

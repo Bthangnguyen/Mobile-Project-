@@ -42,9 +42,13 @@ class RoutingLlmClient(
 
     override fun streamChat(request: ChatRequest): Flow<ChatChunk> = flow {
         if (request.task == LlmTask.GENERATE_IMAGE) throw LlmException(LlmFailure.UNSUPPORTED_TASK)
-        val hasUserInput = request.messages.any { it.role == ChatRole.USER && it.content.isNotBlank() }
+        // Ảnh cũng là dữ liệu người dùng đưa vào (#141): tin USER chỉ có ảnh vẫn tính là có đầu vào.
+        val hasUserInput = request.messages.any {
+            it.role == ChatRole.USER && (it.content.isNotBlank() || it.images.isNotEmpty())
+        }
         if (!hasUserInput ||
-            !request.temperature.isFinite() || request.temperature !in 0.0..2.0
+            !request.temperature.isFinite() || request.temperature !in 0.0..2.0 ||
+            !ChatImageRules.isValid(request)
         ) {
             throw LlmException(LlmFailure.INVALID_REQUEST)
         }
@@ -62,6 +66,13 @@ class RoutingLlmClient(
             !LlmModelCatalog.isValidModelIdFormat(configuration.provider, configuration.model)
         ) {
             throw LlmException(LlmFailure.INVALID_REQUEST)
+        }
+        // #141: model biết chắc không đọc được ảnh thì báo ngay, không đọc key và không gửi request chắc chắn lỗi.
+        if (request.hasImages() &&
+            LlmModelCatalog.imageInputSupport(configuration.provider, configuration.model) ==
+            ImageInputSupport.UNSUPPORTED
+        ) {
+            throw LlmException(LlmFailure.UNSUPPORTED_TASK)
         }
         val key = try {
             keys.keyFor(configuration.provider)

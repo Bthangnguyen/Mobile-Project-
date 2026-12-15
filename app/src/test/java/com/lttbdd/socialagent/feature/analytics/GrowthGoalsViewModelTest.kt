@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.database.entity.MetricsSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.PostEntity
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.PostStatus
+import com.lttbdd.socialagent.data.analytics.FollowerTargetMode
 import com.lttbdd.socialagent.data.analytics.GoalChannelFilter
 import com.lttbdd.socialagent.data.analytics.GoalMetricType
 import com.lttbdd.socialagent.data.analytics.GoalStatus
@@ -23,8 +24,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -196,6 +199,178 @@ class GrowthGoalsViewModelTest {
             assertTrue("Preset $preset should end in the future", end > nowMillis)
         }
     }
+
+    @Test
+    fun `engagement repository loads pre-period baseline snapshots to compute period delta`() = runTest(testDispatcher) {
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        // Snapshot trước kỳ: bài đã có 300 lượt tương tác.
+        metricsDao.insert(
+            MetricsSnapshotEntity(
+                id = 1,
+                channel = ChannelType.FACEBOOK,
+                remotePostId = "fb_post_1",
+                likes = 240,
+                comments = 40,
+                shares = 20,
+                impressions = null,
+                capturedAtMillis = nowMillis - 10_000L,
+            ),
+        )
+        // Snapshot trong kỳ: bài tăng lên 320 lượt tương tác => chỉ tăng thêm 20.
+        metricsDao.insert(
+            MetricsSnapshotEntity(
+                id = 2,
+                channel = ChannelType.FACEBOOK,
+                remotePostId = "fb_post_1",
+                likes = 250,
+                comments = 45,
+                shares = 25,
+                impressions = null,
+                capturedAtMillis = nowMillis + 5_000L,
+            ),
+        )
+
+        viewModel.saveGoal(
+            editingGoal = null,
+            metricType = GoalMetricType.ENGAGEMENT,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetInput = "100",
+            startMillis = nowMillis,
+            deadlineMillis = futureDeadline,
+        )
+        advanceUntilIdle()
+
+        val progress = viewModel.uiState.value.goals.single()
+        assertEquals(20L, progress.currentValue)
+        assertEquals(20, progress.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, progress.status)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `follower period gain mode is saved and tracks delta from baseline`() = runTest(testDispatcher) {
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        metricsDao.insertFollowers(
+            FollowerSnapshotEntity(
+                id = 1,
+                channel = ChannelType.FACEBOOK,
+                followers = 1_000,
+                capturedAtMillis = nowMillis - 5_000L,
+            ),
+        )
+        metricsDao.insertFollowers(
+            FollowerSnapshotEntity(
+                id = 2,
+                channel = ChannelType.FACEBOOK,
+                followers = 1_150,
+                capturedAtMillis = nowMillis + 5_000L,
+            ),
+        )
+
+        viewModel.saveGoal(
+            editingGoal = null,
+            metricType = GoalMetricType.FOLLOWER,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetInput = "200",
+            startMillis = nowMillis,
+            deadlineMillis = futureDeadline,
+            followerTargetMode = FollowerTargetMode.PERIOD_GAIN,
+        )
+        advanceUntilIdle()
+
+        val progress = viewModel.uiState.value.goals.single()
+        assertEquals(FollowerTargetMode.PERIOD_GAIN, progress.goal.followerTargetMode)
+        assertEquals(150L, progress.currentValue)
+        assertEquals(75, progress.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, progress.status)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `status automatically transitions to overdue when clock passes deadline without new snapshots`() =
+        runTest(testDispatcher) {
+            val dynamicClock = { nowMillis + testScheduler.currentTime }
+            val repo = GrowthGoalRepository(
+                store = store,
+                metricsDao = metricsDao,
+                postDao = postDao,
+                now = dynamicClock,
+            )
+            val vm = GrowthGoalsViewModel(
+                repository = repo,
+                now = dynamicClock,
+                zoneProvider = { utc },
+                idGenerator = { "goal-time-1" },
+            )
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.uiState.collect {}
+            }
+
+            vm.saveGoal(
+                editingGoal = null,
+                metricType = GoalMetricType.POST_COUNT,
+                channelFilter = GoalChannelFilter.ALL,
+                targetInput = "5",
+                startMillis = nowMillis,
+                deadlineMillis = nowMillis + 60_000L,
+            )
+            runCurrent()
+
+            assertEquals(GoalStatus.IN_PROGRESS, vm.uiState.value.goals.single().status)
+
+            // Không có snapshot hay chỉnh sửa mới; chỉ cần đồng hồ đi qua hạn 1 phút.
+            advanceTimeBy(60_001L)
+            runCurrent()
+
+            assertEquals(GoalStatus.OVERDUE, vm.uiState.value.goals.single().status)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `refreshTimeState recomputes overdue status immediately when returning to foreground`() =
+        runTest(testDispatcher) {
+            var currentClock = nowMillis
+            val repo = GrowthGoalRepository(
+                store = store,
+                metricsDao = metricsDao,
+                postDao = postDao,
+                now = { currentClock },
+            )
+            val vm = GrowthGoalsViewModel(
+                repository = repo,
+                now = { currentClock },
+                zoneProvider = { utc },
+                idGenerator = { "goal-resume-1" },
+            )
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.uiState.collect {}
+            }
+
+            vm.saveGoal(
+                editingGoal = null,
+                metricType = GoalMetricType.POST_COUNT,
+                channelFilter = GoalChannelFilter.ALL,
+                targetInput = "3",
+                startMillis = nowMillis,
+                deadlineMillis = nowMillis + 60_000L,
+            )
+            runCurrent()
+            assertEquals(GoalStatus.IN_PROGRESS, vm.uiState.value.goals.single().status)
+
+            // Mô phỏng đồng hồ hệ thống nhảy qua hạn trong lúc thiết bị ngủ, rồi màn hình quay lại foreground.
+            currentClock = nowMillis + 120_000L
+            vm.refreshTimeState()
+            runCurrent()
+
+            assertEquals(GoalStatus.OVERDUE, vm.uiState.value.goals.single().status)
+            collectJob.cancel()
+        }
 
     private class FakeGrowthGoalStore : GrowthGoalStore {
         private val state = MutableStateFlow<List<GrowthGoal>>(emptyList())

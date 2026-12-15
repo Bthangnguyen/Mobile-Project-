@@ -719,8 +719,12 @@
     <string name="growth_goals_empty_title">No growth goals yet</string>
     <string name="growth_goals_empty_message">Create a goal for followers, engagement, or publishing frequency to track your progress over time.</string>
     <string name="growth_goals_metric_follower">Followers</string>
+    <string name="growth_goals_metric_follower_gain">Follower gain</string>
     <string name="growth_goals_metric_engagement">Engagement</string>
     <string name="growth_goals_metric_post_count">Published posts</string>
+    <string name="growth_goals_dialog_follower_mode_label">Follower goal type</string>
+    <string name="growth_goals_follower_mode_total">Reach total</string>
+    <string name="growth_goals_follower_mode_gain">Gain in period</string>
     <string name="growth_goals_channel_all">All channels</string>
     <string name="growth_goals_channel_facebook">Facebook Page</string>
     <string name="growth_goals_channel_linkedin">LinkedIn</string>
@@ -729,6 +733,7 @@
     <string name="growth_goals_status_overdue">Overdue</string>
     <string name="growth_goals_item_title">%1$s · %2$s</string>
     <string name="growth_goals_progress_summary">%1$s / %2$s (%3$d%%)</string>
+    <string name="growth_goals_progress_gain_summary">+%1$s / +%2$s (%3$d%%)</string>
     <string name="growth_goals_deadline_label">Deadline: %1$s</string>
     <string name="growth_goals_action_edit">Edit</string>
     <string name="growth_goals_action_delete">Delete</string>
@@ -737,6 +742,7 @@
     <string name="growth_goals_dialog_metric_label">Metric</string>
     <string name="growth_goals_dialog_channel_label">Channel</string>
     <string name="growth_goals_dialog_target_hint">Target value</string>
+    <string name="growth_goals_dialog_target_gain_hint">Additional followers to gain</string>
     <string name="growth_goals_dialog_deadline_label">Deadline</string>
     <string name="growth_goals_preset_this_week">This week</string>
     <string name="growth_goals_preset_this_month">This month</string>

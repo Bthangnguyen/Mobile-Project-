@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.lttbdd.socialagent.R
+import com.lttbdd.socialagent.data.analytics.FollowerTargetMode
 import com.lttbdd.socialagent.data.analytics.GoalChannelFilter
 import com.lttbdd.socialagent.data.analytics.GoalMetricType
 import com.lttbdd.socialagent.data.analytics.GoalProgress
@@ -53,7 +54,7 @@ class GrowthGoalsAdapter(
 
         fun bind(item: GoalProgress) {
             val context = binding.root.context
-            val metricLabel = context.getString(metricLabelRes(item.goal.metricType))
+            val metricLabel = context.getString(metricLabelRes(item.goal))
             val channelLabel = context.getString(channelLabelRes(item.goal.channelFilter))
 
             binding.goalTitle.text = context.getString(
@@ -61,8 +62,16 @@ class GrowthGoalsAdapter(
                 metricLabel,
                 channelLabel,
             )
+            val progressSummaryRes = if (
+                item.goal.metricType == GoalMetricType.FOLLOWER &&
+                item.goal.followerTargetMode == FollowerTargetMode.PERIOD_GAIN
+            ) {
+                R.string.growth_goals_progress_gain_summary
+            } else {
+                R.string.growth_goals_progress_summary
+            }
             binding.goalProgressText.text = context.getString(
-                R.string.growth_goals_progress_summary,
+                progressSummaryRes,
                 numberFormat.format(item.currentValue),
                 numberFormat.format(item.targetValue),
                 item.progressPercent,
@@ -89,8 +98,11 @@ class GrowthGoalsAdapter(
     }
 
     @StringRes
-    private fun metricLabelRes(type: GoalMetricType): Int = when (type) {
-        GoalMetricType.FOLLOWER -> R.string.growth_goals_metric_follower
+    private fun metricLabelRes(goal: GrowthGoal): Int = when (goal.metricType) {
+        GoalMetricType.FOLLOWER -> when (goal.followerTargetMode) {
+            FollowerTargetMode.TOTAL_MILESTONE -> R.string.growth_goals_metric_follower
+            FollowerTargetMode.PERIOD_GAIN -> R.string.growth_goals_metric_follower_gain
+        }
         GoalMetricType.ENGAGEMENT -> R.string.growth_goals_metric_engagement
         GoalMetricType.POST_COUNT -> R.string.growth_goals_metric_post_count
     }

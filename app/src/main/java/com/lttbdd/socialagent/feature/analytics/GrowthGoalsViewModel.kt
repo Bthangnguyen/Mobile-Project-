@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.feature.analytics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lttbdd.socialagent.data.analytics.FollowerTargetMode
 import com.lttbdd.socialagent.data.analytics.GoalChannelFilter
 import com.lttbdd.socialagent.data.analytics.GoalMetricType
 import com.lttbdd.socialagent.data.analytics.GrowthGoal
@@ -70,12 +71,18 @@ class GrowthGoalsViewModel internal constructor(
         targetInput: String,
         startMillis: Long,
         deadlineMillis: Long,
+        followerTargetMode: FollowerTargetMode = FollowerTargetMode.TOTAL_MILESTONE,
     ): GoalFormError? {
         val error = validateInput(targetInput = targetInput, deadlineMillis = deadlineMillis)
         if (error != null) return error
 
         val targetValue = targetInput.trim().toLong()
         val effectiveStart = minOf(startMillis, deadlineMillis)
+        val effectiveFollowerMode = if (metricType == GoalMetricType.FOLLOWER) {
+            followerTargetMode
+        } else {
+            FollowerTargetMode.TOTAL_MILESTONE
+        }
         val goal = GrowthGoal(
             id = editingGoal?.id ?: idGenerator(),
             metricType = metricType,
@@ -83,6 +90,7 @@ class GrowthGoalsViewModel internal constructor(
             targetValue = targetValue,
             startMillis = effectiveStart,
             deadlineMillis = deadlineMillis,
+            followerTargetMode = effectiveFollowerMode,
         )
         viewModelScope.launch {
             try {
@@ -116,6 +124,11 @@ class GrowthGoalsViewModel internal constructor(
 
     fun onMessageShown() {
         message.value = null
+    }
+
+    /** Làm mới trạng thái quá hạn theo thời điểm hiện tại khi màn hình quay lại foreground. */
+    fun refreshTimeState() {
+        repository.refreshTimeState()
     }
 
     /** Kiểm tra tính hợp lệ của giá trị mục tiêu và hạn hoàn thành. */

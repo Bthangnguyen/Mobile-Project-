@@ -99,45 +99,79 @@ object GoalProgressCalculator {
         )
     }
 
+    /**
+     * Tính số follower theo chế độ mục tiêu:
+     * - [FollowerTargetMode.TOTAL_MILESTONE]: tổng số follower mới nhất trước hạn của các kênh khớp bộ lọc.
+     * - [FollowerTargetMode.PERIOD_GAIN]: mức tăng follower ròng trong kỳ `[startMillis, deadlineMillis]`,
+     *   so sánh snapshot mới nhất trong kỳ với snapshot baseline gần nhất trước `startMillis`
+     *   (hoặc snapshot sớm nhất trong kỳ nếu chưa có dữ liệu trước `startMillis`).
+     */
     private fun calculateFollowers(
         goal: GrowthGoal,
         followerHistory: Map<ChannelType, List<FollowerSnapshotEntity>>,
-    ): Long = goal.channelFilter.channels().sumOf { channel ->
-        followerHistory[channel]
-            .orEmpty()
-            .asSequence()
-            .filter { it.capturedAtMillis <= goal.deadlineMillis }
-            .maxWithOrNull(compareBy<FollowerSnapshotEntity> { it.capturedAtMillis }.thenBy { it.id })
-            ?.followers
-            ?.toLong()
-            ?.coerceAtLeast(0L)
-            ?: 0L
+    ): Long = when (goal.followerTargetMode) {
+        FollowerTargetMode.TOTAL_MILESTONE -> goal.channelFilter.channels().sumOf { channel ->
+            followerHistory[channel]
+                .orEmpty()
+                .asSequence()
+                .filter { it.capturedAtMillis <= goal.deadlineMillis }
+                .maxWithOrNull(followerOrder)
+                ?.followers
+                ?.toLong()
+                ?.coerceAtLeast(0L)
+                ?: 0L
+        }
+        FollowerTargetMode.PERIOD_GAIN -> goal.channelFilter.channels().sumOf { channel ->
+            val snapshots = followerHistory[channel].orEmpty()
+            val latestInPeriod = snapshots.asSequence()
+                .filter { it.capturedAtMillis in goal.startMillis..goal.deadlineMillis }
+                .maxWithOrNull(followerOrder)
+                ?: return@sumOf 0L
+            val baseline = snapshots.asSequence()
+                .filter { it.capturedAtMillis < goal.startMillis }
+                .maxWithOrNull(followerOrder)
+                ?: snapshots.asSequence()
+                    .filter { it.capturedAtMillis in goal.startMillis..goal.deadlineMillis }
+                    .minWithOrNull(followerOrder)
+                ?: return@sumOf 0L
+            latestInPeriod.followers.coerceAtLeast(0).toLong() -
+                baseline.followers.coerceAtLeast(0).toLong()
+        }.coerceAtLeast(0L)
     }
 
     /**
-     * Lấy snapshot mới nhất trong kỳ của từng bài thật (không trùng đếm nếu một bài có nhiều snapshot)
-     * rồi cộng tổng like + comment + share.
+     * Tính tổng lượng tương tác phát sinh mới trong kỳ `[startMillis, deadlineMillis]` của các bài thật.
+     * Vì [MetricsSnapshotEntity] lưu bộ đếm tích lũy tại thời điểm chụp, với mỗi bài có snapshot trong kỳ
+     * ta lấy chênh lệch giữa snapshot mới nhất trong kỳ và snapshot baseline gần nhất trước `startMillis`
+     * (nếu là bài mới chưa có snapshot trước kỳ thì baseline = 0).
      */
     private fun calculateEngagement(
         goal: GrowthGoal,
         snapshots: List<MetricsSnapshotEntity>,
         demoRemoteKeys: Set<Pair<ChannelType, String>>,
     ): Long {
-        val latestPerPost = HashMap<Pair<ChannelType, String>, MetricsSnapshotEntity>()
+        val latestInPeriod = HashMap<Pair<ChannelType, String>, MetricsSnapshotEntity>()
+        val baselineBeforePeriod = HashMap<Pair<ChannelType, String>, MetricsSnapshotEntity>()
         for (snapshot in snapshots) {
             if (!goal.channelFilter.matches(snapshot.channel)) continue
-            if (snapshot.capturedAtMillis !in goal.startMillis..goal.deadlineMillis) continue
+            if (snapshot.capturedAtMillis > goal.deadlineMillis) continue
             val key = snapshot.channel to snapshot.remotePostId
             if (key in demoRemoteKeys) continue
-            val existing = latestPerPost[key]
-            if (existing == null || snapshot.isNewerThan(existing)) {
-                latestPerPost[key] = snapshot
+            if (snapshot.capturedAtMillis < goal.startMillis) {
+                val existing = baselineBeforePeriod[key]
+                if (existing == null || snapshot.isNewerThan(existing)) {
+                    baselineBeforePeriod[key] = snapshot
+                }
+            } else {
+                val existing = latestInPeriod[key]
+                if (existing == null || snapshot.isNewerThan(existing)) {
+                    latestInPeriod[key] = snapshot
+                }
             }
         }
-        return latestPerPost.values.sumOf { snapshot ->
-            snapshot.likes.coerceAtLeast(0).toLong() +
-                snapshot.comments.coerceAtLeast(0).toLong() +
-                snapshot.shares.coerceAtLeast(0).toLong()
+        return latestInPeriod.entries.sumOf { (key, endSnapshot) ->
+            val baselineTotal = baselineBeforePeriod[key]?.totalEngagement() ?: 0L
+            (endSnapshot.totalEngagement() - baselineTotal).coerceAtLeast(0L)
         }
     }
 
@@ -151,7 +185,14 @@ object GoalProgressCalculator {
 
     private fun PostEntity.isDemoPost(): Boolean = idempotencyKey.startsWith(DEMO_PUBLISH_KEY_PREFIX)
 
+    private fun MetricsSnapshotEntity.totalEngagement(): Long =
+        likes.coerceAtLeast(0).toLong() +
+            comments.coerceAtLeast(0).toLong() +
+            shares.coerceAtLeast(0).toLong()
+
     private fun MetricsSnapshotEntity.isNewerThan(other: MetricsSnapshotEntity): Boolean =
         capturedAtMillis > other.capturedAtMillis ||
             (capturedAtMillis == other.capturedAtMillis && id > other.id)
+
+    private val followerOrder = compareBy<FollowerSnapshotEntity> { it.capturedAtMillis }.thenBy { it.id }
 }

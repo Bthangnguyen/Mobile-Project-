@@ -711,8 +711,12 @@
     <string name="growth_goals_empty_title">Chưa có mục tiêu tăng trưởng</string>
     <string name="growth_goals_empty_message">Tạo mục tiêu cho số follower, tương tác hoặc tần suất đăng bài để theo dõi tiến độ theo thời gian.</string>
     <string name="growth_goals_metric_follower">Follower</string>
+    <string name="growth_goals_metric_follower_gain">Tăng thêm follower</string>
     <string name="growth_goals_metric_engagement">Tương tác</string>
     <string name="growth_goals_metric_post_count">Số bài đăng</string>
+    <string name="growth_goals_dialog_follower_mode_label">Kiểu mục tiêu follower</string>
+    <string name="growth_goals_follower_mode_total">Đạt mốc tổng</string>
+    <string name="growth_goals_follower_mode_gain">Tăng thêm trong kỳ</string>
     <string name="growth_goals_channel_all">Tất cả kênh</string>
     <string name="growth_goals_channel_facebook">Facebook Page</string>
     <string name="growth_goals_channel_linkedin">LinkedIn</string>
@@ -721,6 +725,7 @@
     <string name="growth_goals_status_overdue">Quá hạn chưa đạt</string>
     <string name="growth_goals_item_title">%1$s · %2$s</string>
     <string name="growth_goals_progress_summary">%1$s / %2$s (%3$d%%)</string>
+    <string name="growth_goals_progress_gain_summary">+%1$s / +%2$s (%3$d%%)</string>
     <string name="growth_goals_deadline_label">Hạn: %1$s</string>
     <string name="growth_goals_action_edit">Sửa</string>
     <string name="growth_goals_action_delete">Xóa</string>
@@ -729,6 +734,7 @@
     <string name="growth_goals_dialog_metric_label">Loại chỉ số</string>
     <string name="growth_goals_dialog_channel_label">Phạm vi kênh</string>
     <string name="growth_goals_dialog_target_hint">Giá trị mục tiêu</string>
+    <string name="growth_goals_dialog_target_gain_hint">Số follower cần tăng thêm</string>
     <string name="growth_goals_dialog_deadline_label">Hạn hoàn thành</string>
     <string name="growth_goals_preset_this_week">Tuần này</string>
     <string name="growth_goals_preset_this_month">Tháng này</string>

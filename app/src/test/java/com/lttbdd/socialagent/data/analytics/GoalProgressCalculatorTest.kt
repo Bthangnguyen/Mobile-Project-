@@ -231,6 +231,164 @@ class GoalProgressCalculatorTest {
         assertEquals(GoalStatus.ACHIEVED, result.status)
     }
 
+    @Test
+    fun `engagement subtracts latest pre-period baseline so old cumulative counters do not inflate period`() {
+        val goal = GrowthGoal(
+            id = "g7",
+            metricType = GoalMetricType.ENGAGEMENT,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetValue = 50L,
+            startMillis = start,
+            deadlineMillis = deadline,
+        )
+        val posts = listOf(
+            postEntity(id = "old_growing", channel = ChannelType.FACEBOOK, key = "v1:fb:old1", remoteId = "fb_old_1", updatedAt = start - 500_000L),
+            postEntity(id = "old_flat", channel = ChannelType.FACEBOOK, key = "v1:fb:old2", remoteId = "fb_old_2", updatedAt = start - 500_000L),
+            postEntity(id = "old_drop", channel = ChannelType.FACEBOOK, key = "v1:fb:old3", remoteId = "fb_old_3", updatedAt = start - 500_000L),
+        )
+        val snapshots = listOf(
+            // Bài cũ 1: nhiều snapshot trước kỳ (100 -> 300), trong kỳ tăng lên 320 => phát sinh trong kỳ = 20.
+            MetricsSnapshotEntity(id = 1, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_1", likes = 80, comments = 15, shares = 5, impressions = null, capturedAtMillis = start - 10_000L),
+            MetricsSnapshotEntity(id = 2, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_1", likes = 250, comments = 30, shares = 20, impressions = null, capturedAtMillis = start - 1_000L),
+            MetricsSnapshotEntity(id = 3, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_1", likes = 260, comments = 35, shares = 25, impressions = null, capturedAtMillis = mid),
+            // Snapshot sau hạn không được tính.
+            MetricsSnapshotEntity(id = 4, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_1", likes = 500, comments = 50, shares = 50, impressions = null, capturedAtMillis = afterDeadline),
+            // Bài cũ 2: trước kỳ 300, trong kỳ vẫn 300 => không phát sinh tương tác mới (0).
+            MetricsSnapshotEntity(id = 5, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_2", likes = 200, comments = 60, shares = 40, impressions = null, capturedAtMillis = start - 500L),
+            MetricsSnapshotEntity(id = 6, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_2", likes = 200, comments = 60, shares = 40, impressions = null, capturedAtMillis = mid),
+            // Bài cũ 3: bị bỏ like (300 -> 295) => kẹp về 0, không trừ âm vào các bài khác.
+            MetricsSnapshotEntity(id = 7, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_3", likes = 250, comments = 30, shares = 20, impressions = null, capturedAtMillis = start - 500L),
+            MetricsSnapshotEntity(id = 8, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_3", likes = 245, comments = 30, shares = 20, impressions = null, capturedAtMillis = mid),
+        )
+
+        val result = GoalProgressCalculator.calculate(
+            goal = goal,
+            followerHistory = emptyMap(),
+            postMetricsSnapshots = snapshots,
+            posts = posts,
+            nowMillis = mid,
+        )
+
+        assertEquals(20L, result.currentValue)
+        assertEquals(40, result.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, result.status)
+    }
+
+    @Test
+    fun `follower period gain compares current count against pre-period baseline`() {
+        val goal = GrowthGoal(
+            id = "g8",
+            metricType = GoalMetricType.FOLLOWER,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetValue = 200L,
+            startMillis = start,
+            deadlineMillis = deadline,
+            followerTargetMode = FollowerTargetMode.PERIOD_GAIN,
+        )
+        val followers = mapOf(
+            ChannelType.FACEBOOK to listOf(
+                // Đầu kỳ có 1.000 follower, cuối kỳ có 1.150 => tăng 150/200 (75%), chưa đạt.
+                FollowerSnapshotEntity(id = 1, channel = ChannelType.FACEBOOK, followers = 900, capturedAtMillis = start - 50_000L),
+                FollowerSnapshotEntity(id = 2, channel = ChannelType.FACEBOOK, followers = 1_000, capturedAtMillis = start - 1_000L),
+                FollowerSnapshotEntity(id = 3, channel = ChannelType.FACEBOOK, followers = 1_150, capturedAtMillis = mid),
+                // Snapshot sau hạn không được tính.
+                FollowerSnapshotEntity(id = 4, channel = ChannelType.FACEBOOK, followers = 1_500, capturedAtMillis = afterDeadline),
+            ),
+        )
+
+        val result = GoalProgressCalculator.calculate(
+            goal = goal,
+            followerHistory = followers,
+            postMetricsSnapshots = emptyList(),
+            posts = emptyList(),
+            nowMillis = mid,
+        )
+
+        assertEquals(150L, result.currentValue)
+        assertEquals(75, result.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, result.status)
+    }
+
+    @Test
+    fun `follower period gain falls back to earliest in-period snapshot when no pre-period baseline exists`() {
+        val goal = GrowthGoal(
+            id = "g9",
+            metricType = GoalMetricType.FOLLOWER,
+            channelFilter = GoalChannelFilter.ALL,
+            targetValue = 200L,
+            startMillis = start,
+            deadlineMillis = deadline,
+            followerTargetMode = FollowerTargetMode.PERIOD_GAIN,
+        )
+        // Chỉ có 1 snapshot trong kỳ (1.000) => chưa có mức tăng (0), không được đánh dấu đạt.
+        val singleSnapshotResult = GoalProgressCalculator.calculate(
+            goal = goal,
+            followerHistory = mapOf(
+                ChannelType.FACEBOOK to listOf(
+                    FollowerSnapshotEntity(id = 1, channel = ChannelType.FACEBOOK, followers = 1_000, capturedAtMillis = start),
+                ),
+            ),
+            postMetricsSnapshots = emptyList(),
+            posts = emptyList(),
+            nowMillis = mid,
+        )
+        assertEquals(0L, singleSnapshotResult.currentValue)
+        assertEquals(0, singleSnapshotResult.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, singleSnapshotResult.status)
+
+        // Khi có snapshot sau tăng lên 1.150 (FB: +150) và LinkedIn 500 -> 560 (+60) => tổng tăng 210 >= 200 (ACHIEVED).
+        val multiChannelResult = GoalProgressCalculator.calculate(
+            goal = goal,
+            followerHistory = mapOf(
+                ChannelType.FACEBOOK to listOf(
+                    FollowerSnapshotEntity(id = 1, channel = ChannelType.FACEBOOK, followers = 1_000, capturedAtMillis = start),
+                    FollowerSnapshotEntity(id = 2, channel = ChannelType.FACEBOOK, followers = 1_150, capturedAtMillis = mid),
+                ),
+                ChannelType.LINKEDIN to listOf(
+                    FollowerSnapshotEntity(id = 3, channel = ChannelType.LINKEDIN, followers = 500, capturedAtMillis = start - 100L),
+                    FollowerSnapshotEntity(id = 4, channel = ChannelType.LINKEDIN, followers = 560, capturedAtMillis = deadline),
+                ),
+            ),
+            postMetricsSnapshots = emptyList(),
+            posts = emptyList(),
+            nowMillis = deadline,
+        )
+        assertEquals(210L, multiChannelResult.currentValue)
+        assertEquals(100, multiChannelResult.progressPercent)
+        assertEquals(GoalStatus.ACHIEVED, multiChannelResult.status)
+    }
+
+    @Test
+    fun `follower period gain clamps negative net drop to zero`() {
+        val goal = GrowthGoal(
+            id = "g10",
+            metricType = GoalMetricType.FOLLOWER,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetValue = 100L,
+            startMillis = start,
+            deadlineMillis = deadline,
+            followerTargetMode = FollowerTargetMode.PERIOD_GAIN,
+        )
+        val followers = mapOf(
+            ChannelType.FACEBOOK to listOf(
+                FollowerSnapshotEntity(id = 1, channel = ChannelType.FACEBOOK, followers = 1_000, capturedAtMillis = start - 100L),
+                FollowerSnapshotEntity(id = 2, channel = ChannelType.FACEBOOK, followers = 960, capturedAtMillis = mid),
+            ),
+        )
+
+        val result = GoalProgressCalculator.calculate(
+            goal = goal,
+            followerHistory = followers,
+            postMetricsSnapshots = emptyList(),
+            posts = emptyList(),
+            nowMillis = mid,
+        )
+
+        assertEquals(0L, result.currentValue)
+        assertEquals(0, result.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, result.status)
+    }
+
     private fun postEntity(
         id: String,
         channel: ChannelType,

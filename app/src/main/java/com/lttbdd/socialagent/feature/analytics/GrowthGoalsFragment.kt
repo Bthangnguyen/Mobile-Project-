@@ -18,6 +18,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.ui.components.AppDialog
 import com.lttbdd.socialagent.core.ui.components.AppSnackbar
+import com.lttbdd.socialagent.data.analytics.FollowerTargetMode
 import com.lttbdd.socialagent.data.analytics.GoalChannelFilter
 import com.lttbdd.socialagent.data.analytics.GoalMetricType
 import com.lttbdd.socialagent.data.analytics.GrowthGoal
@@ -79,6 +80,11 @@ class GrowthGoalsFragment : Fragment() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshTimeState()
+    }
+
     private fun render(state: GrowthGoalsUiState) {
         binding.loadingIndicator.visibility = if (state.isLoading) View.VISIBLE else View.GONE
         val showEmpty = !state.isLoading && state.goals.isEmpty()
@@ -118,6 +124,34 @@ class GrowthGoalsFragment : Fragment() {
             GoalMetricType.POST_COUNT -> R.id.chip_metric_post_count
         }
         dialogBinding.metricChipGroup.check(initialMetricChip)
+
+        val initialFollowerModeChip = when (editingGoal?.followerTargetMode ?: FollowerTargetMode.TOTAL_MILESTONE) {
+            FollowerTargetMode.TOTAL_MILESTONE -> R.id.chip_follower_mode_total
+            FollowerTargetMode.PERIOD_GAIN -> R.id.chip_follower_mode_gain
+        }
+        dialogBinding.followerModeChipGroup.check(initialFollowerModeChip)
+
+        fun updateFollowerModeUi() {
+            val isFollowerMetric = dialogBinding.metricChipGroup.checkedChipId == R.id.chip_metric_follower
+            dialogBinding.followerModeContainer.visibility = if (isFollowerMetric) View.VISIBLE else View.GONE
+            val isPeriodGain = isFollowerMetric &&
+                dialogBinding.followerModeChipGroup.checkedChipId == R.id.chip_follower_mode_gain
+            dialogBinding.targetInputLayout.hint = getString(
+                if (isPeriodGain) {
+                    R.string.growth_goals_dialog_target_gain_hint
+                } else {
+                    R.string.growth_goals_dialog_target_hint
+                },
+            )
+        }
+        updateFollowerModeUi()
+
+        dialogBinding.metricChipGroup.setOnCheckedStateChangeListener { _, _ ->
+            updateFollowerModeUi()
+        }
+        dialogBinding.followerModeChipGroup.setOnCheckedStateChangeListener { _, _ ->
+            updateFollowerModeUi()
+        }
 
         val initialChannelChip = when (editingGoal?.channelFilter ?: GoalChannelFilter.ALL) {
             GoalChannelFilter.ALL -> R.id.chip_channel_all
@@ -193,6 +227,14 @@ class GrowthGoalsFragment : Fragment() {
                     R.id.chip_channel_linkedin -> GoalChannelFilter.LINKEDIN
                     else -> GoalChannelFilter.ALL
                 }
+                val followerTargetMode = if (
+                    metricType == GoalMetricType.FOLLOWER &&
+                    dialogBinding.followerModeChipGroup.checkedChipId == R.id.chip_follower_mode_gain
+                ) {
+                    FollowerTargetMode.PERIOD_GAIN
+                } else {
+                    FollowerTargetMode.TOTAL_MILESTONE
+                }
                 val error = viewModel.saveGoal(
                     editingGoal = editingGoal,
                     metricType = metricType,
@@ -200,6 +242,7 @@ class GrowthGoalsFragment : Fragment() {
                     targetInput = dialogBinding.targetInput.text?.toString().orEmpty(),
                     startMillis = selectedStartMillis,
                     deadlineMillis = selectedDeadlineMillis,
+                    followerTargetMode = followerTargetMode,
                 )
                 when (error) {
                     null -> dialog.dismiss()

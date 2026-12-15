@@ -95,4 +95,21 @@ class GrowthGoalStoreTest {
         store.upsert(recoveredGoal)
         assertEquals(listOf(recoveredGoal), store.observeGoals().first())
     }
+
+    @Test
+    fun `persists follower target mode including period gain`() = runBlocking {
+        val store = newStore()
+        val gainGoal = GrowthGoal(
+            id = "gain-1",
+            metricType = GoalMetricType.FOLLOWER,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetValue = 200L,
+            startMillis = 1_000L,
+            deadlineMillis = 9_000L,
+            followerTargetMode = FollowerTargetMode.PERIOD_GAIN,
+        )
+
+        store.upsert(gainGoal)
+        assertEquals(listOf(gainGoal), store.observeGoals().first())
+    }
 }

@@ -16,6 +16,16 @@ enum class GoalMetricType {
     POST_COUNT,
 }
 
+/** Chế độ tính mục tiêu follower (F7, #70). */
+@Serializable
+enum class FollowerTargetMode {
+    /** Đạt mốc tổng số follower cụ thể (ví dụ: đạt 1.000 follower). */
+    TOTAL_MILESTONE,
+
+    /** Tăng thêm X follower trong kỳ mục tiêu so với mốc đầu kỳ. */
+    PERIOD_GAIN,
+}
+
 /** Phạm vi kênh áp dụng cho mục tiêu tăng trưởng. */
 @Serializable
 enum class GoalChannelFilter {
@@ -56,6 +66,7 @@ data class GrowthGoal(
     val targetValue: Long,
     val startMillis: Long,
     val deadlineMillis: Long,
+    val followerTargetMode: FollowerTargetMode = FollowerTargetMode.TOTAL_MILESTONE,
 )
 
 /** Tiến độ thực tế của một [GrowthGoal] tính từ dữ liệu offline trong Room. */

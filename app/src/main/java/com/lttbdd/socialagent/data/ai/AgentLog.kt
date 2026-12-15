@@ -71,9 +71,19 @@ object AgentLogSanitizer {
         Regex("""(?i)(?:api[_-]?key|access[_-]?token)\s*[:=]\s*[^\s,;]+"""),
     )
 
+    /**
+     * Dữ liệu ảnh (#141): data URL ảnh, hoặc chuỗi base64 liền mạch đủ dài mà văn bản thường không có.
+     * Ngưỡng 200 ký tự cao hơn mọi key/hash thường gặp nên không nuốt nhầm nội dung bài viết.
+     */
+    private val IMAGE_DATA_PATTERN = Regex(
+        """data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/]*={0,2}|[A-Za-z0-9+/]{200,}={0,2}""",
+    )
+
     fun sanitizeText(raw: String, maxChars: Int = MAX_FIELD_CHARS): String {
         if (raw.isEmpty()) return ""
-        var cleaned = raw
+        var imageCount = 0
+        // Nhật ký chỉ ghi vị trí ảnh `[ảnh 1..n]`, không bao giờ ghi dữ liệu ảnh (#141).
+        var cleaned = IMAGE_DATA_PATTERN.replace(raw) { "[ảnh ${++imageCount}]" }
         for (pattern in SECRET_PATTERNS) {
             cleaned = pattern.replace(cleaned, REDACTED)
         }

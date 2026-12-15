@@ -1,6 +1,7 @@
 package com.lttbdd.socialagent.data.ai
 
 import com.lttbdd.socialagent.core.model.ChatChunk
+import com.lttbdd.socialagent.core.model.ChatMessage
 import com.lttbdd.socialagent.core.model.ChatRequest
 import com.lttbdd.socialagent.core.model.ChatRole
 import com.lttbdd.socialagent.core.model.LlmProvider
@@ -42,7 +43,7 @@ class GeminiClient(private val transport: SseTransport) : ProviderAdapter {
                 request.messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
                     add(buildJsonObject {
                         put("role", if (message.role == ChatRole.ASSISTANT) "model" else "user")
-                        put("parts", buildJsonArray { add(buildJsonObject { put("text", message.content) }) })
+                        put("parts", parts(message))
                     })
                 }
             })
@@ -124,5 +125,23 @@ class GeminiClient(private val transport: SseTransport) : ProviderAdapter {
         if (!completed) throw LlmException(LlmFailure.INCOMPLETE_RESPONSE)
         if (!hasText) throw LlmException(LlmFailure.EMPTY_RESPONSE)
         usage?.let { emit(ChatChunk(delta = "", usage = it)) }
+    }
+
+    /**
+     * Tin không có ảnh giữ nguyên một part `text` như trước #141. Tin có ảnh thêm các part `inlineData`;
+     * part `text` bị bỏ khi tin chỉ có ảnh để không gửi part rỗng.
+     */
+    private fun parts(message: ChatMessage): JsonArray = buildJsonArray {
+        if (message.images.isEmpty() || message.content.isNotEmpty()) {
+            add(buildJsonObject { put("text", message.content) })
+        }
+        message.images.forEach { image ->
+            add(buildJsonObject {
+                put("inlineData", buildJsonObject {
+                    put("mimeType", image.mimeType)
+                    put("data", image.base64Data)
+                })
+            })
+        }
     }
 }

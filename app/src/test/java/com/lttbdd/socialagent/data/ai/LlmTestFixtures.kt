@@ -1,9 +1,11 @@
 package com.lttbdd.socialagent.data.ai
 
+import com.lttbdd.socialagent.core.model.ChatImage
 import com.lttbdd.socialagent.core.model.ChatMessage
 import com.lttbdd.socialagent.core.model.ChatRequest
 import com.lttbdd.socialagent.core.model.ChatRole
 import com.lttbdd.socialagent.core.model.LlmTask
+import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -19,6 +21,16 @@ internal fun syntheticKey(): String = UUID.randomUUID().toString()
 internal fun chatRequest(task: LlmTask = LlmTask.WRITE_POST) = ChatRequest(
     task,
     listOf(ChatMessage(ChatRole.SYSTEM, "Be helpful."), ChatMessage(ChatRole.USER, "Xin chào")),
+)
+
+/** Ảnh giả (#141): [bytes] byte bất kỳ mã hóa base64 chuẩn. Không phải ảnh thật, không chứa dữ liệu người dùng. */
+internal fun testImage(bytes: Int = 16, mimeType: String = "image/png") =
+    ChatImage(mimeType, Base64.getEncoder().encodeToString(ByteArray(bytes) { it.toByte() }))
+
+/** Request viết bài có ảnh ở tin USER, đúng dạng #59 sẽ gửi. */
+internal fun imageRequest(images: List<ChatImage> = listOf(testImage())) = ChatRequest(
+    LlmTask.WRITE_POST,
+    listOf(ChatMessage(ChatRole.SYSTEM, "Đọc ảnh."), ChatMessage(ChatRole.USER, "Trích ý chính", images)),
 )
 
 internal class FakeSseTransport(var frames: List<String> = emptyList()) : SseTransport {

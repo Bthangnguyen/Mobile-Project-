@@ -146,3 +146,12 @@ Nguồn bổ sung cho mã lỗi: https://developers.facebook.com/docs/graph-api/
 - Cập nhật kỳ vọng và tên test theo endpoint Post fields, bổ sung kiểm tra pages_read_engagement đủ khi không có read_insights/ANALYZE. Giữ nguyên kiểm tra task CREATE_CONTENT/MODERATE của đăng bài, đọc và trả lời comment; thiếu scope đọc vẫn bị chặn.
 - Ràng buộc generic của Fake là non-null và kiểm tra kết quả Class.cast để xử lý warning Java type mismatch. Không thay production code hoặc core/.
 - Chạy lại bộ JVM mở rộng gồm cả Tasks/Scope: 114 test PASS, trước sửa tái hiện đúng 2 failure. Đây không phải toàn bộ 1209 test Gradle của CI. Lệnh assembleDebug/testDebugUnitTest/lintDebug vẫn bị chặn trong môi trường agent ở bước tải Gradle distribution do Network is unreachable; cần chạy lại CI sau khi áp dụng patch.
+
+## Đồng bộ main và xử lý review trước merge
+
+- Đối chiếu HEAD PR #143 `44e1434` với main `02b0ef7`: nhánh đã chứa main (gồm #137/#47), không còn behind tại lần fetch này. Merge `e28e5a8` đã đưa main vào nhánh; `44e1434` bỏ các stub metrics/follower bị trùng khai báo.
+- [CI run 49467278175](https://github.com/Bthangnguyen/Mobile-Project-/actions/runs/49467278175) đã PASS Build, Unit tests và Lint tại head `44e1434`. Đây là CI của head đã gỡ overload và chứa main, không phải CI của bản thay hằng/test bổ sung chưa push.
+- Bản sửa tiếp theo giữ đúng một `fetchMetrics` thật và một `fetchFollowerCount` trên mỗi client. Dùng `METRICS_NOT_SUPPORTED` cho follower chưa hỗ trợ và fallback metrics chưa cấu hình, thống nhất với `SocialMetricsSupport.kt` của main.
+- `PostMetricsClientsTest` kiểm tra client gọi implementation được gắn với đúng remotePostId, không rơi vào Fake và không tự bật follower metrics khi có post metrics. Bộ JVM tách biệt biên dịch các client thật/helper và chạy 3 test PASS; phụ thuộc ngoài phạm vi dùng fixture, không thay thế build Android hay nghiệm thu API mạng xã hội.
+- Kiểm tra tĩnh: không đổi file core/ hoặc schema so với main, không còn overload trùng/merge marker trong phần source đã rà soát. Lệnh `./gradlew assembleDebug testDebugUnitTest lintDebug` chưa chạy được ở local vì Gradle Wrapper không tải được distribution (`Network is unreachable`). Cần CI đúng HEAD sau khi áp dụng bản sửa.
+- Facebook Page v26.0 và LinkedIn vẫn CHƯA NGHIỆM THU live API. Mô tả PR dùng `Refs #46`; để trống ô hoàn thành AC và các bước chưa có bằng chứng thiết bị/API/CI. Không tự chuyển kết quả v27.0 hoặc unit test thành bằng chứng live v26.0.

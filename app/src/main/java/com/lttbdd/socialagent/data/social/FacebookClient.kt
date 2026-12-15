@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.PostMetrics
 import com.lttbdd.socialagent.core.model.PublishResult
 import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
@@ -34,6 +35,16 @@ internal class FacebookClient(
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
         ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)
+
+    /**
+     * Chưa gọi API số liệu thật (#46). Báo chưa hỗ trợ thay vì trả số của Fake, để F7 (#47) không lưu
+     * số liệu giả cho bài thật.
+     */
+    override suspend fun fetchMetrics(remotePostId: String): PostMetrics =
+        throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
+
+    /** Như [fetchMetrics]: chưa gọi API follower thật (#46). */
+    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
 
     override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
         journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }

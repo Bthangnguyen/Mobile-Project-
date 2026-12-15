@@ -35,7 +35,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/component_spacing"
             android:hint="@string/compose_topic_hint"
-            app:errorEnabled="true">
+            app:endIconContentDescription="@string/compose_voice_input_cd"
+            app:endIconDrawable="@drawable/ic_mic_24"
+            app:endIconMode="custom"
+            app:errorEnabled="true"
+            app:errorIconDrawable="@null">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etTopic"

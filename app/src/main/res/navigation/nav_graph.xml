@@ -68,15 +68,11 @@
         <argument android:name="channel" app:argType="string" />
     </fragment>
 
+    <!-- Khu vực Phân tích (F7): hiển thị Báo cáo tuần do AI viết (#68). -->
     <fragment
         android:id="@+id/analyticsFragment"
-        android:name="com.lttbdd.socialagent.core.ui.PlaceholderFragment"
-        android:label="@string/nav_analytics">
-        <argument
-            android:name="titleRes"
-            android:defaultValue="@string/nav_analytics"
-            app:argType="reference" />
-    </fragment>
+        android:name="com.lttbdd.socialagent.feature.analytics.WeeklyReportFragment"
+        android:label="@string/nav_analytics" />
 
     <fragment
         android:id="@+id/settingsFragment"

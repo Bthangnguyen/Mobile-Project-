@@ -692,4 +692,23 @@
     <string name="comment_reply_ai_demo">Chế độ Demo dùng nội dung mẫu. Hãy tắt Demo để yêu cầu AI gợi ý cho bình luận thật.</string>
     <string name="comment_reply_ai_configuration">Hãy kiểm tra nhà cung cấp LLM, model và API key đã chọn trong Cài đặt.</string>
     <string name="comment_reply_ai_permission">Tài khoản hoặc project LLM chưa có quyền sử dụng model hoặc tài nguyên này. Hãy kiểm tra quyền với nhà cung cấp hoặc chọn model khác được phép sử dụng.</string>
+
+    <!-- F7 Báo cáo tuần do AI viết (#68) -->
+    <string name="weekly_report_title">Báo cáo tuần AI</string>
+    <string name="weekly_report_subtitle">Tổng hợp 7 ngày gần nhất so với 7 ngày liền trước: tăng/giảm gì, vì sao và tuần sau nên làm gì.</string>
+    <string name="weekly_report_generate">Tạo báo cáo tuần</string>
+    <string name="weekly_report_generating">Đang tổng hợp số liệu tuần và viết báo cáo…</string>
+    <string name="weekly_report_retry">Thử lại</string>
+    <string name="weekly_report_cancelled">Đã huỷ tạo báo cáo tuần.</string>
+    <string name="weekly_report_insufficient_title">Chưa đủ số liệu tuần</string>
+    <string name="weekly_report_insufficient_message">Hãy đăng bài thật và đồng bộ số liệu tăng trưởng (bài Demo không được tính) để tạo báo cáo tuần.</string>
+    <string name="weekly_report_digest_title">Tổng quan 7 ngày gần nhất</string>
+    <string name="weekly_report_digest_stats">Bài đăng: %1$s · Thích: %2$s · Bình luận: %3$s · Chia sẻ: %4$s</string>
+    <string name="weekly_report_follower_delta">Follower %1$s: %2$s (%3$s so với tuần trước)</string>
+    <string name="weekly_report_follower_current">Follower %1$s: %2$s</string>
+    <string name="weekly_report_latest_title">Báo cáo gần nhất</string>
+    <string name="weekly_report_generated_at">Tạo lúc %1$s</string>
+    <string name="weekly_report_offline_saved">Đã lưu cục bộ để xem khi offline</string>
+    <string name="weekly_report_empty_title">Chưa có báo cáo tuần</string>
+    <string name="weekly_report_empty_message">Bấm Tạo báo cáo tuần để xem tổng hợp tăng trưởng và gợi ý hành động cho tuần tới.</string>
 </resources>

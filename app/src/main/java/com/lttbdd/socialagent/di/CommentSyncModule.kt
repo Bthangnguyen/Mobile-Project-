@@ -4,6 +4,8 @@ import android.content.Context
 import com.lttbdd.socialagent.core.database.dao.CommentDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.model.ChannelAccount
+import com.lttbdd.socialagent.data.comments.ClassifyingCommentSync
+import com.lttbdd.socialagent.data.comments.CommentClassificationWorker
 import com.lttbdd.socialagent.data.comments.CommentSync
 import com.lttbdd.socialagent.data.comments.CommentSyncAccounts
 import com.lttbdd.socialagent.data.comments.CommentSyncRepository
@@ -47,10 +49,12 @@ internal object CommentSyncModule {
             accounts = accounts,
             fetchPage = reader::fetchPage,
         )
-        return CommentSync {
+        val autoReplySync = CommentSync {
             val result = repository.sync()
             AutoReplyWorker.enqueue(context)
             result
         }
+        // Sau khi đồng bộ, xếp cả lượt phân loại lẫn tự trả lời bình luận mới.
+        return ClassifyingCommentSync(autoReplySync) { CommentClassificationWorker.enqueue(context) }
     }
 }

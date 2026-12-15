@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.LlmProvider
@@ -30,8 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Migration 3 → 4 (#74), rồi tiếp 4 → 5 (#94) → 6 (#45): dựng DB version 3 đúng theo `app/schemas/.../3.json` rồi mở bằng
- * Room hiện tại (version 6). Dữ liệu cũ (kể cả bảng mới có từ version 3) phải còn nguyên và bảng `llm_usage` dùng được.
+ * Dựng DB cũ đúng theo `app/schemas/.../<version>.json` rồi mở bằng Room hiện tại (version 7).
+ * Dữ liệu cũ phải còn nguyên; hai biến thể schema version 6 đều phải nâng cấp được.
  * Chuỗi 1 → mới nhất đã được [PostRetryAfterMigrationTest] chạy qua vì test đó mở DB version 1 bằng Room hiện tại.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -67,7 +68,7 @@ class AppDatabaseMigrationTest {
             assertEquals(3, cursor.getInt(1))
         }
         assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
-        assertEquals(6, db.openHelper.writableDatabase.version)
+        assertEquals(7, db.openHelper.writableDatabase.version)
 
         val usage = LlmUsageEntity(
             id = "u1",
@@ -85,8 +86,9 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrating from version 5 preserves user data and adds disabled auto reply storage`() = runTest {
+    fun `migrating from version 5 preserves data and adds auto reply and follower storage`() = runTest {
         createDatabase(version = 5)
+
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
             .allowMainThreadQueries()
             .build()
@@ -105,7 +107,62 @@ class AppDatabaseMigrationTest {
         store.saveConfig(config, 100)
         assertFalse(store.config(ChannelType.FACEBOOK, "123")!!.enabled)
         store.clearAccount(ChannelType.FACEBOOK, "123", "disconnect-after-migration")
-        assertEquals(6, db.openHelper.writableDatabase.version)
+        assertEquals(7, db.openHelper.writableDatabase.version)
+        val followers = FollowerSnapshotEntity(
+            id = 1,
+            channel = ChannelType.LINKEDIN,
+            followers = 42,
+            capturedAtMillis = 1_000,
+        )
+        db.metricsDao().insertFollowers(followers)
+        assertEquals(listOf(followers), db.metricsDao().observeFollowerHistory(ChannelType.LINKEDIN).first())
+    }
+
+    @Test
+    fun `migrating from main version 6 keeps followers and adds auto reply storage`() = runTest {
+        createDatabase(version = 5)
+        val file = context.getDatabasePath(name)
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `follower_snapshots` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `channel` TEXT NOT NULL, " +
+                    "`followers` INTEGER NOT NULL, `capturedAtMillis` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_follower_snapshots_channel_capturedAtMillis` " +
+                    "ON `follower_snapshots` (`channel`, `capturedAtMillis`)",
+            )
+            db.execSQL(
+                "INSERT INTO follower_snapshots (channel, followers, capturedAtMillis) " +
+                    "VALUES ('LINKEDIN', 42, 1000)",
+            )
+            db.execSQL(
+                "UPDATE room_master_table SET identity_hash = '86b0deba72b47ac1809ac0e50cf509c4' WHERE id = 42",
+            )
+            db.version = 6
+        }
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+            .also { room = it }
+        val store = RoomAutoReplyStore(db.autoReplyDao())
+
+        assertEquals(7, db.openHelper.writableDatabase.version)
+        assertEquals(
+            listOf(
+                FollowerSnapshotEntity(
+                    id = 1,
+                    channel = ChannelType.LINKEDIN,
+                    followers = 42,
+                    capturedAtMillis = 1_000,
+                ),
+            ),
+            db.metricsDao().observeFollowerHistory(ChannelType.LINKEDIN).first(),
+        )
+        assertTrue(store.configs().first().isEmpty())
+        assertTrue(store.faqs().first().isEmpty())
+        assertTrue(store.history().first().isEmpty())
     }
 
     /** Dựng DB đúng schema [version] từ file JSON Room đã commit, kèm dữ liệu của người dùng trước khi nâng cấp. */

@@ -50,6 +50,7 @@ class LocalChannelDataCleanup @Inject constructor(
             autoReplies?.clearChannel(type, operationId)
             database.commentDao().deleteByChannel(type)
             database.metricsDao().deleteByChannel(type)
+            database.metricsDao().deleteFollowersByChannel(type)
             cleanupDao.deferProtectedPosts(type)
             database.forgetDeletedReceipts(receipts, type)
             database.postDao().deleteByChannel(type)

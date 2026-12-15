@@ -15,16 +15,17 @@ Provider callback vẫn là /auth/linkedin/callback. App Link /oauth/linkedin/ap
 
 ## Bằng chứng hiện có
 
-Rà soát ngày **10/12/2026 (Asia/Bangkok)**. Snapshot chỉ chứa thông tin công khai: [evidence/linkedin-app-links-2026-12-10.json](evidence/linkedin-app-links-2026-12-10.json).
+Rà soát bổ sung ngày **15/12/2026 (Asia/Bangkok)**: [snapshot hiện tại](evidence/linkedin-app-links-2026-12-15.json). Giữ nguyên [snapshot ngày 10/12](evidence/linkedin-app-links-2026-12-10.json) làm bằng chứng lịch sử; không dùng nó để xác nhận deployment hiện tại.
 
 | Hạng mục | Kết quả | Phạm vi bằng chứng |
 |---|---|---|
-| Source Android | `fabed56fb2b814d2342bd3adcb9cc102a84e8afe` | Nhánh feature/90-linkedin-app-links, PR #142 có base main tại 2d5a814; không đồng nghĩa PR đã merge |
-| Build, Unit tests, Lint | **PASS** | [Android CI run 48004828324](https://github.com/Bthangnguyen/Mobile-Project-/actions/runs/48004828324), đúng head fabed56; cả ba step success |
-| CI của lần cập nhật tài liệu này | Chưa chạy | CI ở trên xác minh source Android; chưa có commit/run mới cho phần tài liệu |
+| Source Android của PR | `6e94f71680df90b6bee09da56ae1993405c84aa2` | PR #142 dùng head trong `Bthangnguyen/Mobile-Project-`; implementation App Links có từ `fabed56`. Nhánh cùng tên tại `dhminh678/22` còn ở `fabed56` khi fetch |
+| Build, Unit tests, Lint tại head đã review | **PASS** | [Android CI run 48560722962](https://github.com/Bthangnguyen/Mobile-Project-/actions/runs/48560722962), đúng head `6e94f71`; cả ba step success |
+| Cập nhật với main | **Đã merge sạch ở local, chưa push** | Tích hợp `main` tại `2d5a814` vào head PR `6e94f71`; PR GitHub chưa tự thay đổi |
+| Build/test/lint sau tích hợp main và tài liệu mới | **CHƯA XÁC MINH** | Lệnh local dừng khi Gradle Wrapper tải distribution (`Network is unreachable`). Cần push rồi đợi CI mới |
 | Source BFF | `feature/90-linkedin-app-links`, `9c0097dbe64cd5154bb98024215ebc7bbb7564a0` | [Repository BFF](https://github.com/dhminh678/social-agent-linkedin-bff/tree/feature/90-linkedin-app-links); đang hơn main 72d2f59 hai commit, không behind; chưa merge vào main |
-| BFF npm test | **48 PASS, 0 fail, 0 skipped** | Chạy local trên source 9c0097d bằng Fake LinkedIn/local HTTP; không phải OAuth thật hoặc CI BFF |
-| Assetlinks public | **HTTP 200** | Đúng package, relation handle_all_urls và một fingerprint bên dưới; không redirect |
+| BFF npm test ngày 15/12 | **48 PASS, 0 fail, 0 skipped** | Node `v24.24.0`, source `9c0097d`, Fake LinkedIn/local HTTP; không phải OAuth thật hoặc CI BFF |
+| Assetlinks public ngày 15/12 | **HTTP 200** | Đúng package, relation handle_all_urls và **chỉ một** fingerprint bên dưới; không redirect |
 | App Link fallback public | **HTTP 200** | HTML, no-store, no-referrer, nosniff và CSP; không phải bằng chứng đổi token/OAuth thành công |
 | Health public | **HTTP 200**, ok | /healthz; không chứng minh SHA/env đang Live |
 | Emulator | **Người dùng đã xác nhận** | Build/cài APK, domain verified, Chrome chuyển về MainActivity, tài khoản kết nối và đăng bài LinkedIn thật thành công ở lần thử trước |
@@ -33,7 +34,31 @@ Rà soát ngày **10/12/2026 (Asia/Bangkok)**. Snapshot chỉ chứa thông tin 
 | Máy Android vật lý, app kiểm thử scheme cũ | **CHƯA NGHIỆM THU** | Kế hoạch và tiêu chí bên dưới |
 | Fingerprint mọi APK thành viên, release/Play App Signing | **CHƯA XÁC NHẬN ĐẦY ĐỦ** | Chưa có danh sách APK/chứng chỉ được nhóm chốt |
 
-Bằng chứng source BFF được đối chiếu trên nhánh #90; trạng thái source, endpoint công khai và deployment production được ghi riêng, không suy ra lẫn nhau.
+Bằng chứng source BFF được đối chiếu trên nhánh #90; trạng thái source, endpoint công khai và deployment production được ghi riêng, không suy ra lẫn nhau. Lượt GET đầu ngày 15/12 trả 503; lượt kiểm tra sau trả 200 cho cả ba endpoint. Chưa xác định nguyên nhân phản hồi đầu, không coi đây là bằng chứng smoke test OAuth hoặc bảo đảm uptime.
+
+## Trạng thái chốt PR #142
+
+Mô tả PR bắt đầu bằng **`Refs #90`**. Không tích hoàn tất AC khi các bằng chứng bên dưới còn thiếu.
+CI đã PASS tại `6e94f71` được ghi riêng với CI cần chạy sau khi push bản tích hợp main/tài liệu.
+Hai reviewer đã được mời không đồng nghĩa đã có hai lượt Approve.
+
+| Điều kiện trước merge Android | Trạng thái | Bằng chứng còn cần |
+|---|---|---|
+| BFF Live chứa thay đổi #90 và dùng HTTPS App Link | Chờ người quản lý xác nhận | Service, deploy branch, full commit SHA, thời điểm Live và giá trị APP_REDIRECT_URI đã lọc bí mật |
+| APK nhóm sẽ tự build được domain xác minh | Chờ danh sách APK/chứng chỉ | Mỗi thành viên/variant/SHA-256, fingerprint có trong endpoint và kết quả `verified`; hoặc xác nhận cùng cài một APK đã ký |
+| OAuth mới sau deployment cần nghiệm thu | Chưa chạy | Commit APK, Live SHA BFF, thiết bị/OS, thời điểm và kết quả kết nối; không lưu URL callback thật |
+| Nhánh PR có main mới và CI mới PASS | Local đã merge sạch; chưa push/CI | CI gắn đúng HEAD sau cập nhật |
+
+Thứ tự thống nhất để tránh merge Android khi BFF/chứng chỉ chưa sẵn sàng:
+
+1. Nhóm chốt APK/variant và người phụ trách rollout; lấy fingerprint thật của mọi APK cần dùng, chuẩn bị APK App Links.
+2. Người quản lý deploy BFF có #90 với HTTPS URI và toàn bộ fingerprint được phép. Ưu tiên source đã merge vào main BFF; nếu deploy trực tiếp branch #90 thì ghi rõ branch/SHA và kế hoạch giữ source tương thích, không coi main BFF đã có thay đổi.
+3. Đợi service Live, kiểm tra public endpoints, cài APK nhóm và xác minh domain; chạy phiên OAuth mới sau deployment.
+4. Chỉ merge Android sau khi các điều kiện trước merge trong bảng được xác nhận. APK cũ dùng custom scheme cần cập nhật trong đợt rollout; không thêm fallback để né xác minh.
+5. Hoàn thành máy thật, app kiểm thử scheme cũ và chứng chỉ release theo phạm vi phát hành trước khi đề nghị đóng Issue #90.
+
+Người quản lý chưa cung cấp Live SHA/env và danh sách chứng chỉ tại lần rà soát này; không tự điền chúng từ default trong source hoặc fingerprint của một APK.
+Kế hoạch nghiệm thu máy thật/app kiểm thử bên dưới đã có bước thực hiện, nhưng **người chạy, lịch chạy và đường dẫn bằng chứng vẫn chờ nhóm chốt**.
 
 ## Đồng bộ Render và chứng chỉ trước khi merge
 
@@ -127,13 +152,13 @@ Chỉ dùng APK kiểm thử do nhóm kiểm soát trên thiết bị thử. App
 
 ## Điều kiện đóng Issue #90
 
-- CI source Android đã PASS; CI cho commit tài liệu mới vẫn phải được theo dõi riêng.
+- CI head `6e94f71` đã PASS; CI sau tích hợp main và tài liệu mới vẫn phải được theo dõi riêng.
 - Người quản lý xác nhận Render Live SHA/env và chứng chỉ APK cần dùng; smoke test OAuth sau deploy thành công.
 - Điện thoại thật autoVerify thành verified, App Link mở đúng app không chooser và OAuth chạy trọn luồng.
 - Thử app kiểm thử scheme cũ đã có bằng chứng; debug/release fingerprint được đối chiếu theo phạm vi phát hành.
 - Không còn custom scheme trong luồng mới và không đổi hợp đồng core/.
 
-Hiện còn các mục production/máy thật/chứng chỉ chưa xác nhận. Mô tả PR dùng **Related to #90**, chưa dùng Closes #90 hoặc đánh dấu đáp ứng đủ AC.
+Hiện còn các mục production/máy thật/chứng chỉ chưa xác nhận. Mô tả PR dùng **Refs #90**, chưa dùng Closes #90 hoặc đánh dấu đáp ứng đủ AC.
 
 ## Nguồn
 

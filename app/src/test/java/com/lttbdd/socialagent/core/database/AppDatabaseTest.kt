@@ -184,7 +184,7 @@ class AppDatabaseTest {
                     nextAttemptAtMillis = 4,
                 )
                 assertEquals(expectedPost, migrated.postDao().getById("p1"))
-                assertEquals(5, migrated.openHelper.readableDatabase.version)
+                assertEquals(6, migrated.openHelper.readableDatabase.version)
                 assertNull(migrated.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
                 migrated.channelCleanupDao().deferProtectedPosts(ChannelType.FACEBOOK)
                 migrated.openHelper.readableDatabase.query(
@@ -233,7 +233,7 @@ class AppDatabaseTest {
                 assertNotNull(post)
                 assertTrue("Dữ liệu cũ giữ nguyên", post!!.outcomeUnknown)
                 assertEquals("Bài cũ chưa từng được tự đăng lại", 0, post.reconcileRequeueCount)
-                assertEquals(5, migrated.openHelper.readableDatabase.version)
+                assertEquals(6, migrated.openHelper.readableDatabase.version)
             } finally {
                 migrated.close()
             }

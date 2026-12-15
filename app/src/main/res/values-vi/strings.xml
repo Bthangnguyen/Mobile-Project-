@@ -247,6 +247,10 @@
     <string name="compose_channel_linkedin">LinkedIn</string>
     <string name="action_continue">Tiếp tục</string>
     <string name="compose_submit_success">Đã xác thực brief.</string>
+    <string name="compose_voice_input_cd">Nhập chủ đề bằng giọng nói</string>
+    <string name="compose_voice_prompt">Hãy nói chủ đề bài viết của bạn…</string>
+    <string name="compose_voice_unavailable">Thiết bị này chưa hỗ trợ nhập bằng giọng nói. Vui lòng nhập chủ đề bằng bàn phím.</string>
+    <string name="compose_voice_no_match">Không nhận dạng được giọng nói. Vui lòng thử lại.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Chuyên nghiệp</string>

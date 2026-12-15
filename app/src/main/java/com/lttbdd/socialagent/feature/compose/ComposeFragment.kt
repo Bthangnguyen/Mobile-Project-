@@ -1,10 +1,14 @@
 package com.lttbdd.socialagent.feature.compose
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -15,6 +19,7 @@ import androidx.navigation.fragment.findNavController
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
+import com.lttbdd.socialagent.core.ui.components.AppSnackbar
 import com.lttbdd.socialagent.databinding.FragmentComposeBinding
 import com.lttbdd.socialagent.feature.agent.AgentBriefArgs
 import dagger.hilt.android.AndroidEntryPoint
@@ -30,6 +35,30 @@ class ComposeFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val viewModel: ComposeViewModel by viewModels()
+
+    private val voiceInputLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        when (result.resultCode) {
+            Activity.RESULT_OK -> {
+                val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                val transcript = VoiceTopicInput.extractBestTranscript(matches)
+                if (transcript == null) {
+                    _binding?.root?.let { root ->
+                        AppSnackbar.show(root, R.string.compose_voice_no_match)
+                    }
+                    return@registerForActivityResult
+                }
+                viewModel.onVoiceTopicRecognized(transcript)
+            }
+            Activity.RESULT_CANCELED -> Unit
+            else -> {
+                _binding?.root?.let { root ->
+                    AppSnackbar.show(root, R.string.compose_voice_no_match)
+                }
+            }
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -69,6 +98,9 @@ class ComposeFragment : Fragment() {
         binding.etTopic.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) viewModel.onTopicFocusLost()
         }
+        binding.layoutTopic.setEndIconOnClickListener {
+            launchVoiceTopicInput()
+        }
 
         binding.etGoal.doAfterTextChanged {
             viewModel.onGoalChanged(it?.toString().orEmpty())
@@ -106,6 +138,27 @@ class ComposeFragment : Fragment() {
         }
     }
 
+    /** Mở giao diện nhận dạng giọng nói hệ thống theo ngôn ngữ đang chọn trên biểu mẫu (Issue #57). */
+    private fun launchVoiceTopicInput() {
+        val state = viewModel.uiState.value
+        if (state.isSubmitting) return
+
+        val intent = VoiceTopicInput.createRecognizerIntent(
+            language = state.formState.language,
+            prompt = getString(R.string.compose_voice_prompt),
+        )
+        val packageManager = requireContext().packageManager
+        if (intent.resolveActivity(packageManager) == null) {
+            AppSnackbar.show(binding.root, R.string.compose_voice_unavailable)
+            return
+        }
+        try {
+            voiceInputLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            AppSnackbar.show(binding.root, R.string.compose_voice_unavailable)
+        }
+    }
+
     private fun observeUiState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -139,6 +192,7 @@ class ComposeFragment : Fragment() {
         // Cập nhật text input khi có sự khác biệt (tránh con trỏ bị nhảy khi nhập)
         if (binding.etTopic.text?.toString() != form.topic) {
             binding.etTopic.setText(form.topic)
+            binding.etTopic.setSelection(form.topic.length)
         }
         if (binding.etGoal.text?.toString() != form.goal) {
             binding.etGoal.setText(form.goal)

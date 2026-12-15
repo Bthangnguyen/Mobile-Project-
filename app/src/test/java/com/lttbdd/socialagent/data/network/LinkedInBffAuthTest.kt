@@ -10,16 +10,69 @@ class LinkedInBffAuthTest {
     private val base = "https://bff.example.com"
 
     @Test
+    fun readOnlyConfigurationReconnectsForReadButNeverPromisesReply() {
+        val read = "r_member_social_feed"
+        assertTrue(LinkedInBffAuth.needsReadReconnect("member", null, read))
+        assertFalse(LinkedInBffAuth.needsReplyReconnect("member", null, read, ""))
+        assertFalse(LinkedInBffAuth.needsReadReconnect("member", read, read))
+        assertFalse(LinkedInBffAuth.needsReplyReconnect("member", read, read, ""))
+        assertFalse(LinkedInBffAuth.needsReplyReconnect("member", "w_member_social_feed", read, ""))
+    }
+
+    @Test
+    fun replyReconnectRequiresACompleteConfiguredPairAndMissingActualRights() {
+        assertFalse(LinkedInBffAuth.needsReplyReconnect("member", null, "", ""))
+        assertTrue(LinkedInBffAuth.needsReplyReconnect("member", null, "", "w_member_social_feed"))
+        assertTrue(LinkedInBffAuth.needsReplyReconnect("member", "r_member_social_feed", "", "w_member_social_feed"))
+        assertFalse(LinkedInBffAuth.needsReplyReconnect("member", "r_member_social_feed w_member_social_feed", "", "w_member_social_feed"))
+        assertFalse(LinkedInBffAuth.needsReplyReconnect("urn:li:organization:1", null, "", "w_member_social_feed"))
+    }
+
+    @Test
+    fun approvedWriteScopeAlsoRequestsTheMatchingReadScope() {
+        val requested = LinkedInBffAuth.requestedScope("", "w_member_social_feed")
+        assertEquals("openid profile w_member_social r_member_social_feed w_member_social_feed", requested)
+        val url = LinkedInBffAuth.authorizationUrl("client", base, "state", writeScopes = "w_member_social_feed")
+        assertTrue(url.contains("r_member_social_feed"))
+        assertTrue(url.contains("w_member_social_feed"))
+        assertFalse(LinkedInBffAuth.requestedScope("").contains("w_member_social_feed"))
+    }
+
+    @Test
+    fun reconnectRequiresTheConfiguredReadAndWriteRightsForThatAccount() {
+        assertTrue(LinkedInBffAuth.needsCommentReconnect("member", "openid profile w_member_social", "", "w_member_social_feed"))
+        assertTrue(LinkedInBffAuth.needsCommentReconnect("member", "w_member_social_feed", "", "w_member_social_feed"))
+        assertFalse(LinkedInBffAuth.needsCommentReconnect("member", "r_member_social_feed w_member_social_feed", "", "w_member_social_feed"))
+        assertFalse(LinkedInBffAuth.needsCommentReconnect("member", null, "", ""))
+        assertFalse(LinkedInBffAuth.needsCommentReconnect("urn:li:organization:1", null, "", "w_member_social_feed"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun organizationWriteScopeIsRejectedByMemberOAuthFlow() {
+        LinkedInBffAuth.requestedScope("", "w_organization_social_feed")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun organizationReadScopeIsRejectedByMemberOAuthFlow() {
+        LinkedInBffAuth.requestedScope("r_organization_social_feed")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnknownOrReadScopeInWriteConfiguration() {
+        LinkedInBffAuth.requestedScope("", "r_member_social_feed")
+    }
+
+    @Test
     fun approvedReadScopesAreOptionalAndOnlyRequestedInOAuth() {
         val defaultUrl = LinkedInBffAuth.authorizationUrl("client", base, "state")
         assertFalse(defaultUrl.contains("r_member_social_feed"))
-        val url = LinkedInBffAuth.authorizationUrl("client", base, "state", "r_member_social_feed,r_organization_social_feed")
+        val url = LinkedInBffAuth.authorizationUrl("client", base, "state", "r_member_social_feed")
         assertTrue(url.contains("r_member_social_feed"))
-        assertTrue(url.contains("r_organization_social_feed"))
+        assertFalse(url.contains("r_organization_social_feed"))
         assertTrue(LinkedInBffAuth.needsReadReconnect("member", "openid w_member_social", "r_member_social_feed"))
         assertFalse(LinkedInBffAuth.needsReadReconnect("member", "r_member_social_feed", "r_member_social_feed"))
         assertFalse(LinkedInBffAuth.needsReadReconnect("member", null, ""))
-        assertTrue(LinkedInBffAuth.needsReadReconnect("urn:li:organization:1", "r_member_social_feed", "r_organization_social_feed"))
+        assertFalse(LinkedInBffAuth.needsReadReconnect("urn:li:organization:1", null, "r_member_social_feed"))
     }
 
     @Test(expected = IllegalArgumentException::class)

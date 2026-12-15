@@ -3,6 +3,7 @@ package com.lttbdd.socialagent
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.lttbdd.socialagent.data.analytics.MetricsSyncWorker
 import com.lttbdd.socialagent.data.comments.CommentSyncWorker
 import com.lttbdd.socialagent.data.publishing.PublishQueueRepository
 import com.lttbdd.socialagent.data.repository.ChannelRepository
@@ -49,6 +50,7 @@ class SocialAgentApp : Application(), Configuration.Provider {
             }
             // Dọn kênh dang dở trước khi hẹn lại worker cho các bài còn trong hàng đợi.
             CommentSyncWorker.schedule(this@SocialAgentApp)
+            MetricsSyncWorker.schedule(this@SocialAgentApp)
             publishQueue.resumePendingWork()
         }
     }

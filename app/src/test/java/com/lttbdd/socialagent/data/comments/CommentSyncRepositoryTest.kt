@@ -173,6 +173,15 @@ class CommentSyncRepositoryTest {
     }
 
     @Test
+    fun organizationAccountIsHandedOffEvenWithFeedScopes() = runTest {
+        val org = account(ChannelType.LINKEDIN, "urn:li:organization:123")
+        accounts.connect(org)
+        accounts.tokens[org] = OAuthToken("synthetic", null, scope = "r_organization_social_feed r_member_social_feed")
+        post(org.type, "urn:li:share:2", idempotencyKey = v1Key(org.type, org.accountId))
+        assertEquals(CommentSyncResult(handedOff = true), repository { _, _, _, _ -> error("Member-only F6") }.sync())
+    }
+
+    @Test
     fun organizationReadPermissionDoesNotAuthorizeMemberPost() = runTest {
         accounts.connect(member)
         accounts.tokens[member] = OAuthToken(member.accountId, null, scope = "r_organization_social_feed")

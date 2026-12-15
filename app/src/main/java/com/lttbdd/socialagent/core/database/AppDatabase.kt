@@ -4,6 +4,7 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.lttbdd.socialagent.core.database.dao.ChannelCleanupDao
+import com.lttbdd.socialagent.core.database.dao.CommentClassificationDao
 import com.lttbdd.socialagent.core.database.dao.CommentDao
 import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
@@ -13,6 +14,7 @@ import com.lttbdd.socialagent.core.database.entity.ChannelCleanupReceipt
 import com.lttbdd.socialagent.core.database.entity.CommentEntity
 import com.lttbdd.socialagent.core.database.entity.DeferredChannelPostCleanup
 import com.lttbdd.socialagent.core.database.entity.DraftEntity
+import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
 import com.lttbdd.socialagent.core.database.entity.MetricsSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.PostEntity
@@ -25,6 +27,7 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
  *
  * Version 4 (#74) chỉ thêm bảng `llm_usage`, nên dùng AutoMigration và giữ nguyên dữ liệu cũ.
  * Version 5 (#94) chỉ thêm cột `posts.reconcileRequeueCount` (mặc định 0), nên dùng AutoMigration.
+ * Version 6 (#47) chỉ thêm bảng `follower_snapshots`, nên dùng AutoMigration.
  */
 @Database(
     entities = [
@@ -35,13 +38,15 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
         ChannelCleanupReceipt::class,
         DeferredChannelPostCleanup::class,
         LlmUsageEntity::class,
+        FollowerSnapshotEntity::class,
     ],
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
     exportSchema = true,
 )
@@ -50,6 +55,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun draftDao(): DraftDao
     abstract fun postDao(): PostDao
     abstract fun commentDao(): CommentDao
+
+    /** Không đổi schema: chỉ là DAO mới trên bảng `comments` (#43). */
+    abstract fun commentClassificationDao(): CommentClassificationDao
     abstract fun metricsDao(): MetricsDao
     abstract fun llmUsageDao(): LlmUsageDao
 

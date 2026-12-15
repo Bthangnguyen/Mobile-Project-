@@ -41,6 +41,12 @@
                     android:host="oauth"
                     android:path="/linkedin/callback" />
             </intent-filter>
+            <!-- Share extension (#60): nhận link/văn bản chia sẻ từ app khác để điền sẵn Topic. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- Facebook SDK Configuration -->

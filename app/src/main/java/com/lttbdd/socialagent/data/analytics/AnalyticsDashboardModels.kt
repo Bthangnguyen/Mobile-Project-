@@ -2,10 +2,8 @@ package com.lttbdd.socialagent.data.analytics
 
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.PostMetrics
-import kotlinx.serialization.Serializable
 
 /** Một điểm dữ liệu follower của một kênh tại thời điểm [capturedAtMillis] (F7, #48). */
-@Serializable
 data class FollowerPoint(
     val channel: ChannelType,
     val followers: Int,
@@ -23,7 +21,7 @@ data class TrackedPostSnapshot(
     val history: List<PostMetrics>,
 )
 
-/** Tập dữ liệu gốc đọc offline từ Room/store cục bộ để tổng hợp Dashboard. */
+/** Tập dữ liệu gốc đọc offline từ Room để tổng hợp Dashboard. */
 data class DashboardSnapshot(
     val followerHistory: Map<ChannelType, List<FollowerPoint>> = emptyMap(),
     val trackedPosts: List<TrackedPostSnapshot> = emptyList(),
@@ -31,14 +29,16 @@ data class DashboardSnapshot(
     val connectedChannels: Set<ChannelType> = emptySet(),
 )
 
-/** Kết quả một lượt làm mới số liệu thủ công trên Dashboard. */
-data class DashboardRefreshOutcome(
-    val syncedPosts: Int = 0,
-    val syncedFollowers: Int = 0,
-    val unsupportedChannels: Set<ChannelType> = emptySet(),
-    val failedCount: Int = 0,
-) {
-    val hasFailures: Boolean get() = failedCount > 0
+/** Kết quả một lượt yêu cầu làm mới số liệu trên Dashboard (ủy quyền cho [MetricsSyncWorker.syncNow]). */
+enum class DashboardRefreshOutcome {
+    /** Đã xếp hàng đồng bộ qua `MetricsSyncWorker.syncNow()`. */
+    SYNC_QUEUED,
+    /** Không có kênh nào đang kết nối nên không gọi đồng bộ. */
+    NO_CONNECTED_CHANNELS,
+    /** Đang bật chế độ Demo nên bỏ qua đồng bộ mạng thật. */
+    DEMO_MODE,
+    /** Không thể đọc trạng thái kênh hoặc xếp hàng đồng bộ; giữ nguyên dữ liệu cũ. */
+    FAILED,
 }
 
 /** Khoảng thời gian hiển thị trên Dashboard (theo tuần). */

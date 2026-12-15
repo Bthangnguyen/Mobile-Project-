@@ -97,7 +97,7 @@ class RoutingLlmClientTest {
             configure(provider)
             val adapter = if (provider == LlmProvider.OPENAI) openAi else gemini
             for (category in CommentCategory.entries) {
-                adapter.answer = category.name
+                adapter.answer = """{"category":"${category.name}"}"""
                 assertEquals(category, client.classifyComment(comment))
                 assertEquals(LlmTask.CLASSIFY_COMMENT, adapter.calls.last().first.task)
             }
@@ -105,10 +105,29 @@ class RoutingLlmClientTest {
     }
 
     @Test
+    fun `accepts fenced json and lowercase label from the model`() = runTest {
+        configure(LlmProvider.GEMINI)
+        gemini.answer = "```json\n{\"category\": \"question\", \"reason\": \"asks for price\"}\n```"
+        assertEquals(CommentCategory.QUESTION, client.classifyComment(comment))
+    }
+
+    @Test
     fun `rejects invalid classification instead of guessing a category`() = runTest {
         configure(LlmProvider.OPENAI)
-        openAi.answer = "not a category"
-        expectFailure(LlmFailure.INVALID_RESPONSE) { client.classifyComment(comment) }
+        val answers = listOf(
+            "not a category",
+            "PRAISE",
+            """{"category":"OTHER"}""",
+            """{"category":null}""",
+            """{"category":["PRAISE"]}""",
+            """{"label":"PRAISE"}""",
+            """["PRAISE"]""",
+            "{}",
+        )
+        for (answer in answers) {
+            openAi.answer = answer
+            expectFailure(LlmFailure.INVALID_RESPONSE) { client.classifyComment(comment) }
+        }
     }
 
     @Test

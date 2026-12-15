@@ -131,15 +131,44 @@ class AnalyticsDashboardViewModelTest {
         runCurrent()
         assertEquals(1, calls)
 
-        gate.complete(DashboardRefreshOutcome(syncedPosts = 2, syncedFollowers = 1))
+        gate.complete(DashboardRefreshOutcome.SYNC_QUEUED)
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.isRefreshing)
         assertEquals(900L, viewModel.uiState.value.summary.totalFollowers)
         assertEquals(
-            AnalyticsDashboardEvent.ShowMessage(R.string.dashboard_refresh_success),
+            AnalyticsDashboardEvent.ShowMessage(R.string.dashboard_refresh_queued),
             viewModel.events.first(),
         )
+    }
+
+    @Test
+    fun `refresh maps NO_CONNECTED_CHANNELS and DEMO_MODE to specific snackbar messages`() = runTest {
+        fakeRepository.snapshotFlow.value = DashboardSnapshot(
+            followerHistory = mapOf(
+                ChannelType.FACEBOOK to listOf(FollowerPoint(ChannelType.FACEBOOK, 500, nowMillis)),
+            ),
+        )
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        fakeRepository.onRefresh = { DashboardRefreshOutcome.NO_CONNECTED_CHANNELS }
+        viewModel.onRefresh()
+        advanceUntilIdle()
+        assertEquals(
+            AnalyticsDashboardEvent.ShowMessage(R.string.dashboard_refresh_no_channels),
+            viewModel.events.first(),
+        )
+
+        fakeRepository.onRefresh = { DashboardRefreshOutcome.DEMO_MODE }
+        viewModel.onRefresh()
+        advanceUntilIdle()
+        assertEquals(
+            AnalyticsDashboardEvent.ShowMessage(R.string.dashboard_refresh_demo_mode),
+            viewModel.events.first(),
+        )
+        assertEquals(500L, viewModel.uiState.value.summary.totalFollowers)
     }
 
     @Test
@@ -168,7 +197,7 @@ class AnalyticsDashboardViewModelTest {
 
     private class FakeDashboardRepository : AnalyticsDashboardRepository {
         val snapshotFlow = MutableStateFlow(DashboardSnapshot())
-        var onRefresh: suspend () -> DashboardRefreshOutcome = { DashboardRefreshOutcome() }
+        var onRefresh: suspend () -> DashboardRefreshOutcome = { DashboardRefreshOutcome.SYNC_QUEUED }
 
         override fun observeDashboard(): Flow<DashboardSnapshot> = snapshotFlow
         override suspend fun refresh(): DashboardRefreshOutcome = onRefresh()

@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.data.analytics.AnalyticsDashboardRepository
 import com.lttbdd.socialagent.data.analytics.DashboardAggregator
 import com.lttbdd.socialagent.data.analytics.DashboardPeriod
+import com.lttbdd.socialagent.data.analytics.DashboardRefreshOutcome
 import com.lttbdd.socialagent.data.analytics.DashboardSnapshot
 import com.lttbdd.socialagent.data.analytics.TopPostSort
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -149,14 +150,11 @@ class AnalyticsDashboardViewModel internal constructor(
         refreshJob = viewModelScope.launch {
             isRefreshing.value = true
             try {
-                val outcome = repository.refresh()
-                val messageRes = when {
-                    outcome.hasFailures -> R.string.dashboard_refresh_partial_failed
-                    outcome.unsupportedChannels.isNotEmpty() &&
-                        outcome.syncedPosts == 0 &&
-                        outcome.syncedFollowers == 0 -> R.string.dashboard_refresh_unsupported
-                    outcome.syncedPosts > 0 || outcome.syncedFollowers > 0 -> R.string.dashboard_refresh_success
-                    else -> R.string.dashboard_refresh_up_to_date
+                val messageRes = when (repository.refresh()) {
+                    DashboardRefreshOutcome.SYNC_QUEUED -> R.string.dashboard_refresh_queued
+                    DashboardRefreshOutcome.NO_CONNECTED_CHANNELS -> R.string.dashboard_refresh_no_channels
+                    DashboardRefreshOutcome.DEMO_MODE -> R.string.dashboard_refresh_demo_mode
+                    DashboardRefreshOutcome.FAILED -> R.string.dashboard_refresh_failed
                 }
                 _events.trySend(AnalyticsDashboardEvent.ShowMessage(messageRes))
             } catch (ce: CancellationException) {

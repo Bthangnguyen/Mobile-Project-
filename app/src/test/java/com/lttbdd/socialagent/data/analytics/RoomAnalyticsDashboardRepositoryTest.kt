@@ -6,20 +6,16 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.lttbdd.socialagent.core.database.AppDatabase
 import com.lttbdd.socialagent.core.database.entity.DraftEntity
+import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.MetricsSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.PostEntity
 import com.lttbdd.socialagent.core.model.ChannelType
-import com.lttbdd.socialagent.core.model.Comment
-import com.lttbdd.socialagent.core.model.Draft
-import com.lttbdd.socialagent.core.model.PostMetrics
 import com.lttbdd.socialagent.core.model.PostStatus
-import com.lttbdd.socialagent.core.model.PublishResult
-import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.demo.DEMO_PUBLISH_KEY_PREFIX
 import java.io.IOException
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,7 +31,6 @@ import org.robolectric.annotation.Config
 class RoomAnalyticsDashboardRepositoryTest {
 
     private lateinit var db: AppDatabase
-    private lateinit var followerStore: InMemoryFollowerHistoryStore
     private val connectedFlow = MutableStateFlow(setOf(ChannelType.FACEBOOK, ChannelType.LINKEDIN))
 
     @Before
@@ -44,7 +39,6 @@ class RoomAnalyticsDashboardRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        followerStore = InMemoryFollowerHistoryStore()
     }
 
     @After
@@ -53,7 +47,7 @@ class RoomAnalyticsDashboardRepositoryTest {
     }
 
     @Test
-    fun `observeDashboard reads real published posts with draft excerpts and excludes demo posts`() = runTest {
+    fun `observeDashboard reads real published posts and Room follower snapshots while excluding demo posts`() = runTest {
         db.draftDao().upsert(DraftEntity("d-fb", "t1", ChannelType.FACEBOOK, "  Bài Facebook   thật  ", null, null, true, 1_000L))
         db.draftDao().upsert(DraftEntity("d-demo", "t2", ChannelType.FACEBOOK, "Bài Demo", null, null, true, 1_000L))
         db.postDao().insertIfAbsent(
@@ -62,17 +56,18 @@ class RoomAnalyticsDashboardRepositoryTest {
         db.postDao().insertIfAbsent(
             PostEntity("p-demo", "d-demo", ChannelType.FACEBOOK, PostStatus.PUBLISHED, "${DEMO_PUBLISH_KEY_PREFIX}1", "demo-1", null, null, 0, 1_000L, 2_000L),
         )
+        db.metricsDao().insert(MetricsSnapshotEntity(0, ChannelType.FACEBOOK, "123_1", 10, 2, 1, 300, 2_500L))
         db.metricsDao().insert(MetricsSnapshotEntity(0, ChannelType.FACEBOOK, "123_1", 20, 4, 2, 500, 3_000L))
         db.metricsDao().insert(MetricsSnapshotEntity(0, ChannelType.FACEBOOK, "demo-1", 999, 99, 99, 1_000, 3_000L))
-        followerStore.record(ChannelType.FACEBOOK, 1_500, 3_000L)
+        db.metricsDao().insertFollowers(FollowerSnapshotEntity(channel = ChannelType.FACEBOOK, followers = 1_400, capturedAtMillis = 2_000L))
+        db.metricsDao().insertFollowers(FollowerSnapshotEntity(channel = ChannelType.FACEBOOK, followers = 1_500, capturedAtMillis = 3_000L))
 
         val repo = RoomAnalyticsDashboardRepository(
             postDao = db.postDao(),
             draftDao = db.draftDao(),
             metricsDao = db.metricsDao(),
-            followerHistoryStore = followerStore,
-            clients = emptySet(),
             connectedChannels = { connectedFlow },
+            syncTrigger = {},
         )
 
         val snapshot = repo.observeDashboard().first()
@@ -81,119 +76,125 @@ class RoomAnalyticsDashboardRepositoryTest {
         assertEquals("123_1", tracked.remotePostId)
         assertEquals("Bài Facebook thật", tracked.excerpt)
         assertEquals(20, tracked.latestMetrics.likes)
+        assertEquals(listOf(10, 20), tracked.history.map { it.likes })
         assertEquals(1, snapshot.publishedPostCountByChannel[ChannelType.FACEBOOK])
-        assertEquals(1_500, snapshot.followerHistory[ChannelType.FACEBOOK]?.single()?.followers)
+        assertEquals(listOf(1_400, 1_500), snapshot.followerHistory[ChannelType.FACEBOOK]?.map { it.followers })
     }
 
     @Test
-    fun `refresh stores valid snapshots, deduplicates unchanged metrics, skips unsupported channels, and isolates errors`() = runTest {
-        val now = 100_000_000L
+    fun `observeDashboard reflects channel disconnect cleanup when Room follower and post snapshots are deleted`() = runTest {
         db.postDao().insertIfAbsent(
-            PostEntity("p-fb-ok", null, ChannelType.FACEBOOK, PostStatus.PUBLISHED, "v1:fb1", "fb-ok", null, null, 0, now - 10_000L, now - 5_000L),
+            PostEntity("p-fb", null, ChannelType.FACEBOOK, PostStatus.PUBLISHED, "v1:key-fb", "123_1", null, null, 0, 1_000L, 2_000L),
         )
-        db.postDao().insertIfAbsent(
-            PostEntity("p-fb-err", null, ChannelType.FACEBOOK, PostStatus.PUBLISHED, "v1:fb2", "fb-err", null, null, 0, now - 10_000L, now - 5_000L),
-        )
-        db.postDao().insertIfAbsent(
-            PostEntity("p-li", null, ChannelType.LINKEDIN, PostStatus.PUBLISHED, "v1:li1", "urn:li:share:1", null, null, 0, now - 10_000L, now - 5_000L),
-        )
-
-        val fbClient = StubClient(
-            type = ChannelType.FACEBOOK,
-            onMetrics = { postId ->
-                if (postId == "fb-err") throw IOException("Network timeout")
-                PostMetrics(ChannelType.FACEBOOK, postId, likes = 12, comments = 3, shares = 1, impressions = 300, capturedAtMillis = now)
-            },
-            onFollowers = { 2_400 },
-        )
-        val liClient = StubClient(
-            type = ChannelType.LINKEDIN,
-            onMetrics = { throw UnsupportedOperationException("Not yet implemented") },
-            onFollowers = { throw UnsupportedOperationException("Not yet implemented") },
-        )
+        db.metricsDao().insert(MetricsSnapshotEntity(0, ChannelType.FACEBOOK, "123_1", 20, 4, 2, 500, 3_000L))
+        db.metricsDao().insertFollowers(FollowerSnapshotEntity(channel = ChannelType.FACEBOOK, followers = 1_500, capturedAtMillis = 3_000L))
+        db.metricsDao().insertFollowers(FollowerSnapshotEntity(channel = ChannelType.LINKEDIN, followers = 800, capturedAtMillis = 3_000L))
 
         val repo = RoomAnalyticsDashboardRepository(
             postDao = db.postDao(),
             draftDao = db.draftDao(),
             metricsDao = db.metricsDao(),
-            followerHistoryStore = followerStore,
-            clients = setOf(fbClient, liClient),
             connectedChannels = { connectedFlow },
-            now = { now },
+            syncTrigger = {},
         )
 
-        val firstOutcome = repo.refresh()
-        assertEquals(1, firstOutcome.syncedPosts)
-        assertEquals(1, firstOutcome.syncedFollowers)
-        assertEquals(1, firstOutcome.failedCount)
-        assertEquals(setOf(ChannelType.LINKEDIN), firstOutcome.unsupportedChannels)
+        assertEquals(1_500, repo.observeDashboard().first().followerHistory[ChannelType.FACEBOOK]?.single()?.followers)
 
-        // Gọi lại ngay với cùng số liệu -> không lưu snapshot trùng
-        val secondOutcome = repo.refresh()
-        assertEquals(0, secondOutcome.syncedPosts)
-        assertEquals(0, secondOutcome.syncedFollowers)
-        assertEquals(1, db.metricsDao().observeHistory(ChannelType.FACEBOOK, "fb-ok").first().size)
+        // Mô phỏng LocalChannelDataCleanup dọn Room khi ngắt kết nối Facebook.
+        db.metricsDao().deleteFollowersByChannel(ChannelType.FACEBOOK)
+        db.metricsDao().deleteByChannel(ChannelType.FACEBOOK)
+
+        val afterCleanup = repo.observeDashboard().first()
+        assertTrue(afterCleanup.followerHistory[ChannelType.FACEBOOK].isNullOrEmpty())
+        assertEquals(800, afterCleanup.followerHistory[ChannelType.LINKEDIN]?.single()?.followers)
+        assertTrue(afterCleanup.trackedPosts.isEmpty())
     }
 
     @Test
-    fun `refresh does not call clients or store data when demo mode is enabled`() = runTest {
-        var clientCalled = false
-        val fbClient = StubClient(
-            type = ChannelType.FACEBOOK,
-            onMetrics = {
-                clientCalled = true
-                PostMetrics(ChannelType.FACEBOOK, it, 10, 1, 1, 100, 1_000L)
-            },
-            onFollowers = {
-                clientCalled = true
-                500
-            },
-        )
+    fun `refresh delegates to sync trigger when at least one channel is connected`() = runTest {
+        var syncCalls = 0
         val repo = RoomAnalyticsDashboardRepository(
             postDao = db.postDao(),
             draftDao = db.draftDao(),
             metricsDao = db.metricsDao(),
-            followerHistoryStore = followerStore,
-            clients = setOf(fbClient),
             connectedChannels = { connectedFlow },
+            syncTrigger = { syncCalls++ },
+        )
+
+        val outcome = repo.refresh()
+        assertEquals(DashboardRefreshOutcome.SYNC_QUEUED, outcome)
+        assertEquals(1, syncCalls)
+    }
+
+    @Test
+    fun `refresh does not trigger sync when no channels are connected even if published posts exist`() = runTest {
+        db.postDao().insertIfAbsent(
+            PostEntity("p-fb", null, ChannelType.FACEBOOK, PostStatus.PUBLISHED, "v1:key-fb", "123_1", null, null, 0, 1_000L, 2_000L),
+        )
+        connectedFlow.value = emptySet()
+        var syncCalls = 0
+        val repo = RoomAnalyticsDashboardRepository(
+            postDao = db.postDao(),
+            draftDao = db.draftDao(),
+            metricsDao = db.metricsDao(),
+            connectedChannels = { connectedFlow },
+            syncTrigger = { syncCalls++ },
+        )
+
+        val outcome = repo.refresh()
+        assertEquals(DashboardRefreshOutcome.NO_CONNECTED_CHANNELS, outcome)
+        assertEquals(0, syncCalls)
+    }
+
+    @Test
+    fun `refresh returns FAILED and does not trigger sync when reading connected channels fails`() = runTest {
+        db.postDao().insertIfAbsent(
+            PostEntity("p-fb", null, ChannelType.FACEBOOK, PostStatus.PUBLISHED, "v1:key-fb", "123_1", null, null, 0, 1_000L, 2_000L),
+        )
+        var syncCalls = 0
+        val repo = RoomAnalyticsDashboardRepository(
+            postDao = db.postDao(),
+            draftDao = db.draftDao(),
+            metricsDao = db.metricsDao(),
+            connectedChannels = DashboardConnectedChannels {
+                flow { throw IOException("Keystore unavailable") }
+            },
+            syncTrigger = { syncCalls++ },
+        )
+
+        val outcome = repo.refresh()
+        assertEquals(DashboardRefreshOutcome.FAILED, outcome)
+        assertEquals(0, syncCalls)
+    }
+
+    @Test
+    fun `refresh does not trigger sync when demo mode is enabled`() = runTest {
+        var syncCalls = 0
+        val repo = RoomAnalyticsDashboardRepository(
+            postDao = db.postDao(),
+            draftDao = db.draftDao(),
+            metricsDao = db.metricsDao(),
+            connectedChannels = { connectedFlow },
+            syncTrigger = { syncCalls++ },
             isDemoModeEnabled = { true },
         )
 
         val outcome = repo.refresh()
-        assertEquals(DashboardRefreshOutcome(), outcome)
-        assertTrue(!clientCalled)
+        assertEquals(DashboardRefreshOutcome.DEMO_MODE, outcome)
+        assertEquals(0, syncCalls)
     }
 
-    private class InMemoryFollowerHistoryStore : FollowerHistoryStore {
-        private val state = MutableStateFlow<Map<ChannelType, List<FollowerPoint>>>(emptyMap())
+    @Test
+    fun `refresh returns FAILED when sync trigger throws`() = runTest {
+        val repo = RoomAnalyticsDashboardRepository(
+            postDao = db.postDao(),
+            draftDao = db.draftDao(),
+            metricsDao = db.metricsDao(),
+            connectedChannels = { connectedFlow },
+            syncTrigger = { throw IllegalStateException("WorkManager unavailable") },
+        )
 
-        override fun observeAll(): Flow<Map<ChannelType, List<FollowerPoint>>> = state
-
-        override suspend fun record(channel: ChannelType, followers: Int, capturedAtMillis: Long): Boolean {
-            if (followers < 0) return false
-            val existing = state.value[channel].orEmpty()
-            val latest = existing.maxByOrNull { it.capturedAtMillis }
-            if (latest != null && latest.followers == followers && capturedAtMillis - latest.capturedAtMillis < 86_400_000L) {
-                return false
-            }
-            state.value = state.value + (channel to (existing + FollowerPoint(channel, followers, capturedAtMillis)))
-            return true
-        }
-
-        override suspend fun clearChannel(channel: ChannelType) {
-            state.value = state.value - channel
-        }
-    }
-
-    private class StubClient(
-        override val type: ChannelType,
-        private val onMetrics: suspend (String) -> PostMetrics,
-        private val onFollowers: suspend () -> Int,
-    ) : SocialChannelClient {
-        override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult = error("unused")
-        override suspend fun fetchComments(remotePostId: String): List<Comment> = emptyList()
-        override suspend fun reply(commentId: String, text: String) = Unit
-        override suspend fun fetchMetrics(remotePostId: String): PostMetrics = onMetrics(remotePostId)
-        override suspend fun fetchFollowerCount(): Int = onFollowers()
+        val outcome = repo.refresh()
+        assertEquals(DashboardRefreshOutcome.FAILED, outcome)
     }
 }

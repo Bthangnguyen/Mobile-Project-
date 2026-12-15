@@ -5,11 +5,10 @@ import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.model.ConnectionStatus
-import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.analytics.AnalyticsDashboardRepository
 import com.lttbdd.socialagent.data.analytics.DashboardConnectedChannels
-import com.lttbdd.socialagent.data.analytics.DataStoreFollowerHistoryStore
-import com.lttbdd.socialagent.data.analytics.FollowerHistoryStore
+import com.lttbdd.socialagent.data.analytics.MetricsSyncTrigger
+import com.lttbdd.socialagent.data.analytics.MetricsSyncWorker
 import com.lttbdd.socialagent.data.analytics.RoomAnalyticsDashboardRepository
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.repository.ChannelRepository
@@ -30,18 +29,11 @@ internal object AnalyticsModule {
 
     @Provides
     @Singleton
-    fun provideFollowerHistoryStore(
-        @ApplicationContext context: Context,
-    ): FollowerHistoryStore = DataStoreFollowerHistoryStore(context)
-
-    @Provides
-    @Singleton
     fun provideAnalyticsDashboardRepository(
+        @ApplicationContext context: Context,
         postDao: PostDao,
         draftDao: DraftDao,
         metricsDao: MetricsDao,
-        followerHistoryStore: FollowerHistoryStore,
-        clients: Set<@JvmSuppressWildcards SocialChannelClient>,
         channelRepository: Provider<ChannelRepository>,
         demoModeStore: DemoModeStore,
     ): AnalyticsDashboardRepository {
@@ -62,9 +54,8 @@ internal object AnalyticsModule {
             postDao = postDao,
             draftDao = draftDao,
             metricsDao = metricsDao,
-            followerHistoryStore = followerHistoryStore,
-            clients = clients,
             connectedChannels = connectedChannels,
+            syncTrigger = MetricsSyncTrigger { MetricsSyncWorker.syncNow(context) },
             isDemoModeEnabled = demoModeStore::isEnabled,
         )
     }

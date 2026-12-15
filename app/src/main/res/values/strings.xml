@@ -710,4 +710,13 @@
     <string name="comment_reply_ai_demo">Demo mode uses sample content. Turn off Demo to request an AI reply for a real comment.</string>
     <string name="comment_reply_ai_configuration">Check the selected LLM provider, model and API key in Settings.</string>
     <string name="comment_reply_ai_permission">The LLM account or project does not have permission to use this model or resource. Check access with your provider or select another available model.</string>
+
+    <!-- Feature F7: Home Screen Widget (Issue #69) -->
+    <string name="widget_growth_title">Social Agent Growth</string>
+    <string name="widget_growth_description">Track total followers and engagement right from your home screen.</string>
+    <string name="widget_followers_label">Followers</string>
+    <string name="widget_engagement_label">Engagement</string>
+    <string name="widget_value_unavailable">—</string>
+    <string name="widget_updated_format">Updated %1$s</string>
+    <string name="widget_empty_hint">Open app to sync metrics</string>
 </resources>

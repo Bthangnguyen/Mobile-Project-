@@ -68,15 +68,11 @@
         <argument android:name="channel" app:argType="string" />
     </fragment>
 
+    <!-- Mục tiêu tăng trưởng và theo dõi tiến độ (F7, #70). -->
     <fragment
         android:id="@+id/analyticsFragment"
-        android:name="com.lttbdd.socialagent.core.ui.PlaceholderFragment"
-        android:label="@string/nav_analytics">
-        <argument
-            android:name="titleRes"
-            android:defaultValue="@string/nav_analytics"
-            app:argType="reference" />
-    </fragment>
+        android:name="com.lttbdd.socialagent.feature.analytics.GrowthGoalsFragment"
+        android:label="@string/nav_analytics" />
 
     <fragment
         android:id="@+id/settingsFragment"

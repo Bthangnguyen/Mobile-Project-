@@ -107,9 +107,90 @@ class WeeklyReportRepositoryTest {
         )
         assertEquals(now, completed.report.generatedAtMillis)
         assertEquals("vi", completed.report.languageTag)
+        assertTrue(completed.isSavedOffline)
 
         val persisted = repository.observeLatestReport().first()
         assertEquals(completed.report, persisted)
+    }
+
+    @Test
+    fun `uses pre-window Room baseline snapshot to compute weekly delta for older posts`() = runTest {
+        db.postDao().insertIfAbsent(
+            PostEntity(
+                id = "post-old",
+                draftId = null,
+                channel = ChannelType.FACEBOOK,
+                status = PostStatus.PUBLISHED,
+                idempotencyKey = "v1:post-old",
+                remotePostId = "fb_old_1",
+                url = "https://facebook.com/fb_old_1",
+                errorMessage = null,
+                attemptCount = 1,
+                createdAtMillis = now - 20 * day,
+                updatedAtMillis = now - 20 * day,
+            ),
+        )
+        // Snapshot mốc nằm trước cửa sổ 14 ngày
+        db.metricsDao().insert(
+            MetricsSnapshotEntity(
+                channel = ChannelType.FACEBOOK,
+                remotePostId = "fb_old_1",
+                likes = 500,
+                comments = 40,
+                shares = 10,
+                impressions = 4000,
+                capturedAtMillis = now - 16 * day,
+            ),
+        )
+        // Snapshot trong tuần hiện tại
+        db.metricsDao().insert(
+            MetricsSnapshotEntity(
+                channel = ChannelType.FACEBOOK,
+                remotePostId = "fb_old_1",
+                likes = 530,
+                comments = 45,
+                shares = 12,
+                impressions = 4350,
+                capturedAtMillis = now - day,
+            ),
+        )
+
+        val digest = repository.buildCurrentDigest()
+
+        assertEquals(0, digest.currentWeek.postCount)
+        assertEquals(30, digest.currentWeek.totalLikes)
+        assertEquals(5, digest.currentWeek.totalComments)
+        assertEquals(2, digest.currentWeek.totalShares)
+        assertEquals(350, digest.currentWeek.totalImpressions)
+    }
+
+    @Test
+    fun `marks completed event as not saved offline when report store throws on save`() = runTest {
+        seedRealPostWithMetrics()
+        val failingStore = object : WeeklyReportStore {
+            override fun observeLatest(): Flow<StoredWeeklyReport?> = store.observeLatest()
+            override suspend fun save(report: StoredWeeklyReport) {
+                throw java.io.IOException("disk full")
+            }
+
+            override suspend fun clear() = store.clear()
+        }
+        val repoWithFailingStore = WeeklyReportRepository(
+            metricsDao = db.metricsDao(),
+            postDao = db.postDao(),
+            draftDao = db.draftDao(),
+            llmClient = llmClient,
+            reportStore = failingStore,
+            now = { now },
+        )
+        llmClient.chunks = listOf("Báo cáo vừa sinh nhưng không lưu được")
+
+        val events = repoWithFailingStore.generateWeeklyReport(ReportLanguage.VI).toList()
+
+        val completed = events.last() as WeeklyReportGenerationEvent.Completed
+        assertEquals("Báo cáo vừa sinh nhưng không lưu được", completed.report.content)
+        org.junit.Assert.assertFalse(completed.isSavedOffline)
+        assertNull(repoWithFailingStore.observeLatestReport().first())
     }
 
     @Test

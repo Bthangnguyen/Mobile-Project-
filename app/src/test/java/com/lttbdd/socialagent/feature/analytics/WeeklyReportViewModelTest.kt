@@ -201,6 +201,32 @@ class WeeklyReportViewModelTest {
         assertEquals(cached, state.latestReport)
     }
 
+    @Test
+    fun `exposes unsaved report state when DataStore save throws without faking offline badge`() = runTest(dispatcher) {
+        seedRealPost()
+        val previousSaved = StoredWeeklyReport("Báo cáo cũ đã lưu", now - day, "vi")
+        store.save(previousSaved)
+        store.failOnSave = true
+        llmClient.onStream = {
+            emit(ChatChunk("Báo cáo mới chỉ nằm trong bộ nhớ"))
+        }
+
+        val viewModel = WeeklyReportViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.generateReport(ReportLanguage.VI)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isGenerating)
+        assertNull(state.error)
+        assertEquals(previousSaved, state.latestReport)
+        assertEquals("Báo cáo mới chỉ nằm trong bộ nhớ", state.unsavedReport?.content)
+        assertEquals("Báo cáo mới chỉ nằm trong bộ nhớ", state.displayedReportText)
+        assertTrue(state.isSaveFailed)
+        assertFalse(state.isShowingSavedReport)
+    }
+
     private suspend fun seedRealPost() {
         db.postDao().insertIfAbsent(
             PostEntity(
@@ -232,9 +258,11 @@ class WeeklyReportViewModelTest {
 
     private class InMemoryWeeklyReportStore : WeeklyReportStore {
         private val flow = MutableStateFlow<StoredWeeklyReport?>(null)
+        var failOnSave: Boolean = false
         val current: StoredWeeklyReport? get() = flow.value
         override fun observeLatest(): Flow<StoredWeeklyReport?> = flow
         override suspend fun save(report: StoredWeeklyReport) {
+            if (failOnSave) throw java.io.IOException("simulated DataStore write failure")
             flow.value = report
         }
 

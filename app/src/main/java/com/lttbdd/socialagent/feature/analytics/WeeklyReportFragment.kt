@@ -102,17 +102,27 @@ class WeeklyReportFragment : Fragment() {
         binding.reportCard.visibility = visibleIf(reportText != null)
         if (reportText != null) {
             binding.reportBody.text = reportText
-            if (state.isShowingSavedReport) {
-                val saved = state.latestReport!!
+            val activeReport = state.activeReport
+            if (state.isShowingSavedReport && activeReport != null) {
                 binding.reportMeta.visibility = View.VISIBLE
                 binding.reportMeta.text = getString(
                     R.string.weekly_report_generated_at,
-                    formatTimestamp(saved.generatedAtMillis),
+                    formatTimestamp(activeReport.generatedAtMillis),
                 )
                 binding.offlineBadge.visibility = View.VISIBLE
+                binding.saveFailedNotice.visibility = View.GONE
+            } else if (state.isSaveFailed && activeReport != null) {
+                binding.reportMeta.visibility = View.VISIBLE
+                binding.reportMeta.text = getString(
+                    R.string.weekly_report_generated_at,
+                    formatTimestamp(activeReport.generatedAtMillis),
+                )
+                binding.offlineBadge.visibility = View.GONE
+                binding.saveFailedNotice.visibility = View.VISIBLE
             } else {
                 binding.reportMeta.visibility = View.GONE
                 binding.offlineBadge.visibility = View.GONE
+                binding.saveFailedNotice.visibility = View.GONE
             }
         }
 
@@ -144,6 +154,7 @@ class WeeklyReportFragment : Fragment() {
             )
             val countFormatted = numberFormat.format(delta.latestFollowers)
             val deltaValue = delta.delta
+            val intraWeekDeltaValue = delta.intraWeekDelta
             if (deltaValue != null) {
                 val signedDelta = if (deltaValue >= 0) {
                     "+${numberFormat.format(deltaValue)}"
@@ -151,6 +162,18 @@ class WeeklyReportFragment : Fragment() {
                     numberFormat.format(deltaValue)
                 }
                 getString(R.string.weekly_report_follower_delta, channelLabel, countFormatted, signedDelta)
+            } else if (intraWeekDeltaValue != null) {
+                val signedDelta = if (intraWeekDeltaValue >= 0) {
+                    "+${numberFormat.format(intraWeekDeltaValue)}"
+                } else {
+                    numberFormat.format(intraWeekDeltaValue)
+                }
+                getString(
+                    R.string.weekly_report_follower_intra_week_delta,
+                    channelLabel,
+                    countFormatted,
+                    signedDelta,
+                )
             } else {
                 getString(R.string.weekly_report_follower_current, channelLabel, countFormatted)
             }

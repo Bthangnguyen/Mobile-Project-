@@ -47,6 +47,7 @@ class WeeklyReportViewModel @Inject constructor(
             it.copy(
                 isGenerating = true,
                 streamingText = "",
+                unsavedReport = null,
                 insufficientData = false,
                 error = null,
                 wasCancelled = false,
@@ -81,7 +82,8 @@ class WeeklyReportViewModel @Inject constructor(
                                 it.copy(
                                     isGenerating = false,
                                     streamingText = "",
-                                    latestReport = event.report,
+                                    latestReport = if (event.isSavedOffline) event.report else it.latestReport,
+                                    unsavedReport = if (event.isSavedOffline) null else event.report,
                                     digest = event.digest,
                                     insufficientData = false,
                                     error = null,

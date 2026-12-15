@@ -71,7 +71,14 @@ class WeeklyReportPromptBuilderTest {
         val noPrevDigest = sampleDigest.copy(
             previousWeek = null,
             followerDeltas = listOf(
-                ChannelFollowerDelta(ChannelType.LINKEDIN, latestFollowers = 500, previousFollowers = null, delta = null),
+                ChannelFollowerDelta(
+                    channel = ChannelType.LINKEDIN,
+                    latestFollowers = 500,
+                    previousFollowers = null,
+                    delta = null,
+                    currentWeekStartFollowers = 480,
+                    intraWeekDelta = 20,
+                ),
             ),
         )
 
@@ -87,6 +94,9 @@ class WeeklyReportPromptBuilderTest {
         val user = request.messages[1].content
         assertTrue(user.contains("previous-week baseline data is not yet available"))
         assertTrue(user.contains("\"previousWeek\":null"))
+        assertTrue(user.contains("\"previousFollowers\":null"))
+        assertTrue(user.contains("\"currentWeekStartFollowers\":480"))
+        assertTrue(user.contains("\"intraWeekDelta\":20"))
     }
 
     @Test

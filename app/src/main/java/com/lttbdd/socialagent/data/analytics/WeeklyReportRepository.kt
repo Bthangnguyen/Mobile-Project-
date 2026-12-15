@@ -37,6 +37,8 @@ sealed interface WeeklyReportGenerationEvent {
     data class Completed(
         val report: StoredWeeklyReport,
         val digest: WeeklyMetricsDigest,
+        /** `true` khi báo cáo đã lưu bền vững vào DataStore; `false` khi chỉ giữ trong bộ nhớ do ghi lỗi. */
+        val isSavedOffline: Boolean = true,
     ) : WeeklyReportGenerationEvent
     data class Failed(val error: WeeklyReportError) : WeeklyReportGenerationEvent
 }
@@ -67,6 +69,7 @@ class WeeklyReportRepository(
         val drafts = draftDao.observeAll().first()
         val latestSnapshots = metricsDao.observeLatestPerPost().first()
         val windowSnapshots = metricsDao.observeBetween(windowStart, nowMillis).first()
+        val baselineSnapshots = metricsDao.getLatestPerPostBefore(windowStart)
         val followerHistory = ChannelType.entries.associateWith { channel ->
             metricsDao.observeFollowerHistory(channel).first()
         }
@@ -75,6 +78,7 @@ class WeeklyReportRepository(
             posts = posts,
             latestSnapshots = latestSnapshots,
             windowSnapshots = windowSnapshots,
+            baselineSnapshots = baselineSnapshots,
             followerHistoryByChannel = followerHistory,
             draftTextById = drafts.associate { it.id to it.text },
         )
@@ -133,14 +137,21 @@ class WeeklyReportRepository(
             generatedAtMillis = now(),
             languageTag = language.tag,
         )
-        try {
+        val isSavedOffline = try {
             reportStore.save(stored)
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Vẫn trả kết quả vừa sinh cho UI nếu ghi DataStore gặp lỗi tạm thời.
+            false
         }
-        emit(WeeklyReportGenerationEvent.Completed(report = stored, digest = digest))
+        emit(
+            WeeklyReportGenerationEvent.Completed(
+                report = stored,
+                digest = digest,
+                isSavedOffline = isSavedOffline,
+            ),
+        )
     }
 
     private fun mapFailure(failure: LlmFailure): WeeklyReportError = when (failure) {

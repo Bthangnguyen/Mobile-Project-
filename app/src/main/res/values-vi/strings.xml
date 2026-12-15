@@ -715,10 +715,12 @@
     <string name="weekly_report_digest_title">Tổng quan 7 ngày gần nhất</string>
     <string name="weekly_report_digest_stats">Bài đăng: %1$s · Thích: %2$s · Bình luận: %3$s · Chia sẻ: %4$s</string>
     <string name="weekly_report_follower_delta">Follower %1$s: %2$s (%3$s so với tuần trước)</string>
+    <string name="weekly_report_follower_intra_week_delta">Follower %1$s: %2$s (%3$s trong tuần này)</string>
     <string name="weekly_report_follower_current">Follower %1$s: %2$s</string>
     <string name="weekly_report_latest_title">Báo cáo gần nhất</string>
     <string name="weekly_report_generated_at">Tạo lúc %1$s</string>
     <string name="weekly_report_offline_saved">Đã lưu cục bộ để xem khi offline</string>
+    <string name="weekly_report_offline_save_failed">Không thể lưu báo cáo offline. Nội dung này sẽ mất khi đóng ứng dụng.</string>
     <string name="weekly_report_empty_title">Chưa có báo cáo tuần</string>
     <string name="weekly_report_empty_message">Bấm Tạo báo cáo tuần để xem tổng hợp tăng trưởng và gợi ý hành động cho tuần tới.</string>
 </resources>

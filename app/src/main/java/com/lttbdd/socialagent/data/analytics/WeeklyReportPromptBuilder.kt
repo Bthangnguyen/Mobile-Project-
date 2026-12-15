@@ -151,6 +151,16 @@ object WeeklyReportPromptBuilder {
                                 } else {
                                     put("delta", JsonNull)
                                 }
+                                if (item.currentWeekStartFollowers != null) {
+                                    put("currentWeekStartFollowers", item.currentWeekStartFollowers)
+                                } else {
+                                    put("currentWeekStartFollowers", JsonNull)
+                                }
+                                if (item.intraWeekDelta != null) {
+                                    put("intraWeekDelta", item.intraWeekDelta)
+                                } else {
+                                    put("intraWeekDelta", JsonNull)
+                                }
                             },
                         )
                     }

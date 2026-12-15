@@ -723,10 +723,12 @@
     <string name="weekly_report_digest_title">Last 7 days snapshot</string>
     <string name="weekly_report_digest_stats">Posts: %1$s · Likes: %2$s · Comments: %3$s · Shares: %4$s</string>
     <string name="weekly_report_follower_delta">%1$s followers: %2$s (%3$s vs. previous week)</string>
+    <string name="weekly_report_follower_intra_week_delta">%1$s followers: %2$s (%3$s this week)</string>
     <string name="weekly_report_follower_current">%1$s followers: %2$s</string>
     <string name="weekly_report_latest_title">Latest report</string>
     <string name="weekly_report_generated_at">Generated on %1$s</string>
     <string name="weekly_report_offline_saved">Saved on device for offline viewing</string>
+    <string name="weekly_report_offline_save_failed">Could not save report offline. This content will be lost after closing the app.</string>
     <string name="weekly_report_empty_title">No weekly report yet</string>
     <string name="weekly_report_empty_message">Tap Generate weekly report to review your growth trends and get actionable ideas for next week.</string>
 </resources>

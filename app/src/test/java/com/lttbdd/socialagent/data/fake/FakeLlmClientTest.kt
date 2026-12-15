@@ -256,6 +256,63 @@ class FakeLlmClientTest {
         assertFalse(fallbackEnReply.contains("  "))
     }
 
+    @Test
+    fun `draftReply fallback theo ngon ngu bai goc khi comment ngan hoac mo ho`() = runTest {
+        val ambiguousComments = listOf("OK", "Ok!", "Hi", "Nice", "10/10", "@minh")
+        val viPost = "Sản phẩm mới của chúng tôi giúp lên lịch đăng bài nhanh hơn."
+        val enPost = "Our new product launch is live today with smarter scheduling."
+
+        for (text in ambiguousComments) {
+            val viFallback = client.draftReply(comment = comment(text, authorName = "Minh"), postText = viPost)
+            assertTrue(
+                "Comment mơ hồ '$text' trên bài VI phải fallback về tiếng Việt",
+                vietnameseDiacriticPattern.containsMatchIn(viFallback),
+            )
+
+            val enFallback = client.draftReply(comment = comment(text, authorName = "Alex"), postText = enPost)
+            assertFalse(
+                "Comment mơ hồ '$text' trên bài EN phải fallback về tiếng Anh",
+                vietnameseDiacriticPattern.containsMatchIn(enFallback),
+            )
+        }
+
+        val defaultViReply = client.draftReply(comment = comment("OK", authorName = ""), postText = "")
+        assertTrue(
+            "Khi cả comment lẫn bài gốc đều mơ hồ phải mặc định tiếng Việt",
+            vietnameseDiacriticPattern.containsMatchIn(defaultViReply),
+        )
+    }
+
+    @Test
+    fun `draftReply nhan dien dung tieng Viet khong dau va khong ep nham sang tieng Anh`() = runTest {
+        val accentlessViComments = listOf(
+            "Bai viet hay qua, cam on nhom!",
+            "San pham nay dung duoc khong?",
+            "Gia bao nhieu vay?",
+            "Cho hoi cach su dung tinh nang nay",
+        )
+
+        for (text in accentlessViComments) {
+            val reply = client.draftReply(
+                comment = comment(text, authorName = "An"),
+                postText = "Our new product launch is live today.",
+            )
+            assertTrue(
+                "Comment tiếng Việt không dấu '$text' phải nhận diện là tiếng Việt",
+                vietnameseDiacriticPattern.containsMatchIn(reply),
+            )
+        }
+
+        val shortAccentlessFallback = client.draftReply(
+            comment = comment("Co len", authorName = "Lan"),
+            postText = "Sản phẩm mới của chúng tôi vừa ra mắt.",
+        )
+        assertTrue(
+            "Comment ngắn không dấu không rõ từ khoá phải fallback về bài gốc tiếng Việt",
+            vietnameseDiacriticPattern.containsMatchIn(shortAccentlessFallback),
+        )
+    }
+
     private fun request(system: String, user: String): ChatRequest = ChatRequest(
         task = LlmTask.WRITE_POST,
         messages = listOf(

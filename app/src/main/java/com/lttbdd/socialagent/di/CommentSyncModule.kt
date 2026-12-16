@@ -6,6 +6,7 @@ import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.data.comments.ClassifyingCommentSync
 import com.lttbdd.socialagent.data.comments.CommentClassificationWorker
+import com.lttbdd.socialagent.data.comments.CommentNotificationPreferences
 import com.lttbdd.socialagent.data.comments.CommentSync
 import com.lttbdd.socialagent.data.comments.CommentSyncAccounts
 import com.lttbdd.socialagent.data.comments.CommentSyncRepository

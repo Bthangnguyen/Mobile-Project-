@@ -32,6 +32,12 @@ class CommentNotificationPublisher @Inject constructor(
     }
 
     private fun publishOne(comment: Comment) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_COMMENT
             putExtra(EXTRA_COMMENT_ID, comment.id)

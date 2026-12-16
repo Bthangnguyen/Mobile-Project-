@@ -60,13 +60,14 @@ class CommentSyncRepositoryTest {
             else RemoteCommentPage(listOf(remote("second", channel, post)), null)
         }
 
-        assertEquals(CommentSyncResult(), sync.sync())
+        val firstSync = sync.sync()
+        assertEquals(setOf("first", "second"), firstSync.newComments.map { it.id }.toSet())
         assertEquals(listOf(null, "next"), cursors)
         db.commentDao().updateStatus(page.type, "first", CommentStatus.REPLIED)
         db.commentDao().updateCategory(page.type, "first", CommentCategory.QUESTION)
 
         text = "edited"
-        assertEquals(CommentSyncResult(), sync.sync())
+        assertEquals(emptyList<Comment>(), sync.sync().newComments)
         val rows = db.commentDao().observe().first().associateBy { it.id }
         assertEquals(setOf("first", "second"), rows.keys)
         val first = rows.getValue("first")

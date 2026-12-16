@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.lttbdd.socialagent.data.analytics.MetricsSyncWorker
 import com.lttbdd.socialagent.data.comments.CommentSyncWorker
+import com.lttbdd.socialagent.data.comments.CommentNotificationPublisher
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyWorker
 import com.lttbdd.socialagent.data.publishing.PublishQueueRepository
 import com.lttbdd.socialagent.data.repository.ChannelRepository
@@ -40,6 +41,7 @@ class SocialAgentApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        CommentNotificationPublisher.createChannel(this)
         applicationScope.launch {
             // Khôi phục các lượt ngắt kết nối dang dở ngay cả khi không mở màn hình Kênh của tôi.
             try {

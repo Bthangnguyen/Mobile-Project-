@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.data.demo.DemoModeStore
+import com.lttbdd.socialagent.data.comments.CommentNotificationPreferences
+import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.data.settings.AppLanguage
 import com.lttbdd.socialagent.data.settings.LanguageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,12 +25,15 @@ data class SettingsUiState(
     val language: AppLanguage,
     /** Chế độ Demo (#73): nội dung mẫu, không cần API key. */
     val demoMode: Boolean = false,
+    val facebookCommentNotifications: Boolean = true,
+    val linkedinCommentNotifications: Boolean = true,
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val languageManager: LanguageManager,
     private val demoMode: DemoModeStore,
+    private val commentNotifications: CommentNotificationPreferences,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState(language = languageManager.current()))
@@ -42,6 +47,11 @@ class SettingsViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             demoMode.observe().collect { enabled -> _uiState.update { it.copy(demoMode = enabled) } }
+        }
+        viewModelScope.launch {
+            commentNotifications.settings.collect { settings ->
+                _uiState.update { it.copy(facebookCommentNotifications = settings.facebook, linkedinCommentNotifications = settings.linkedin) }
+            }
         }
     }
 
@@ -77,6 +87,10 @@ class SettingsViewModel @Inject constructor(
                 send(R.string.settings_demo_save_failed)
             }
         }
+    }
+
+    fun onCommentNotificationsToggled(channel: ChannelType, enabled: Boolean) {
+        viewModelScope.launch { commentNotifications.setEnabled(channel, enabled) }
     }
 
     private fun send(@StringRes message: Int) {

@@ -27,6 +27,12 @@ internal object CommentSyncModule {
 
     @Provides
     @Singleton
+    fun provideCommentNotificationPreferences(
+        @ApplicationContext context: Context,
+    ): CommentNotificationPreferences = CommentNotificationPreferences(context)
+
+    @Provides
+    @Singleton
     fun provideCommentSync(
         posts: PostDao,
         comments: CommentDao,

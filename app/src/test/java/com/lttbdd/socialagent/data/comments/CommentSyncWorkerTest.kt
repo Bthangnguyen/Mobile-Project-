@@ -54,7 +54,12 @@ class CommentSyncWorkerTest {
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters,
-                ): ListenableWorker = CommentSyncWorker(appContext, workerParameters, sync)
+                ): ListenableWorker = CommentSyncWorker(
+                    appContext,
+                    workerParameters,
+                    sync,
+                    CommentNotificationPublisher(appContext, CommentNotificationPreferences(appContext)),
+                )
             })
             .build()
 }

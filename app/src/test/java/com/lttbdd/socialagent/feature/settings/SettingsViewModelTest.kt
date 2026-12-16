@@ -2,6 +2,9 @@ package com.lttbdd.socialagent.feature.settings
 
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.data.demo.DemoModeStore
+import com.lttbdd.socialagent.data.comments.CommentNotificationPreferences
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
 import com.lttbdd.socialagent.data.settings.AppLanguage
 import com.lttbdd.socialagent.data.settings.LanguageManager
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +65,11 @@ class SettingsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(manager: LanguageManager) = SettingsViewModel(manager, demoStore)
+    private fun viewModel(manager: LanguageManager) = SettingsViewModel(
+        manager,
+        demoStore,
+        CommentNotificationPreferences(ApplicationProvider.getApplicationContext<Context>()),
+    )
 
     @Test
     fun `initial state shows the language currently applied`() {

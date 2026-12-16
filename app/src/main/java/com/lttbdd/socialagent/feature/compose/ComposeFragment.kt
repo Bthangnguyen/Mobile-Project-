@@ -23,6 +23,7 @@ import com.lttbdd.socialagent.core.ui.components.AppSnackbar
 import com.lttbdd.socialagent.databinding.FragmentComposeBinding
 import com.lttbdd.socialagent.feature.agent.AgentBriefArgs
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +36,9 @@ class ComposeFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val viewModel: ComposeViewModel by viewModels()
+
+    @Inject
+    lateinit var sharedTopicBus: SharedTopicBus
 
     private val voiceInputLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -165,6 +169,11 @@ class ComposeFragment : Fragment() {
                 launch {
                     viewModel.uiState.collect { state ->
                         renderUiState(state)
+                    }
+                }
+                launch {
+                    sharedTopicBus.topics.collect { topic ->
+                        viewModel.onSharedTopicReceived(topic)
                     }
                 }
                 launch {

@@ -10,7 +10,9 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import com.lttbdd.socialagent.R
+import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.ui.components.AppSnackbar
 import com.lttbdd.socialagent.data.analytics.ReportLanguage
 import com.lttbdd.socialagent.data.analytics.WeeklyMetricsDigest
@@ -52,6 +54,9 @@ class WeeklyReportFragment : Fragment() {
         ViewCompat.setAccessibilityHeading(binding.reportCardTitle, true)
         ViewCompat.setAccessibilityHeading(binding.digestCardTitle, true)
 
+        binding.backButton.setOnClickListener {
+            findNavController().navigateUp()
+        }
         binding.generateButton.setOnClickListener {
             viewModel.generateReport(currentReportLanguage())
         }
@@ -148,8 +153,8 @@ class WeeklyReportFragment : Fragment() {
         val followerLines = digest.followerDeltas.map { delta ->
             val channelLabel = getString(
                 when (delta.channel) {
-                    com.lttbdd.socialagent.core.model.ChannelType.FACEBOOK -> R.string.channel_type_facebook
-                    com.lttbdd.socialagent.core.model.ChannelType.LINKEDIN -> R.string.channel_type_linkedin
+                    ChannelType.FACEBOOK -> R.string.channel_type_facebook
+                    ChannelType.LINKEDIN -> R.string.channel_type_linkedin
                 },
             )
             val countFormatted = numberFormat.format(delta.latestFollowers)

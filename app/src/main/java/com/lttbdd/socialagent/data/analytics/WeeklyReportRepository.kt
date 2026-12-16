@@ -8,9 +8,13 @@ import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.data.ai.LlmException
 import com.lttbdd.socialagent.data.ai.LlmFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 /** Mã lỗi an toàn khi sinh báo cáo tuần, không chứa thông điệp exception thô hay key. */
 enum class WeeklyReportError {
@@ -57,12 +61,13 @@ class WeeklyReportRepository(
     private val llmClient: LlmClient,
     private val reportStore: WeeklyReportStore,
     private val now: () -> Long = System::currentTimeMillis,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /** Theo dõi bản báo cáo gần nhất đã lưu cục bộ để hiển thị ngay khi mở màn hình offline. */
     fun observeLatestReport(): Flow<StoredWeeklyReport?> = reportStore.observeLatest()
 
     /** Tổng hợp số liệu 7 ngày gần nhất so với 7 ngày liền trước từ Room (không gọi mạng). */
-    suspend fun buildCurrentDigest(): WeeklyMetricsDigest {
+    suspend fun buildCurrentDigest(): WeeklyMetricsDigest = withContext(defaultDispatcher) {
         val nowMillis = now()
         val windowStart = nowMillis - (WeeklyMetricsDigestBuilder.WEEK_MILLIS * 2)
         val posts = postDao.observeAll().first()
@@ -73,7 +78,7 @@ class WeeklyReportRepository(
         val followerHistory = ChannelType.entries.associateWith { channel ->
             metricsDao.observeFollowerHistory(channel).first()
         }
-        return WeeklyMetricsDigestBuilder.build(
+        WeeklyMetricsDigestBuilder.build(
             nowMillis = nowMillis,
             posts = posts,
             latestSnapshots = latestSnapshots,
@@ -152,7 +157,7 @@ class WeeklyReportRepository(
                 isSavedOffline = isSavedOffline,
             ),
         )
-    }
+    }.flowOn(defaultDispatcher)
 
     private fun mapFailure(failure: LlmFailure): WeeklyReportError = when (failure) {
         LlmFailure.MISSING_API_KEY,

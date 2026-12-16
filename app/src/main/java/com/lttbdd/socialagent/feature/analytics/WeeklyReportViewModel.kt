@@ -8,6 +8,7 @@ import com.lttbdd.socialagent.data.analytics.WeeklyReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,7 @@ class WeeklyReportViewModel @Inject constructor(
     /** Bắt đầu sinh báo cáo tuần mới. Bỏ qua nếu đang có lượt sinh báo cáo chạy. */
     fun generateReport(language: ReportLanguage) {
         if (generationJob?.isActive == true) return
+        generationJob?.cancel()
 
         _uiState.update {
             it.copy(
@@ -54,7 +56,9 @@ class WeeklyReportViewModel @Inject constructor(
             )
         }
 
-        generationJob = viewModelScope.launch {
+        // Khởi tạo LAZY rồi gán generationJob trước khi start() để đảm bảo khối finally luôn so khớp đúng Job hiện tại.
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = coroutineContext[Job]
             try {
                 repository.generateWeeklyReport(language).collect { event ->
                     when (event) {
@@ -105,23 +109,32 @@ class WeeklyReportViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } finally {
-                _uiState.update {
-                    if (it.isGenerating) {
-                        it.copy(isGenerating = false, streamingText = "")
-                    } else {
-                        it
+                // Chỉ dọn trạng thái nếu đây vẫn là lượt sinh hiện hành, tránh Job cũ bị huỷ ghi đè Job mới.
+                if (generationJob === currentJob) {
+                    generationJob = null
+                    _uiState.update {
+                        if (it.isGenerating) {
+                            it.copy(isGenerating = false, streamingText = "")
+                        } else {
+                            it
+                        }
                     }
                 }
             }
         }
+        generationJob = job
+        job.start()
     }
 
     /** Huỷ lượt sinh báo cáo đang chạy (do người dùng bấm Huỷ hoặc rời màn hình). */
     fun cancelGeneration() {
         val activeJob = generationJob ?: return
-        if (!activeJob.isActive) return
-        activeJob.cancel()
+        if (!activeJob.isActive) {
+            generationJob = null
+            return
+        }
         generationJob = null
+        activeJob.cancel()
         _uiState.update {
             it.copy(
                 isGenerating = false,

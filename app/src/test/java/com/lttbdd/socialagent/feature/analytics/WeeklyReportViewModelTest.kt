@@ -77,6 +77,7 @@ class WeeklyReportViewModelTest {
             llmClient = llmClient,
             reportStore = store,
             now = { now },
+            defaultDispatcher = dispatcher,
         )
     }
 
@@ -163,6 +164,55 @@ class WeeklyReportViewModelTest {
         assertTrue(state.wasCancelled)
         assertEquals(cached, state.latestReport)
         assertEquals("Báo cáo cũ", state.displayedReportText)
+    }
+
+    @Test
+    fun `cancelling and immediately regenerating does not reset isGenerating or overlap jobs`() = runTest(dispatcher) {
+        seedRealPost()
+        val firstGate = CompletableDeferred<Unit>()
+        val secondGate = CompletableDeferred<Unit>()
+        llmClient.onStream = {
+            if (llmClient.callCount == 1) {
+                emit(ChatChunk("Lượt 1 đang dở..."))
+                firstGate.await()
+            } else {
+                emit(ChatChunk("Lượt 2 phần 1. "))
+                secondGate.await()
+                emit(ChatChunk("Lượt 2 hoàn tất."))
+            }
+        }
+
+        val viewModel = WeeklyReportViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.generateReport(ReportLanguage.VI)
+        runCurrent()
+        assertEquals(1, llmClient.callCount)
+        assertTrue(viewModel.uiState.value.isGenerating)
+
+        // Huỷ lượt 1 rồi gọi tạo lại ngay trước khi khối finally của lượt 1 chạy.
+        viewModel.cancelGeneration()
+        viewModel.generateReport(ReportLanguage.VI)
+        runCurrent()
+
+        // Lượt 1 kết thúc sau khi bị huỷ không được reset isGenerating của lượt 2 về false.
+        assertEquals(2, llmClient.callCount)
+        assertTrue(viewModel.uiState.value.isGenerating)
+        assertFalse(viewModel.uiState.value.wasCancelled)
+        assertEquals("Lượt 2 phần 1. ", viewModel.uiState.value.displayedReportText)
+
+        // Gọi lặp trong khi lượt 2 đang chạy phải bị chặn, không chạy chồng 2 job.
+        viewModel.generateReport(ReportLanguage.VI)
+        runCurrent()
+        assertEquals(2, llmClient.callCount)
+
+        secondGate.complete(Unit)
+        advanceUntilIdle()
+
+        val finalState = viewModel.uiState.value
+        assertFalse(finalState.isGenerating)
+        assertNull(finalState.error)
+        assertEquals("Lượt 2 phần 1. Lượt 2 hoàn tất.", finalState.latestReport?.content)
     }
 
     @Test

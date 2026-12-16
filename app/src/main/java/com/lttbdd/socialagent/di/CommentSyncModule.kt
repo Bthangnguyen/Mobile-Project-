@@ -9,6 +9,7 @@ import com.lttbdd.socialagent.data.comments.CommentClassificationWorker
 import com.lttbdd.socialagent.data.comments.CommentSync
 import com.lttbdd.socialagent.data.comments.CommentSyncAccounts
 import com.lttbdd.socialagent.data.comments.CommentSyncRepository
+import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyWorker
 import com.lttbdd.socialagent.data.model.OAuthToken
 import com.lttbdd.socialagent.data.repository.ChannelRepositoryImpl
 import com.lttbdd.socialagent.data.social.SocialCommentReader
@@ -48,7 +49,12 @@ internal object CommentSyncModule {
             accounts = accounts,
             fetchPage = reader::fetchPage,
         )
-        // #43: đồng bộ xong thì xếp lượt AI phân loại bình luận chưa có nhãn.
-        return ClassifyingCommentSync(repository) { CommentClassificationWorker.enqueue(context) }
+        val autoReplySync = CommentSync {
+            val result = repository.sync()
+            AutoReplyWorker.enqueue(context)
+            result
+        }
+        // Sau khi đồng bộ, xếp cả lượt phân loại lẫn tự trả lời bình luận mới.
+        return ClassifyingCommentSync(autoReplySync) { CommentClassificationWorker.enqueue(context) }
     }
 }

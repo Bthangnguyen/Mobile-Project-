@@ -10,6 +10,15 @@
         android:orientation="vertical"
         android:padding="20dp">
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/back_button"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingHorizontal="0dp"
+            android:text="@string/weekly_report_back" />
+
         <TextView
             android:id="@+id/weekly_report_title"
             android:layout_width="match_parent"

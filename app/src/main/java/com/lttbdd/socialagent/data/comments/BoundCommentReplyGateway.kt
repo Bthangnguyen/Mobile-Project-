@@ -16,15 +16,17 @@ internal class BoundCommentReplyGateway(
     private val accounts: CommentSyncAccounts,
     private val clients: Set<SocialChannelClient>,
     private val api: SocialCommentReplyApi,
-) : CommentReplyGateway {
-    override suspend fun delivery(comment: Comment): ReplyDelivery = withOwner(comment) { actor, token ->
+) : CommentReplyGateway, AutomaticCommentReplyGateway {
+    override suspend fun accountId(comment: Comment): String = withOwner(comment) { _, _, accountId -> accountId }
+
+    override suspend fun delivery(comment: Comment): ReplyDelivery = withOwner(comment) { actor, token, _ ->
         if (comment.channel == ChannelType.LINKEDIN &&
             (!LinkedInCommentPermissions.isRootPostUrn(comment.remotePostId) ||
                 !LinkedInCommentPermissions.canReply(actor, token.scope))
         ) ReplyDelivery.HANDED_OFF else ReplyDelivery.API
     }
 
-    override suspend fun postText(comment: Comment): String = withOwner(comment) { _, token ->
+    override suspend fun postText(comment: Comment): String = withOwner(comment) { _, token, _ ->
         api.postText(comment, token.accessToken)
     }
 
@@ -35,8 +37,26 @@ internal class BoundCommentReplyGateway(
         return object : SocialChannelClient by base {
             override suspend fun reply(commentId: String, text: String) {
                 require(commentId == comment.id && text.isNotBlank())
-                withOwner(comment, sending = true) { actor, token ->
+                withOwner(comment, sending = true) { actor, token, _ ->
                     api.reply(comment, actor, token.accessToken, text)
+                }
+            }
+        }
+    }
+
+    override fun clientForAutomatic(comment: Comment, accountId: String, beforeSend: suspend () -> Unit): SocialChannelClient {
+        val base = clients.singleOrNull { it.type == comment.channel }
+            ?: throw CommentReplyException(ReplyFailure.ACCOUNT)
+        return object : SocialChannelClient by base {
+            override suspend fun reply(commentId: String, text: String) {
+                require(commentId == comment.id && text.isNotBlank())
+                withOwner(comment, sending = true) { actor, token, ownerId ->
+                    if (ownerId != accountId) throw CommentReplyException(ReplyFailure.ACCOUNT)
+                    // Không gọi base.reply(): base có thể còn delegate sang Fake.
+                    api.reply(comment, actor, token.accessToken, text) {
+                        if (token.isExpired()) throw CommentReplyException(ReplyFailure.ACCOUNT)
+                        beforeSend()
+                    }
                 }
             }
         }
@@ -45,7 +65,7 @@ internal class BoundCommentReplyGateway(
     private suspend fun <T : Any> withOwner(
         comment: Comment,
         sending: Boolean = false,
-        action: suspend (String, OAuthToken) -> T,
+        action: suspend (String, OAuthToken, String) -> T,
     ): T {
         val validPost = when (comment.channel) {
             ChannelType.FACEBOOK -> FACEBOOK_POST.matches(comment.remotePostId)
@@ -90,7 +110,7 @@ internal class BoundCommentReplyGateway(
                 // Actor không phải Member chỉ được xem/bàn giao; kiểm tra canReply ở trên chặn POST.
                 LinkedInCommentPermissions.memberActor(owner.accountId) ?: owner.accountId
             } else owner.accountId
-            action(actor, token)
+            action(actor, token, owner.accountId)
         } ?: throw CommentReplyException(ReplyFailure.ACCOUNT)
     }
 

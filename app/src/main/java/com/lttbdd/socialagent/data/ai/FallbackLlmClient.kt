@@ -47,6 +47,7 @@ class CatalogFallbackProviderSelector(
  * - Stream chỉ chuyển khi CHƯA nhận chunk nào, để không ghép nội dung của hai nhà cung cấp.
  * - Mỗi lệnh gọi chuyển tối đa một lần; nhà cung cấp phụ lỗi thì báo lỗi của nhà cung cấp phụ.
  * - Không áp dụng cho sinh ảnh. Không log key, prompt hay nội dung.
+ * - Request có ảnh (#141) chỉ chuyển khi model phụ đọc được ảnh.
  */
 class FallbackLlmClient(
     private val configurations: LlmConfigurationSource,
@@ -65,10 +66,19 @@ class FallbackLlmClient(
             }
         } catch (error: LlmException) {
             if (emitted) throw error
-            val backup = backupFor(request.task, primary, error) ?: throw error
+            val backup = backupFor(request.task, primary, error)
+                ?.takeIf { !request.hasImages() || readsImages(it) }
+                ?: throw error
             emitAll(router(fixed(backup)).streamChat(request))
         }
     }
+
+    /**
+     * #141: request có ảnh chỉ chuyển sang model dự phòng mà danh mục khẳng định đọc được ảnh; không thì giữ lỗi
+     * gốc, để người dùng thấy lỗi thật của nhà cung cấp chính thay vì lỗi "model không đọc được ảnh" của model phụ.
+     */
+    private fun readsImages(configuration: LlmModelConfiguration): Boolean =
+        LlmModelCatalog.imageInputSupport(configuration.provider, configuration.model) == ImageInputSupport.SUPPORTED
 
     override suspend fun classifyComment(comment: Comment): CommentCategory =
         withFallback(LlmTask.CLASSIFY_COMMENT) { it.classifyComment(comment) }

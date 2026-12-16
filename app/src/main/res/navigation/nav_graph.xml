@@ -58,6 +58,14 @@
         android:name="com.lttbdd.socialagent.feature.comments.CommentInboxFragment"
         android:label="@string/nav_comments">
         <action android:id="@+id/action_comments_to_reply" app:destination="@id/commentReplyFragment" />
+        <action android:id="@+id/action_comments_to_auto_reply" app:destination="@id/autoReplyFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/autoReplyFragment"
+        android:name="com.lttbdd.socialagent.feature.comments.AutoReplyFragment"
+        android:label="@string/auto_reply_title">
+        <action android:id="@+id/action_auto_reply_to_comment" app:destination="@id/commentReplyFragment" />
     </fragment>
 
     <fragment
@@ -68,11 +76,21 @@
         <argument android:name="channel" app:argType="string" />
     </fragment>
 
-    <!-- Khu vực Phân tích (F7): hiển thị Báo cáo tuần do AI viết (#68). -->
+    <!-- Dashboard tăng trưởng (D, F7 — Issue #48). -->
     <fragment
         android:id="@+id/analyticsFragment"
+        android:name="com.lttbdd.socialagent.feature.analytics.AnalyticsDashboardFragment"
+        android:label="@string/nav_analytics">
+        <action
+            android:id="@+id/action_analyticsDashboard_to_weeklyReport"
+            app:destination="@id/weeklyReportFragment" />
+    </fragment>
+
+    <!-- Báo cáo tuần do AI viết (F7 — Issue #68), mở từ Dashboard tăng trưởng. -->
+    <fragment
+        android:id="@+id/weeklyReportFragment"
         android:name="com.lttbdd.socialagent.feature.analytics.WeeklyReportFragment"
-        android:label="@string/nav_analytics" />
+        android:label="@string/weekly_report_title" />
 
     <fragment
         android:id="@+id/settingsFragment"
@@ -153,4 +171,11 @@
         android:name="com.lttbdd.socialagent.feature.agentlog.AgentLogFragment"
         android:label="@string/agent_log_title" />
 
+    <!-- #46 tách khỏi destination analyticsFragment thuộc dashboard #48. -->
+    <fragment
+        android:id="@+id/postMetricsFragment"
+        android:name="com.lttbdd.socialagent.feature.postmetrics.PostMetricsFragment"
+        android:label="@string/post_metrics_title">
+        <argument android:name="postId" app:argType="string" />
+    </fragment>
 </navigation>

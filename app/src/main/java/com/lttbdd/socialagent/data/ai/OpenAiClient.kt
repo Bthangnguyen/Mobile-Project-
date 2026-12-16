@@ -1,6 +1,7 @@
 package com.lttbdd.socialagent.data.ai
 
 import com.lttbdd.socialagent.core.model.ChatChunk
+import com.lttbdd.socialagent.core.model.ChatMessage
 import com.lttbdd.socialagent.core.model.ChatRequest
 import com.lttbdd.socialagent.core.model.LlmProvider
 import com.lttbdd.socialagent.core.model.TokenUsage
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,7 +36,12 @@ class OpenAiClient(private val transport: SseTransport) : ProviderAdapter {
                 request.messages.forEach { message ->
                     add(buildJsonObject {
                         put("role", message.role.name.lowercase(Locale.ROOT))
-                        put("content", message.content)
+                        // Tin không có ảnh giữ nguyên dạng chuỗi như trước #141.
+                        if (message.images.isEmpty()) {
+                            put("content", message.content)
+                        } else {
+                            put("content", contentWithImages(message))
+                        }
                     })
                 }
             })
@@ -82,6 +89,25 @@ class OpenAiClient(private val transport: SseTransport) : ProviderAdapter {
         if (!completed) throw LlmException(LlmFailure.INCOMPLETE_RESPONSE)
         if (!hasText) throw LlmException(LlmFailure.EMPTY_RESPONSE)
         usage?.let { emit(ChatChunk(delta = "", usage = it)) }
+    }
+
+    /**
+     * Tin có ảnh (#141): `content` là mảng gồm `input_text` (bỏ qua khi tin không có chữ) và các `input_image`
+     * dạng data URL. Ảnh đã được `RoutingLlmClient` kiểm tra loại, kích thước và base64 trước khi tới đây.
+     */
+    private fun contentWithImages(message: ChatMessage): JsonArray = buildJsonArray {
+        if (message.content.isNotEmpty()) {
+            add(buildJsonObject {
+                put("type", "input_text")
+                put("text", message.content)
+            })
+        }
+        message.images.forEach { image ->
+            add(buildJsonObject {
+                put("type", "input_image")
+                put("image_url", "data:${image.mimeType};base64,${image.base64Data}")
+            })
+        }
     }
 }
 

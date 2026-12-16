@@ -33,6 +33,37 @@ class LinkedInAuthRedirectTest {
     }
 
     @Test
+    fun `nhan ma trong fragment tu BFF va van yeu cau state dung`() {
+        val url = "$base#exchange_code=AQ%2FT%3D123&state=$state"
+
+        assertEquals(Result.Code("AQ/T=123"), LinkedInAuthRedirect.parse(url, base, state))
+        assertEquals(
+            Result.Failure(FailureReason.STATE_MISMATCH),
+            LinkedInAuthRedirect.parse(url, base, "state-khac"),
+        )
+        assertEquals(
+            Result.Failure(FailureReason.STATE_MISMATCH),
+            LinkedInAuthRedirect.parse("$base#exchange_code=AQT123", base, state),
+        )
+    }
+
+    @Test
+    fun `huy va loi trong fragment khong bo qua kiem tra state`() {
+        listOf(
+            "access_denied" to Result.Cancelled,
+            "exchange_failed" to Result.Failure(FailureReason.OAUTH_ERROR),
+        ).forEach { (error, expected) ->
+            val url = "$base#error=$error&state=$state"
+
+            assertEquals(expected, LinkedInAuthRedirect.parse(url, base, state))
+            assertEquals(
+                Result.Failure(FailureReason.STATE_MISMATCH),
+                LinkedInAuthRedirect.parse(url, base, "state-khac"),
+            )
+        }
+    }
+
+    @Test
     fun `state sai thi that bai STATE_MISMATCH va khong tra code`() {
         val url = "$base?exchange_code=AQT123&state=ke-tan-cong"
 

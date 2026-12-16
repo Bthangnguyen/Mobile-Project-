@@ -166,7 +166,7 @@ App ──POST /auth/linkedin/token (exchange_code, code_verifier)──► BFF 
 - Callback BFF → Android dùng HTTPS App Link `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback` (#90), không giữ custom scheme fallback. `MainActivity` nhận cả intent khởi tạo và `onNewIntent`, chỉ chuyển tiếp URL đúng đích; ViewModel vẫn kiểm tra phiên chờ, `state` và verifier.
 - Callback LinkedIn → BFF vẫn là `https://social-agent-linkedin-bff.onrender.com/auth/linkedin/callback`; không thay bằng App Link trong Developer Portal.
 - Android xác minh domain qua `https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json`, package `com.lttbdd.socialagent` và SHA-256 chứng chỉ ký APK. Cần kiểm tra đúng debug/release; không thay fingerprint server chỉ để khớp một máy thử.
-- Triển khai: cài APK mới, kiểm tra domain `verified`, rồi mới đổi `APP_REDIRECT_URI` của Render sang HTTPS App Link. Việc xác minh trên thiết bị và OAuth end-to-end chưa được chứng minh chỉ bằng bản vá Android; xem [hướng dẫn triển khai #90](linkedin-app-links.md).
+- Triển khai: trước tiên xác nhận BFF SHA/env đang Live. Nếu chưa chuyển HTTPS, chuẩn bị APK/assetlinks và xác minh domain trước khi đổi callback trong đợt rollout phối hợp; nếu đã chuyển, cập nhật thiết bị sang APK App Links đã được domain xác minh. Nhóm dùng một APK đã ký để nghiệm thu; bản tự build có chứng chỉ khác cần đăng ký fingerprint riêng. Luôn chạy OAuth mới sau deploy; xem [hướng dẫn triển khai #90](linkedin-app-links.md).
 - Chi tiết quyết định và điều kiện: issue #88 và `docs/research-social-api.md` (quyết định 4, Luồng B).
 
 ### Làm mới kết nối Facebook (issue #24)

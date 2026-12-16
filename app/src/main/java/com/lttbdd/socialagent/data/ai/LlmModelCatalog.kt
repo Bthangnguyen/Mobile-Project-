@@ -3,8 +3,22 @@ package com.lttbdd.socialagent.data.ai
 import com.lttbdd.socialagent.core.model.LlmProvider
 import com.lttbdd.socialagent.core.model.LlmTask
 
-/** Model gợi ý cho một nhà cung cấp; chỉ là cấu hình đề xuất, không bảo đảm tài khoản có quyền dùng. */
-data class ModelOption(val id: String, val tasks: Set<LlmTask>)
+/**
+ * Model gợi ý cho một nhà cung cấp; chỉ là cấu hình đề xuất, không bảo đảm tài khoản có quyền dùng.
+ * [readsImages]: model nhận được ảnh đầu vào để đọc và trả lời bằng chữ (#141), theo tài liệu nhà cung cấp.
+ */
+data class ModelOption(val id: String, val tasks: Set<LlmTask>, val readsImages: Boolean = false)
+
+/** Model có đọc được ảnh gửi kèm request hay không (#141). */
+enum class ImageInputSupport {
+    SUPPORTED,
+
+    /** Model trong danh mục mà tài liệu nhà cung cấp cho biết không đọc ảnh: không gửi request chắc chắn lỗi. */
+    UNSUPPORTED,
+
+    /** Model người dùng tự nhập, ngoài danh mục: vẫn cho thử, nhà cung cấp từ chối thì báo lỗi như bình thường. */
+    UNKNOWN,
+}
 
 /** Kết quả kiểm tra một cặp provider + model ID cho một loại việc. */
 enum class ModelValidation {
@@ -43,15 +57,20 @@ object LlmModelCatalog {
     /** Các provider đã có adapter gọi thật (#52). */
     val supportedProviders: List<LlmProvider> = listOf(LlmProvider.GEMINI, LlmProvider.OPENAI)
 
+    /**
+     * Cờ [ModelOption.readsImages] đối chiếu trang model chính thức ngày 14/12/2026: Gemini 2.5 Flash và
+     * Flash-Lite nhận text, image, video, audio, PDF; GPT-6 Luna và GPT-6.1 Terra nhận text và image.
+     * Model sinh ảnh chỉ dùng cho [LlmTask.GENERATE_IMAGE] nên không đánh dấu đọc ảnh.
+     */
     private val options: Map<LlmProvider, List<ModelOption>> = mapOf(
         LlmProvider.GEMINI to listOf(
-            ModelOption("gemini-2.5-flash", textTasks),
-            ModelOption("gemini-2.5-flash-lite", textTasks),
+            ModelOption("gemini-2.5-flash", textTasks, readsImages = true),
+            ModelOption("gemini-2.5-flash-lite", textTasks, readsImages = true),
             ModelOption("gemini-3.1-flash-lite-image", imageTasks),
         ),
         LlmProvider.OPENAI to listOf(
-            ModelOption("gpt-6-luna", textTasks),
-            ModelOption("gpt-6.1-terra", setOf(LlmTask.WRITE_POST)),
+            ModelOption("gpt-6-luna", textTasks, readsImages = true),
+            ModelOption("gpt-6.1-terra", setOf(LlmTask.WRITE_POST), readsImages = true),
             ModelOption("gpt-image-1", imageTasks),
         ),
     )
@@ -100,6 +119,15 @@ object LlmModelCatalog {
      * kể cả ID snapshot. Chặn `dall-e-*` và model khác vì cần `size`/`response_format` khác mà adapter chưa gửi.
      */
     internal fun supportsOpenAiImage(model: String): Boolean = model.startsWith("gpt-image-")
+
+    /**
+     * Model có đọc được ảnh đầu vào không (#141). Chỉ khẳng định với model trong danh mục (so khớp ID chính xác
+     * như [validate]); model ngoài danh mục là [ImageInputSupport.UNKNOWN] để người dùng vẫn thử được.
+     */
+    fun imageInputSupport(provider: LlmProvider, modelId: String): ImageInputSupport {
+        val known = options[provider].orEmpty().firstOrNull { it.id == modelId } ?: return ImageInputSupport.UNKNOWN
+        return if (known.readsImages) ImageInputSupport.SUPPORTED else ImageInputSupport.UNSUPPORTED
+    }
 
     /** Chỉ áp dụng cho model hợp lệ nhưng ngoài danh mục; model trong danh mục đã được [validate] chặn nếu sai. */
     fun warning(provider: LlmProvider, task: LlmTask, modelId: String): ModelWarning? {

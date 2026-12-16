@@ -85,9 +85,13 @@ class ChannelAdapter(
                 LinkedInBffAuth.needsReadReconnect(
                     account.accountId, getScopeForAccount(account), BuildConfig.LINKEDIN_COMMENT_READ_SCOPES,
                 )
-            val showReconnect = needsReplyReconnect || needsReadReconnect || needsReconnect || pageUnlisted ||
+            val needsMetricsReconnect = account.type == ChannelType.LINKEDIN && LinkedInBffAuth.needsMetricsReconnect(
+                account.accountId, getScopeForAccount(account), BuildConfig.LINKEDIN_METRICS_SCOPES,
+            )
+            val showReconnect = needsMetricsReconnect || needsReplyReconnect || needsReadReconnect || needsReconnect || pageUnlisted ||
                 account.status == ConnectionStatus.TOKEN_EXPIRED
             val statusRes = when {
+                needsMetricsReconnect -> R.string.channel_status_reconnect_required
                 needsReplyReconnect -> R.string.channel_status_linkedin_comment_reconnect
                 needsReadReconnect -> R.string.channel_status_linkedin_read_reconnect
                 needsReconnect -> R.string.channel_status_reconnect_required

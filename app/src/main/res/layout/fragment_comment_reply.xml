@@ -119,6 +119,20 @@
             android:text="@string/comment_reply_retry_context"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/reviewNotice"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite" android:visibility="gone"
+            android:text="@string/comment_reply_pending_review_notice" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/confirmAlreadySent"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/comment_reply_already_sent" android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/confirmNotSent"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/comment_reply_not_sent" android:visibility="gone" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/send"
             android:layout_width="match_parent"

@@ -74,7 +74,12 @@ object GoalProgressCalculator {
     ): GoalProgress {
         val currentValue = when (goal.metricType) {
             GoalMetricType.FOLLOWER -> calculateFollowers(goal, followerHistory)
-            GoalMetricType.ENGAGEMENT -> calculateEngagement(goal, postMetricsSnapshots, demoRemoteKeys)
+            GoalMetricType.ENGAGEMENT -> calculateEngagement(
+                goal = goal,
+                snapshots = postMetricsSnapshots,
+                realPublishedPosts = realPublishedPosts,
+                demoRemoteKeys = demoRemoteKeys,
+            )
             GoalMetricType.POST_COUNT -> calculatePostCount(goal, realPublishedPosts)
         }.coerceAtLeast(0L)
 
@@ -142,15 +147,27 @@ object GoalProgressCalculator {
     /**
      * Tính tổng lượng tương tác phát sinh mới trong kỳ `[startMillis, deadlineMillis]` của các bài thật.
      * Vì [MetricsSnapshotEntity] lưu bộ đếm tích lũy tại thời điểm chụp, với mỗi bài có snapshot trong kỳ
-     * ta lấy chênh lệch giữa snapshot mới nhất trong kỳ và snapshot baseline gần nhất trước `startMillis`
-     * (nếu là bài mới chưa có snapshot trước kỳ thì baseline = 0).
+     * ta lấy chênh lệch giữa snapshot mới nhất trong kỳ và:
+     * - snapshot baseline gần nhất trước `startMillis` nếu có;
+     * - `0` nếu không có snapshot trước kỳ và bài viết ([PostEntity]) được đăng từ `startMillis` trở đi;
+     * - snapshot sớm nhất trong kỳ nếu bài được đăng trước `startMillis` (hoặc không rõ mốc đăng),
+     *   nhất quán với `PERIOD_GAIN` và báo cáo tuần (#149).
      */
     private fun calculateEngagement(
         goal: GrowthGoal,
         snapshots: List<MetricsSnapshotEntity>,
+        realPublishedPosts: List<PostEntity>,
         demoRemoteKeys: Set<Pair<ChannelType, String>>,
     ): Long {
+        val publishedAtByRemoteKey = HashMap<Pair<ChannelType, String>, Long>()
+        for (post in realPublishedPosts) {
+            val remoteId = post.remotePostId ?: continue
+            val publishedAt = if (post.updatedAtMillis > 0L) post.updatedAtMillis else post.createdAtMillis
+            publishedAtByRemoteKey[post.channel to remoteId] = publishedAt
+        }
+
         val latestInPeriod = HashMap<Pair<ChannelType, String>, MetricsSnapshotEntity>()
+        val earliestInPeriod = HashMap<Pair<ChannelType, String>, MetricsSnapshotEntity>()
         val baselineBeforePeriod = HashMap<Pair<ChannelType, String>, MetricsSnapshotEntity>()
         for (snapshot in snapshots) {
             if (!goal.channelFilter.matches(snapshot.channel)) continue
@@ -163,14 +180,23 @@ object GoalProgressCalculator {
                     baselineBeforePeriod[key] = snapshot
                 }
             } else {
-                val existing = latestInPeriod[key]
-                if (existing == null || snapshot.isNewerThan(existing)) {
+                val existingLatest = latestInPeriod[key]
+                if (existingLatest == null || snapshot.isNewerThan(existingLatest)) {
                     latestInPeriod[key] = snapshot
+                }
+                val existingEarliest = earliestInPeriod[key]
+                if (existingEarliest == null || snapshot.isOlderThan(existingEarliest)) {
+                    earliestInPeriod[key] = snapshot
                 }
             }
         }
         return latestInPeriod.entries.sumOf { (key, endSnapshot) ->
-            val baselineTotal = baselineBeforePeriod[key]?.totalEngagement() ?: 0L
+            val baselineTotal = baselineBeforePeriod[key]?.totalEngagement()
+                ?: if ((publishedAtByRemoteKey[key] ?: Long.MIN_VALUE) >= goal.startMillis) {
+                    0L
+                } else {
+                    earliestInPeriod[key]?.totalEngagement() ?: 0L
+                }
             (endSnapshot.totalEngagement() - baselineTotal).coerceAtLeast(0L)
         }
     }
@@ -193,6 +219,10 @@ object GoalProgressCalculator {
     private fun MetricsSnapshotEntity.isNewerThan(other: MetricsSnapshotEntity): Boolean =
         capturedAtMillis > other.capturedAtMillis ||
             (capturedAtMillis == other.capturedAtMillis && id > other.id)
+
+    private fun MetricsSnapshotEntity.isOlderThan(other: MetricsSnapshotEntity): Boolean =
+        capturedAtMillis < other.capturedAtMillis ||
+            (capturedAtMillis == other.capturedAtMillis && id < other.id)
 
     private val followerOrder = compareBy<FollowerSnapshotEntity> { it.capturedAtMillis }.thenBy { it.id }
 }

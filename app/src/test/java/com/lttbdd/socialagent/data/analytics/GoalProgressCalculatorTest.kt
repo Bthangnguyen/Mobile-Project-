@@ -275,6 +275,46 @@ class GoalProgressCalculatorTest {
     }
 
     @Test
+    fun `engagement for pre-period post without pre-period snapshot uses earliest in-period snapshot as baseline`() {
+        val goal = GrowthGoal(
+            id = "g7b",
+            metricType = GoalMetricType.ENGAGEMENT,
+            channelFilter = GoalChannelFilter.FACEBOOK,
+            targetValue = 100L,
+            startMillis = start,
+            deadlineMillis = deadline,
+        )
+        val posts = listOf(
+            // Bài đăng trước kỳ nhưng lần đồng bộ đầu tiên rơi vào trong kỳ.
+            postEntity(id = "old_single", channel = ChannelType.FACEBOOK, key = "v1:fb:old_single", remoteId = "fb_old_single", updatedAt = start - 500_000L),
+            postEntity(id = "old_two", channel = ChannelType.FACEBOOK, key = "v1:fb:old_two", remoteId = "fb_old_two", updatedAt = start - 500_000L),
+            // Bài đăng mới trong kỳ: không có snapshot trước kỳ nên baseline = 0.
+            postEntity(id = "new_post", channel = ChannelType.FACEBOOK, key = "v1:fb:new", remoteId = "fb_new", updatedAt = start + 1_000L),
+        )
+        val snapshots = listOf(
+            // Bài cũ chỉ có 1 snapshot trong kỳ (300) => baseline = 300 => tăng 0 (không đội số tích lũy cũ).
+            MetricsSnapshotEntity(id = 1, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_single", likes = 250, comments = 30, shares = 20, impressions = null, capturedAtMillis = mid),
+            // Bài cũ có 2 snapshot trong kỳ (300 -> 325) => baseline = 300 => tăng thêm 25.
+            MetricsSnapshotEntity(id = 2, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_two", likes = 250, comments = 30, shares = 20, impressions = null, capturedAtMillis = start + 500L),
+            MetricsSnapshotEntity(id = 3, channel = ChannelType.FACEBOOK, remotePostId = "fb_old_two", likes = 270, comments = 35, shares = 20, impressions = null, capturedAtMillis = mid),
+            // Bài mới trong kỳ có 1 snapshot (15) => baseline = 0 => tính đủ 15.
+            MetricsSnapshotEntity(id = 4, channel = ChannelType.FACEBOOK, remotePostId = "fb_new", likes = 10, comments = 3, shares = 2, impressions = null, capturedAtMillis = mid),
+        )
+
+        val result = GoalProgressCalculator.calculate(
+            goal = goal,
+            followerHistory = emptyMap(),
+            postMetricsSnapshots = snapshots,
+            posts = posts,
+            nowMillis = mid,
+        )
+
+        assertEquals(40L, result.currentValue)
+        assertEquals(40, result.progressPercent)
+        assertEquals(GoalStatus.IN_PROGRESS, result.status)
+    }
+
+    @Test
     fun `follower period gain compares current count against pre-period baseline`() {
         val goal = GrowthGoal(
             id = "g8",

@@ -1,12 +1,15 @@
 package com.lttbdd.socialagent.feature.analytics
 
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.lttbdd.socialagent.core.database.AppDatabase
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.MetricsSnapshotEntity
-import com.lttbdd.socialagent.core.database.entity.PostEntity
 import com.lttbdd.socialagent.core.model.ChannelType
-import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.analytics.FollowerTargetMode
 import com.lttbdd.socialagent.data.analytics.GoalChannelFilter
 import com.lttbdd.socialagent.data.analytics.GoalMetricType
@@ -20,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -36,8 +38,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class GrowthGoalsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
@@ -46,23 +53,31 @@ class GrowthGoalsViewModelTest {
     private val pastDeadline = Instant.parse("2026-12-01T23:59:59Z").toEpochMilli()
     private val utc = ZoneId.of("UTC")
 
+    private lateinit var db: AppDatabase
     private lateinit var store: FakeGrowthGoalStore
-    private lateinit var metricsDao: FakeMetricsDao
-    private lateinit var postDao: FakePostDao
+    private lateinit var metricsDao: MetricsDao
+    private lateinit var postDao: PostDao
     private lateinit var viewModel: GrowthGoalsViewModel
     private var nextId = 1
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor(Runnable::run)
+            .setTransactionExecutor(Runnable::run)
+            .build()
         store = FakeGrowthGoalStore()
-        metricsDao = FakeMetricsDao()
-        postDao = FakePostDao()
+        metricsDao = db.metricsDao()
+        postDao = db.postDao()
         val repository = GrowthGoalRepository(
             store = store,
             metricsDao = metricsDao,
             postDao = postDao,
             now = { nowMillis },
+            computationDispatcher = testDispatcher,
         )
         viewModel = GrowthGoalsViewModel(
             repository = repository,
@@ -74,6 +89,7 @@ class GrowthGoalsViewModelTest {
 
     @After
     fun tearDown() {
+        if (db.isOpen) db.close()
         Dispatchers.resetMain()
     }
 
@@ -163,7 +179,7 @@ class GrowthGoalsViewModelTest {
 
         metricsDao.insertFollowers(
             FollowerSnapshotEntity(
-                id = 1,
+                id = 0,
                 channel = ChannelType.FACEBOOK,
                 followers = 450,
                 capturedAtMillis = nowMillis + 1_000L,
@@ -177,7 +193,7 @@ class GrowthGoalsViewModelTest {
 
         metricsDao.insertFollowers(
             FollowerSnapshotEntity(
-                id = 2,
+                id = 0,
                 channel = ChannelType.FACEBOOK,
                 followers = 1_200,
                 capturedAtMillis = nowMillis + 2_000L,
@@ -209,7 +225,7 @@ class GrowthGoalsViewModelTest {
         // Snapshot trước kỳ: bài đã có 300 lượt tương tác.
         metricsDao.insert(
             MetricsSnapshotEntity(
-                id = 1,
+                id = 0,
                 channel = ChannelType.FACEBOOK,
                 remotePostId = "fb_post_1",
                 likes = 240,
@@ -222,7 +238,7 @@ class GrowthGoalsViewModelTest {
         // Snapshot trong kỳ: bài tăng lên 320 lượt tương tác => chỉ tăng thêm 20.
         metricsDao.insert(
             MetricsSnapshotEntity(
-                id = 2,
+                id = 0,
                 channel = ChannelType.FACEBOOK,
                 remotePostId = "fb_post_1",
                 likes = 250,
@@ -258,7 +274,7 @@ class GrowthGoalsViewModelTest {
 
         metricsDao.insertFollowers(
             FollowerSnapshotEntity(
-                id = 1,
+                id = 0,
                 channel = ChannelType.FACEBOOK,
                 followers = 1_000,
                 capturedAtMillis = nowMillis - 5_000L,
@@ -266,7 +282,7 @@ class GrowthGoalsViewModelTest {
         )
         metricsDao.insertFollowers(
             FollowerSnapshotEntity(
-                id = 2,
+                id = 0,
                 channel = ChannelType.FACEBOOK,
                 followers = 1_150,
                 capturedAtMillis = nowMillis + 5_000L,
@@ -301,6 +317,7 @@ class GrowthGoalsViewModelTest {
                 metricsDao = metricsDao,
                 postDao = postDao,
                 now = dynamicClock,
+                computationDispatcher = testDispatcher,
             )
             val vm = GrowthGoalsViewModel(
                 repository = repo,
@@ -341,6 +358,7 @@ class GrowthGoalsViewModelTest {
                 metricsDao = metricsDao,
                 postDao = postDao,
                 now = { currentClock },
+                computationDispatcher = testDispatcher,
             )
             val vm = GrowthGoalsViewModel(
                 repository = repo,
@@ -387,120 +405,5 @@ class GrowthGoalsViewModelTest {
         override suspend fun delete(goalId: String) {
             state.value = state.value.filterNot { it.id == goalId }
         }
-    }
-
-    private class FakeMetricsDao : MetricsDao {
-        private val postSnapshots = MutableStateFlow<List<MetricsSnapshotEntity>>(emptyList())
-        private val followerSnapshots = MutableStateFlow<List<FollowerSnapshotEntity>>(emptyList())
-
-        override suspend fun insert(snapshot: MetricsSnapshotEntity) {
-            postSnapshots.value = postSnapshots.value + snapshot
-        }
-
-        override fun observeHistory(channel: ChannelType, remotePostId: String): Flow<List<MetricsSnapshotEntity>> =
-            postSnapshots.map { list ->
-                list.filter { it.channel == channel && it.remotePostId == remotePostId }
-                    .sortedBy { it.capturedAtMillis }
-            }
-
-        override suspend fun getLatest(channel: ChannelType, remotePostId: String): MetricsSnapshotEntity? =
-            postSnapshots.value
-                .filter { it.channel == channel && it.remotePostId == remotePostId }
-                .maxByOrNull { it.capturedAtMillis }
-
-        override suspend fun deleteOlderThan(beforeMillis: Long): Int = 0
-
-        override suspend fun deleteByChannel(channel: ChannelType) {
-            postSnapshots.value = postSnapshots.value.filterNot { it.channel == channel }
-        }
-
-        override fun observeLatestPerPost(): Flow<List<MetricsSnapshotEntity>> = postSnapshots.map { list ->
-            list.groupBy { it.channel to it.remotePostId }
-                .values
-                .mapNotNull { group -> group.maxWithOrNull(compareBy<MetricsSnapshotEntity> { it.capturedAtMillis }.thenBy { it.id }) }
-        }
-
-        override fun observeBetween(startMillis: Long, endMillis: Long): Flow<List<MetricsSnapshotEntity>> =
-            postSnapshots.map { list ->
-                list.filter { it.capturedAtMillis >= startMillis && it.capturedAtMillis < endMillis }
-                    .sortedBy { it.capturedAtMillis }
-            }
-
-        override suspend fun deleteOlderThanKeepingLatest(beforeMillis: Long): Int = 0
-
-        override suspend fun insertFollowers(snapshot: FollowerSnapshotEntity) {
-            followerSnapshots.value = followerSnapshots.value + snapshot
-        }
-
-        override fun observeFollowerHistory(channel: ChannelType): Flow<List<FollowerSnapshotEntity>> =
-            followerSnapshots.map { list ->
-                list.filter { it.channel == channel }.sortedBy { it.capturedAtMillis }
-            }
-
-        override suspend fun getLatestFollowers(channel: ChannelType): FollowerSnapshotEntity? =
-            followerSnapshots.value.filter { it.channel == channel }.maxByOrNull { it.capturedAtMillis }
-
-        override suspend fun deleteFollowersOlderThanKeepingLatest(beforeMillis: Long): Int = 0
-
-        override suspend fun deleteFollowersByChannel(channel: ChannelType) {
-            followerSnapshots.value = followerSnapshots.value.filterNot { it.channel == channel }
-        }
-    }
-
-    private class FakePostDao : PostDao {
-        private val posts = MutableStateFlow<List<PostEntity>>(emptyList())
-
-        override fun observeAll(): Flow<List<PostEntity>> = posts
-        override fun observeByDraft(draftId: String): Flow<List<PostEntity>> =
-            posts.map { list -> list.filter { it.draftId == draftId } }
-
-        override suspend fun getByStatus(statuses: List<PostStatus>): List<PostEntity> =
-            posts.value.filter { it.status in statuses }
-
-        override suspend fun getByIdempotencyKey(idempotencyKey: String): PostEntity? =
-            posts.value.firstOrNull { it.idempotencyKey == idempotencyKey }
-
-        override suspend fun insertIfAbsent(post: PostEntity): Long {
-            posts.value = posts.value + post
-            return 1L
-        }
-
-        override suspend fun update(post: PostEntity) = Unit
-        override suspend fun deleteByChannel(channel: ChannelType) = Unit
-        override suspend fun getById(id: String): PostEntity? = posts.value.firstOrNull { it.id == id }
-        override suspend fun getByDraft(draftId: String): List<PostEntity> =
-            posts.value.filter { it.draftId == draftId }
-
-        override suspend fun claimForPublishing(id: String, nowMillis: Long, queued: PostStatus, publishing: PostStatus): Int = 0
-        override suspend fun markStalePublishingAsUnknown(startedBeforeMillis: Long, nowMillis: Long, publishing: PostStatus): Int = 0
-        override suspend fun releaseClaim(id: String, reason: String, nowMillis: Long, publishing: PostStatus, queued: PostStatus): Int = 0
-        override suspend fun earliestNextAttempt(queued: PostStatus): Long? = null
-        override suspend fun countInFlight(publishing: PostStatus): Int = 0
-        override suspend fun resolveUnknownAsPublished(id: String, url: String?, nowMillis: Long, publishing: PostStatus, published: PostStatus): Int = 0
-        override suspend fun resolveUnknownByReconcile(
-            id: String,
-            remotePostId: String,
-            url: String,
-            nowMillis: Long,
-            expectedAttemptCount: Int,
-            expectedAttemptStartedAtMillis: Long?,
-            expectedUpdatedAtMillis: Long,
-            publishing: PostStatus,
-            published: PostStatus,
-        ): Int = 0
-
-        override suspend fun getUnknownOutcome(publishing: PostStatus): List<PostEntity> = emptyList()
-        override suspend fun requeueUnknownAfterReconcile(
-            id: String,
-            nowMillis: Long,
-            maxRequeues: Int,
-            expectedAttemptCount: Int,
-            expectedAttemptStartedAtMillis: Long?,
-            expectedUpdatedAtMillis: Long,
-            publishing: PostStatus,
-            queued: PostStatus,
-        ): Int = 0
-
-        override suspend fun requeueUnknown(id: String, nowMillis: Long, publishing: PostStatus, queued: PostStatus): Int = 0
     }
 }

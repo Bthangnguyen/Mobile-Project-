@@ -54,6 +54,9 @@ class CommentInboxFragment : Fragment() {
         binding.refreshComments.setOnChildScrollUpCallback { _, _ -> comments.canScrollVertically(-1) }
         binding.refreshComments.setOnRefreshListener(viewModel::refreshComments)
         binding.refreshButton.setOnClickListener { viewModel.refreshComments() }
+        binding.autoReplySettings.setOnClickListener {
+            findNavController().navigate(R.id.action_comments_to_auto_reply)
+        }
 
         binding.channelFilter.setOptions(listOf(getString(R.string.comment_inbox_all_channels)) +
             ChannelType.entries.map { getString(it.inboxLabel()) })

@@ -3,6 +3,8 @@ package com.lttbdd.socialagent.data.analytics
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.model.ChannelType
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * Kho dữ liệu kết hợp danh sách mục tiêu từ [GrowthGoalStore] với số liệu đồng bộ trong Room
@@ -24,6 +27,7 @@ class GrowthGoalRepository(
     private val metricsDao: MetricsDao,
     private val postDao: PostDao,
     private val now: () -> Long = System::currentTimeMillis,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val refreshTick = MutableStateFlow(0L)
 
@@ -55,7 +59,7 @@ class GrowthGoalRepository(
                 )
             }
         }
-    }
+    }.flowOn(computationDispatcher)
 
     /** Kích hoạt tính toán lại trạng thái quá hạn theo thời điểm hiện tại (ví dụ khi quay lại foreground). */
     fun refreshTimeState() {

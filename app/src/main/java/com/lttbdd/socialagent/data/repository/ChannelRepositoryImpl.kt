@@ -796,6 +796,7 @@ class ChannelRepositoryImpl @Inject constructor(
                     }
                 }
                 try {
+                    channelDataCleanup.clearAccount(write.type, write.accountId, write.id)
                     accountStore.remove(write.type, write.accountId)
                 } finally {
                     // Phạm vi dọn đã lưu cùng lần xoá token, nên vẫn có thể dọn Room khi kho metadata lỗi.

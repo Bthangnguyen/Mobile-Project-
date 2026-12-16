@@ -9,12 +9,16 @@ import com.lttbdd.socialagent.core.model.ChatRole
 import com.lttbdd.socialagent.core.model.Comment
 import com.lttbdd.socialagent.core.model.CommentCategory
 import com.lttbdd.socialagent.core.model.ContentLanguage
+import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.LlmTask
+import com.lttbdd.socialagent.core.model.RewriteInstruction
 import com.lttbdd.socialagent.core.model.TopicBrief
 import com.lttbdd.socialagent.data.ai.ChannelRunContext
 import com.lttbdd.socialagent.data.ai.ChannelWritingRules
 import com.lttbdd.socialagent.data.ai.ImageAltText
 import com.lttbdd.socialagent.data.ai.LlmChannelSubAgent
+import com.lttbdd.socialagent.data.ai.LlmParagraphRewriter
+import com.lttbdd.socialagent.feature.review.DraftParagraphEditor
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -179,6 +183,116 @@ class FakeLlmClientTest {
     }
 
     @Test
+    fun `streamChat viet lai doan tra ve mot doan ngan khong hashtag va dat quy tac kenh cho VI va EN`() = runTest {
+        val rewriter = LlmParagraphRewriter(llm = client)
+        val hashtagPattern = Regex("""(?<![\p{L}\p{N}_&/#])#(?=[\p{N}_]*\p{L})[\p{L}\p{M}\p{N}_]+""")
+
+        for (channel in ChannelType.entries) {
+            for (language in ContentLanguage.entries) {
+                val initialDraftText = client.streamChat(
+                    request(
+                        system = if (language == ContentLanguage.VI) {
+                            "Channel rules for ${channel.name}:\n- Write in Vietnamese."
+                        } else {
+                            "Channel rules for ${channel.name}:\n- Write in English."
+                        },
+                        user = """{"brief":"Nội dung mẫu Demo"}""",
+                    ),
+                ).toList().joinToString("") { it.delta }
+
+                val draft = Draft(
+                    id = "draft-${channel.name}-${language.name}",
+                    topicId = "topic-1",
+                    channel = channel,
+                    text = initialDraftText,
+                )
+                val paragraphs = DraftParagraphEditor.splitParagraphs(draft.text)
+                assertTrue("Bản nháp mẫu phải có ít nhất 2 đoạn", paragraphs.size >= 2)
+                val target = paragraphs[1]
+
+                val rewritten = rewriter.rewrite(
+                    draft = draft,
+                    paragraph = target.text,
+                    instruction = RewriteInstruction.SHORTER,
+                )
+
+                assertFalse("Đoạn viết lại không được chứa hashtag", rewritten.contains('#'))
+                assertFalse("Đoạn viết lại phải là một đoạn đơn", rewritten.contains("\n\n"))
+                if (language == ContentLanguage.VI) {
+                    assertTrue(
+                        "Đoạn viết lại VI phải giữ tiếng Việt",
+                        vietnameseDiacriticPattern.containsMatchIn(rewritten),
+                    )
+                } else {
+                    assertFalse(
+                        "Đoạn viết lại EN phải giữ tiếng Anh",
+                        vietnameseDiacriticPattern.containsMatchIn(rewritten),
+                    )
+                }
+
+                val updatedText = DraftParagraphEditor.replaceParagraph(
+                    originalText = draft.text,
+                    target = target,
+                    rewrittenParagraph = rewritten,
+                )
+                assertNotNull("replaceParagraph phải thay thế thành công đoạn mục tiêu", updatedText)
+
+                val rules = ChannelWritingRules.of(channel)
+                val hashtagCount = hashtagPattern.findAll(updatedText!!).count()
+                assertTrue(
+                    "Số hashtag ($hashtagCount) phải không vượt giới hạn ${rules.maxHashtags} của $channel",
+                    hashtagCount <= rules.maxHashtags,
+                )
+                assertTrue(
+                    "Bản nháp sau khi viết lại đoạn phải đạt mọi quy tắc kênh $channel",
+                    rules.check(updatedText).isEmpty(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `streamChat viet lai doan tieng Viet ve chu de hoc tieng Anh van giu tieng Viet`() = runTest {
+        val rewriter = LlmParagraphRewriter(llm = client)
+        val viDraftText =
+            "Học tiếng Anh mỗi ngày 15 phút giúp bạn duy trì phản xạ giao tiếp đều đặn.\n\n" +
+                "Bạn có thể bắt đầu bằng việc nghe tin ngắn và ghi chú lại 3 cụm từ hữu ích khi học tiếng Anh.\n\n" +
+                "#HocTiengAnh #SocialAgent"
+        val draft = Draft(
+            id = "draft-vi-english-topic",
+            topicId = "topic-2",
+            channel = ChannelType.FACEBOOK,
+            text = viDraftText,
+        )
+        val target = DraftParagraphEditor.splitParagraphs(viDraftText)[1]
+
+        val rewritten = rewriter.rewrite(
+            draft = draft,
+            paragraph = target.text,
+            instruction = RewriteInstruction.MORE_CASUAL,
+        )
+
+        assertTrue(
+            "Bài tiếng Việt nhắc tới 'học tiếng Anh' trong tin USER phải giữ tiếng Việt",
+            vietnameseDiacriticPattern.containsMatchIn(rewritten),
+        )
+        assertFalse("Đoạn viết lại không được thêm hashtag", rewritten.contains('#'))
+
+        val directStream = client.streamChat(
+            ChatRequest(
+                task = LlmTask.WRITE_POST,
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Viết bài chia sẻ bí quyết học tiếng Anh cho người đi làm"),
+                ),
+            ),
+        ).toList().joinToString("") { it.delta }
+        assertTrue(
+            "Nội dung USER tiếng Việt có cụm 'tiếng Anh' không bị hiểu nhầm thành chỉ thị EN",
+            vietnameseDiacriticPattern.containsMatchIn(directStream),
+        )
+    }
+
+    @Test
     fun `classifyComment phan loai xac dinh du 5 nhom CommentCategory`() = runTest {
         assertEquals(CommentCategory.SPAM, client.classifyComment(comment("Nhấn vào link https://example.com nhận quà miễn phí")))
         assertEquals(CommentCategory.SPAM, client.classifyComment(comment("Click here for free money and crypto airdrop!")))
@@ -205,6 +319,26 @@ class FakeLlmClientTest {
             CommentCategory.NEGATIVE,
             client.classifyComment(comment("Why is this app so bad?")),
         )
+    }
+
+    @Test
+    fun `classifyComment nhan dien dung binh luan tieu cuc khong dau va phu dinh`() = runTest {
+        val negativeSamples = listOf(
+            "San pham qua te, sao lai the?",
+            "That vong qua, khi nao moi sua?",
+            "Not great, honestly.",
+            "This is not good at all",
+            "Dich vu kem qua, bi loi lien tuc, khong hai long",
+            "Bài viết này không hay và không tốt như kỳ vọng",
+        )
+
+        for (text in negativeSamples) {
+            assertEquals(
+                "Comment '$text' phải được phân loại là NEGATIVE",
+                CommentCategory.NEGATIVE,
+                client.classifyComment(comment(text)),
+            )
+        }
     }
 
     @Test
@@ -311,6 +445,26 @@ class FakeLlmClientTest {
             "Comment ngắn không dấu không rõ từ khoá phải fallback về bài gốc tiếng Việt",
             vietnameseDiacriticPattern.containsMatchIn(shortAccentlessFallback),
         )
+    }
+
+    @Test
+    fun `draftReply khong nhan nham tieng Anh chua tu them hoac gui sang tieng Viet`() = runTest {
+        val englishComments = listOf(
+            "Give them a try, this is great!",
+            "The new GUI looks clean",
+        )
+        val viPost = "Sản phẩm mới của chúng tôi vừa cập nhật giao diện."
+
+        for (text in englishComments) {
+            val reply = client.draftReply(
+                comment = comment(text, authorName = "Alex"),
+                postText = viPost,
+            )
+            assertFalse(
+                "Comment tiếng Anh '$text' phải nhận diện là EN, không bị gắn nhầm VI",
+                vietnameseDiacriticPattern.containsMatchIn(reply),
+            )
+        }
     }
 
     private fun request(system: String, user: String): ChatRequest = ChatRequest(

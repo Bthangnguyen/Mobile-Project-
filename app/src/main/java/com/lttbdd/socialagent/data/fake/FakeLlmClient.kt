@@ -11,14 +11,18 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * LLM giả cho chế độ Demo (F8 nâng cao, Issue #73 và #127): không cần API key, không gọi mạng.
  *
- * - [streamChat] luôn phát `usage = null` ở mọi mẩu để nhật ký agent (#31) và thống kê token/chi phí (#74)
- *   không ghi nhận số token giả hay chi phí `0.0` cho lượt chạy Demo.
+ * - [streamChat] luôn phát `usage = null` ở mọi mẩu để không tạo token giả: thống kê token/chi phí (#74)
+ *   không ghi bản ghi Demo, còn nhật ký agent (#31) chỉ ghi `TokenUsage.ZERO` (`$0.00`).
  * - Nội dung mẫu suy ra ngôn ngữ VI/EN từ [ChatRequest] và tuân thủ quy tắc kênh của #27 (không Markdown,
- *   không vượt giới hạn ký tự/hashtag, đủ dài để dựng thử Dàn ý, Bản nháp, Tự rà).
+ *   không vượt giới hạn ký tự/hashtag, đủ dài để dựng thử Dàn ý, Bản nháp, Tự rà, Viết lại đoạn).
  * - [classifyComment] phân loại xác định đủ 5 nhóm [CommentCategory] (kể cả `NEGATIVE` và `SPAM`) dùng
  *   ranh giới từ để tránh gắn nhầm từ trung tính như "kinh tế" hay "thực tế".
  * - Ghi chú phối hợp với #45 (tự trả lời comment): khi đang bật chế độ Demo (`DemoModeStore.isEnabled()`),
@@ -93,9 +97,9 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
                 DemoLanguage.EN -> SAMPLE_OUTLINE_EN
             }
 
-            systemText.contains("draft a reply to the comment") -> when (language) {
-                DemoLanguage.VI -> SAMPLE_REPLY_VI
-                DemoLanguage.EN -> SAMPLE_REPLY_EN
+            systemText.contains("rewrite only the requested paragraph") -> when (detectRewriteLanguage(request, systemText)) {
+                DemoLanguage.VI -> SAMPLE_REWRITTEN_PARAGRAPH_VI
+                DemoLanguage.EN -> SAMPLE_REWRITTEN_PARAGRAPH_EN
             }
 
             else -> when (language) {
@@ -114,13 +118,43 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
                 .filter { it.role == ChatRole.USER }
                 .joinToString("\n") { it.content },
         )
-        val userDirective = detectDirectiveLanguage(userText)
-        if (userDirective != null) return userDirective
-
         val contentForFallback = userText.ifBlank {
             normalize(request.messages.joinToString("\n") { it.content })
         }
         return detectNaturalLanguage(contentForFallback) ?: DemoLanguage.VI
+    }
+
+    /**
+     * Suy ra ngôn ngữ cho yêu cầu viết lại đoạn (`LlmParagraphRewriter`):
+     * ưu tiên chỉ thị trong tin `SYSTEM`, sau đó nhận diện từ trường `targetParagraph`
+     * và `fullPostContext` trong JSON của tin `USER` để không bị ảnh hưởng bởi khung prompt tiếng Anh.
+     */
+    private fun detectRewriteLanguage(request: ChatRequest, normalizedSystem: String): DemoLanguage {
+        val systemDirective = detectDirectiveLanguage(normalizedSystem)
+        if (systemDirective != null) return systemDirective
+
+        val rawUserText = request.messages
+            .filter { it.role == ChatRole.USER }
+            .joinToString("\n") { it.content }
+        val targetParagraph = extractJsonStringField(rawUserText, "targetParagraph")
+        if (!targetParagraph.isNullOrBlank()) {
+            detectNaturalLanguage(targetParagraph)?.let { return it }
+        }
+        val fullPostContext = extractJsonStringField(rawUserText, "fullPostContext")
+        if (!fullPostContext.isNullOrBlank()) {
+            detectNaturalLanguage(fullPostContext)?.let { return it }
+        }
+        return detectLanguage(request, normalizedSystem)
+    }
+
+    private fun extractJsonStringField(rawText: String, fieldName: String): String? {
+        val jsonStart = rawText.indexOf('{')
+        val jsonEnd = rawText.lastIndexOf('}')
+        if (jsonStart < 0 || jsonEnd <= jsonStart) return null
+        return runCatching {
+            val element = Json.parseToJsonElement(rawText.substring(jsonStart, jsonEnd + 1))
+            element.jsonObject[fieldName]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
     }
 
     private fun detectDirectiveLanguage(normalizedText: String): DemoLanguage? {
@@ -230,9 +264,7 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
             "biet",
             "muon",
             "phai",
-            "them",
             "xem",
-            "gui",
             "thay",
             "cach",
             "vui",
@@ -344,6 +376,9 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
             "disappointed",
             "useless",
             "sorry",
+            "new",
+            "looks",
+            "clean",
             "how to",
             "it is",
             "want to",
@@ -412,6 +447,16 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
                 "rất tệ",
                 "tệ quá",
                 "te qua",
+                "qua te",
+                "rat te",
+                "that vong",
+                "kem qua",
+                "bi loi",
+                "khong hai long",
+                "không hay",
+                "không tốt",
+                "khong hay",
+                "khong tot",
                 "kém",
                 "thất vọng",
                 "bực mình",
@@ -450,6 +495,8 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
                 "doesn't work",
                 "does not work",
                 "not working",
+                "not good",
+                "not great",
             ),
         )
 
@@ -561,10 +608,10 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
         const val SAMPLE_ALT_TEXT_EN =
             "A bright wooden desk with a laptop, notebook, and coffee cup arranged neatly in natural daylight."
 
-        const val SAMPLE_REPLY_VI =
-            "Cảm ơn bạn đã chia sẻ! Rất vui khi bài viết mang lại góc nhìn hữu ích. Nếu bạn cần trao đổi thêm chi tiết, cứ nhắn lại bên dưới nhé."
+        const val SAMPLE_REWRITTEN_PARAGRAPH_VI =
+            "Chỉ cần một thông điệp trọng tâm kết hợp với đoạn văn ngắn gọn và ví dụ thực tế, bài đăng sẽ dễ đọc hơn và khuyến khích người xem tương tác tự nhiên."
 
-        const val SAMPLE_REPLY_EN =
-            "Thank you for sharing your thoughts! We are glad the post was helpful, and we are happy to answer any follow-up questions below."
+        const val SAMPLE_REWRITTEN_PARAGRAPH_EN =
+            "Focus on one clear takeaway with concise sentences and a practical example so readers can scan quickly and join the conversation."
     }
 }

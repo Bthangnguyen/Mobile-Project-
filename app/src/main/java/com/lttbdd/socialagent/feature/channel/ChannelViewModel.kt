@@ -150,6 +150,7 @@ class ChannelViewModel @Inject constructor(
     internal var linkedInBffUrl: String = BuildConfig.LINKEDIN_BFF_URL.trim()
     internal var linkedInCommentReadScopes: String = BuildConfig.LINKEDIN_COMMENT_READ_SCOPES
     internal var linkedInCommentWriteScopes: String = BuildConfig.LINKEDIN_COMMENT_WRITE_SCOPES
+    internal var linkedInMetricsScopes: String = BuildConfig.LINKEDIN_METRICS_SCOPES
     internal var linkedInLoginTimeoutMillis: Long = LINKEDIN_LOGIN_TIMEOUT_MILLIS
 
     /** Đồng hồ đơn điệu cho các khoảng chờ, bao gồm thời gian thiết bị ngủ sâu. */
@@ -597,7 +598,7 @@ class ChannelViewModel @Inject constructor(
             )
             _browserRequests.send(
                 LinkedInBrowserRequest(state, LinkedInBffAuth.authorizationUrl(
-                    linkedInClientId, linkedInBffUrl, state, linkedInCommentReadScopes, linkedInCommentWriteScopes,
+                    linkedInClientId, linkedInBffUrl, state, linkedInCommentReadScopes, linkedInCommentWriteScopes, linkedInMetricsScopes,
                 )),
             )
             delay(timeoutMillis)

@@ -12,6 +12,7 @@ import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyTransport
 import com.lttbdd.socialagent.data.comments.autoreply.AutoReplyWorker
 import com.lttbdd.socialagent.data.comments.autoreply.LlmAutoReplyPolicy
 import com.lttbdd.socialagent.data.comments.autoreply.RoomAutoReplyTransport
+import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.repository.ChannelRepository
 import dagger.Module
 import dagger.Provides
@@ -34,8 +35,17 @@ internal object AutoReplyModule {
     fun transport(implementation: RoomAutoReplyTransport): AutoReplyTransport = implementation
 
     @Provides
-    fun processor(store: AutoReplyStore, transport: AutoReplyTransport, policy: AutoReplyPolicy): AutoReplyProcessor =
-        AutoReplyProcessor(store, transport, policy)
+    fun processor(
+        store: AutoReplyStore,
+        transport: AutoReplyTransport,
+        policy: AutoReplyPolicy,
+        demoMode: DemoModeStore,
+    ): AutoReplyProcessor = AutoReplyProcessor(
+        store = store,
+        transport = transport,
+        policy = policy,
+        isDemoMode = demoMode::isEnabledForPublishing,
+    )
 
     @Provides
     fun settings(

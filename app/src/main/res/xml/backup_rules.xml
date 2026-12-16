@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="file" path="llm_api_keys/" />
+    <!-- DB chung chứa opt-in gửi tự động; không khôi phục trên thiết bị mới. -->
+    <exclude domain="database" path="social_agent.db" />
+    <exclude domain="database" path="social_agent.db-wal" />
+    <exclude domain="database" path="social_agent.db-shm" />
+    <!-- Tiếp tục loại trừ DB của các APK thử nghiệm cũ. -->
+    <exclude domain="database" path="comment_auto_reply.db" />
+    <exclude domain="database" path="comment_auto_reply.db-wal" />
+    <exclude domain="database" path="comment_auto_reply.db-shm" />
 </full-backup-content>

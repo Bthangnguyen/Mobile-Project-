@@ -29,22 +29,17 @@ internal class FacebookClient(
     private val destinations: PublishDestinations,
     private val http: PublishHttp,
     private val journal: PublishJournal = PublishJournal(),
+    private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException(METRICS_NOT_SUPPORTED) },
     private val readImage: suspend (String) -> RequestBody?,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK) {
     override val type = ChannelType.FACEBOOK
 
+    override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
+
+    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
+
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
         ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)
-
-    /**
-     * Chưa gọi API số liệu thật (#46). Báo chưa hỗ trợ thay vì trả số của Fake, để F7 (#47) không lưu
-     * số liệu giả cho bài thật.
-     */
-    override suspend fun fetchMetrics(remotePostId: String): PostMetrics =
-        throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
-
-    /** Như [fetchMetrics]: chưa gọi API follower thật (#46). */
-    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
 
     override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
         journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }

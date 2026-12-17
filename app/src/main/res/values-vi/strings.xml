@@ -275,6 +275,41 @@
     <string name="compose_url_error_too_large">Trang quá lớn để đọc (hơn 2 MB).</string>
     <string name="compose_url_error_no_content">Không đọc được nội dung bài. Trang có thể cần đăng nhập hoặc trả phí. Hãy nhập topic bằng tay.</string>
     <string name="compose_url_error_unknown">Không đọc được bài này. Hãy thử lại hoặc nhập topic bằng tay.</string>
+    <!-- Gợi ý topic (Issue #61) -->
+    <string name="compose_suggest_topic">Gợi ý topic</string>
+    <string name="topic_suggestions_title">Gợi ý topic</string>
+    <string name="topic_suggestions_subtitle">Dựa trên bài hiệu quả nhất của bạn và các chủ đề đang xu hướng. Chọn một gợi ý chỉ điền vào ô Topic.</string>
+    <string name="topic_suggestions_loading">Đang tạo gợi ý…</string>
+    <string name="topic_suggestions_cancel">Hủy</string>
+    <string name="topic_suggestions_updated_at">Cập nhật lúc %1$s</string>
+    <string name="topic_suggestions_missing_own_posts">Chưa có số liệu bài của bạn nên gợi ý chỉ dựa trên xu hướng.</string>
+    <string name="topic_suggestions_missing_trends">Không tải được xu hướng nên gợi ý chỉ dựa trên bài của bạn.</string>
+    <string name="topic_suggestions_refresh">Làm mới</string>
+    <string name="topic_suggestions_refresh_failed">Không làm mới được. %1$s Đang hiện các gợi ý trước đó.</string>
+    <string name="topic_suggestions_use">Dùng topic này</string>
+    <string name="topic_suggestions_use_description">Dùng topic: %1$s</string>
+    <string name="topic_suggestions_source_own_post">Bài của bạn · %1$s: %2$s</string>
+    <string name="topic_suggestions_source_trend">Xu hướng · %1$s: %2$s</string>
+    <string name="topic_suggestions_open_post">Mở bài gốc</string>
+    <string name="topic_suggestions_open_link">Mở link</string>
+    <string name="topic_suggestions_open_failed">Không có ứng dụng nào mở được link này.</string>
+    <string name="topic_suggestions_empty_title">Chưa có nguồn để gợi ý</string>
+    <string name="topic_suggestions_empty_body">Hãy đăng vài bài và đồng bộ số liệu, hoặc kiểm tra kết nối để tải được xu hướng, rồi thử lại.</string>
+    <string name="topic_suggestions_retry">Thử lại</string>
+    <string name="topic_suggestions_cancelled">Đã hủy tạo gợi ý.</string>
+    <string name="topic_suggestions_generate">Tạo gợi ý</string>
+    <string name="topic_suggestions_error_no_sources">Không có bài nào có số liệu và cũng không có xu hướng.</string>
+    <string name="topic_suggestions_error_no_network">Không có kết nối mạng. Hãy kết nối Internet rồi thử lại.</string>
+    <string name="topic_suggestions_error_ai_not_configured">Chưa cấu hình AI. Hãy chọn nhà cung cấp và model trong Cài đặt.</string>
+    <string name="topic_suggestions_error_ai_missing_key">Chưa có API key cho nhà cung cấp AI đã chọn. Hãy thêm trong Cài đặt.</string>
+    <string name="topic_suggestions_error_ai_auth">Nhà cung cấp AI từ chối API key. Hãy kiểm tra lại trong Cài đặt.</string>
+    <string name="topic_suggestions_error_ai_budget">Đã chạm trần chi phí AI. Hãy nâng trần trong Cài đặt hoặc thử lại sau.</string>
+    <string name="topic_suggestions_error_ai_rate_limit">Nhà cung cấp AI đang quá tải. Hãy thử lại sau ít phút.</string>
+    <string name="topic_suggestions_error_ai_network">Không kết nối được tới nhà cung cấp AI. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="topic_suggestions_error_ai_blocked">Nhà cung cấp AI đã từ chối yêu cầu này.</string>
+    <string name="topic_suggestions_error_ai_provider">Nhà cung cấp AI đang gặp lỗi. Hãy thử lại sau.</string>
+    <string name="topic_suggestions_error_invalid_response">AI trả kết quả không đúng định dạng. Hãy thử lại.</string>
+    <string name="topic_suggestions_error_unknown">Không tạo được gợi ý. Hãy thử lại.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Chuyên nghiệp</string>

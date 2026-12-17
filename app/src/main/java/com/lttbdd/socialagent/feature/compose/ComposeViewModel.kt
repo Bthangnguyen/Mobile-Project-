@@ -103,6 +103,16 @@ class ComposeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Người dùng chọn một gợi ý topic (Issue #61): chỉ thay nội dung ô Topic, giữ nguyên các trường khác
+     * và không tự gửi tạo bài.
+     */
+    fun onTopicSuggestionSelected(topic: String?) {
+        val cleaned = topic?.trim().orEmpty()
+        if (cleaned.isEmpty() || _uiState.value.isSubmitting) return
+        onTopicChanged(cleaned)
+    }
+
     /** Điền chủ đề/link được chia sẻ từ app khác (Issue #60); không tự động gửi tạo bài. */
     fun onSharedTopicReceived(sharedTopic: String) {
         val cleaned = sharedTopic.trim()

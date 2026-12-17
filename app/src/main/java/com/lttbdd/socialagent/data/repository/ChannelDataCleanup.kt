@@ -51,6 +51,8 @@ class LocalChannelDataCleanup @Inject constructor(
             database.commentDao().deleteByChannel(type)
             database.metricsDao().deleteByChannel(type)
             database.metricsDao().deleteFollowersByChannel(type)
+            // Nhãn chủ đề (#67) suy ra từ bài của kênh, nên xoá cùng số liệu.
+            database.postTopicDao().deleteByChannel(type)
             cleanupDao.deferProtectedPosts(type)
             database.forgetDeletedReceipts(receipts, type)
             database.postDao().deleteByChannel(type)

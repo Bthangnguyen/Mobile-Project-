@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.lttbdd.socialagent.core.ui.components.AppCard xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardAnalyticsGroup"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/component_spacing_small">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/component_spacing_small">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvGroupLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Body"
+                android:textStyle="bold" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvGroupBest"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/component_spacing_small"
+                android:background="@drawable/bg_post_analytics_best"
+                android:paddingHorizontal="@dimen/component_spacing_small"
+                android:paddingVertical="2dp"
+                android:text="@string/post_analytics_best"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Label"
+                android:textColor="@color/brand_on_primary"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvGroupStats"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+            android:textColor="@color/brand_on_surface_variant" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progressGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_xsmall"
+            android:importantForAccessibility="no"
+            android:max="1000"
+            app:trackCornerRadius="4dp"
+            app:trackThickness="8dp" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvGroupNotEnoughData"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_xsmall"
+            android:text="@string/post_analytics_not_enough_data"
+            android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+            android:textColor="@color/brand_on_surface_variant"
+            android:visibility="gone" />
+    </LinearLayout>
+</com.lttbdd.socialagent.core.ui.components.AppCard>

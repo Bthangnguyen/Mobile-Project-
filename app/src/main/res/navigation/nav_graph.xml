@@ -168,4 +168,10 @@
         android:label="@string/post_metrics_title">
         <argument android:name="postId" app:argType="string" />
     </fragment>
+
+    <!-- Phân tích theo chủ đề, định dạng, giờ đăng (F7 — Issue #67), mở từ Dashboard tăng trưởng. -->
+    <fragment
+        android:id="@+id/postAnalyticsFragment"
+        android:name="com.lttbdd.socialagent.feature.analytics.PostAnalyticsFragment"
+        android:label="@string/post_analytics_title" />
 </navigation>

@@ -1,0 +1,192 @@
+package com.lttbdd.socialagent.data.source
+
+import com.lttbdd.socialagent.core.model.SourceArticle
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.nio.charset.Charset
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okio.Buffer
+import okio.BufferedSource
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Tải trang bài viết từ URL người dùng nhập (Issue #58) rồi giao cho [ArticleExtractor] trích nội dung.
+ *
+ * Giới hạn khi tải:
+ * - Tổng thời gian tối đa [totalTimeoutMillis] (mặc định 15 giây), tính cả các lần chuyển hướng.
+ * - Tối đa [MAX_REDIRECTS] lần chuyển hướng; mỗi bước tự xử lý để đếm và chỉ đi tới `http`/`https`.
+ * - Chỉ nhận `text/html`; dừng đọc ngay khi vượt [MAX_BYTES].
+ * - Không gửi cookie ([defaultClient] dùng [CookieJar.NO_COOKIES]) và không chạy JavaScript (Jsoup chỉ parse).
+ *
+ * Không ghi log URL hay nội dung trang. Lỗi luôn là [ArticleFetchException] với mã an toàn;
+ * huỷ coroutine sẽ huỷ request đang chạy.
+ */
+class ArticleFetcher(
+    private val client: OkHttpClient,
+    private val extractor: ArticleExtractor = ArticleExtractor(),
+    /** Kiểm tra máy có mạng để phân biệt "không có mạng" với "không kết nối được trang". */
+    private val isOnline: () -> Boolean = { true },
+    private val totalTimeoutMillis: Long = TIMEOUT_MILLIS,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+
+    /** Tải [url] và trả về bài đã trích. Ném [ArticleFetchException] khi không đọc được. */
+    suspend fun fetch(url: String): SourceArticle {
+        val start = SourceUrl.parse(url) ?: throw ArticleFetchException(ArticleFetchFailure.INVALID_URL)
+        if (!isOnline()) throw ArticleFetchException(ArticleFetchFailure.NO_NETWORK)
+        // Chạy trên dispatcher IO thật nên withTimeout đo theo thời gian thật, kể cả khi gọi từ test.
+        return withContext(ioDispatcher) {
+            val page = try {
+                withTimeout(totalTimeoutMillis) { download(start) }
+            } catch (_: TimeoutCancellationException) {
+                throw ArticleFetchException(ArticleFetchFailure.TIMEOUT)
+            }
+            extractor.extract(page.bytes, page.charset, page.finalUrl)
+        }
+    }
+
+    private suspend fun download(start: HttpUrl): DownloadedPage {
+        var url = start
+        var redirects = 0
+        while (true) {
+            val response = execute(url)
+            try {
+                if (response.isRedirect) {
+                    val next = response.header("Location")?.let { url.resolve(it) }
+                        ?: throw ArticleFetchException(ArticleFetchFailure.HTTP_OTHER, response.code)
+                    if (redirects >= MAX_REDIRECTS) {
+                        throw ArticleFetchException(ArticleFetchFailure.TOO_MANY_REDIRECTS)
+                    }
+                    redirects++
+                    url = next
+                    continue
+                }
+                if (!response.isSuccessful) throw httpFailure(response.code)
+                return readPage(response, url)
+            } finally {
+                response.close()
+            }
+        }
+    }
+
+    private suspend fun readPage(response: Response, url: HttpUrl): DownloadedPage {
+        val body = response.body
+        val type = body.contentType()
+        if (type == null || type.type != "text" || type.subtype != "html") {
+            throw ArticleFetchException(ArticleFetchFailure.NOT_HTML)
+        }
+        if (body.contentLength() > MAX_BYTES) throw ArticleFetchException(ArticleFetchFailure.TOO_LARGE)
+        val bytes = try {
+            readLimited(body.source())
+        } catch (error: IOException) {
+            throw mapIoFailure(error)
+        }
+        return DownloadedPage(finalUrl = url, bytes = bytes, charset = type.charset())
+    }
+
+    /** Đọc từng phần, dừng ngay khi vượt [MAX_BYTES] thay vì tải hết trang. */
+    private suspend fun readLimited(source: BufferedSource): ByteArray {
+        val buffer = Buffer()
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = source.read(buffer, CHUNK_BYTES)
+            if (read == -1L) break
+            if (buffer.size > MAX_BYTES) throw ArticleFetchException(ArticleFetchFailure.TOO_LARGE)
+        }
+        return buffer.readByteArray()
+    }
+
+    private suspend fun execute(url: HttpUrl): Response {
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "text/html")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return try {
+            client.newCall(request).await()
+        } catch (error: IOException) {
+            throw mapIoFailure(error)
+        }
+    }
+
+    private suspend fun mapIoFailure(error: IOException): ArticleFetchException {
+        // Request bị huỷ vì coroutine bị huỷ (kể cả hết giờ của withTimeout): để huỷ lan tiếp.
+        currentCoroutineContext().ensureActive()
+        val failure = when {
+            error is SocketTimeoutException -> ArticleFetchFailure.TIMEOUT
+            // OkHttp báo hết callTimeout bằng InterruptedIOException.
+            error is InterruptedIOException -> ArticleFetchFailure.TIMEOUT
+            !isOnline() -> ArticleFetchFailure.NO_NETWORK
+            else -> ArticleFetchFailure.CONNECTION_FAILED
+        }
+        return ArticleFetchException(failure)
+    }
+
+    private fun httpFailure(code: Int): ArticleFetchException {
+        val failure = when (code) {
+            401, 403 -> ArticleFetchFailure.HTTP_FORBIDDEN
+            404, 410 -> ArticleFetchFailure.HTTP_NOT_FOUND
+            in 500..599 -> ArticleFetchFailure.HTTP_SERVER_ERROR
+            else -> ArticleFetchFailure.HTTP_OTHER
+        }
+        return ArticleFetchException(failure, code)
+    }
+
+    private class DownloadedPage(val finalUrl: HttpUrl, val bytes: ByteArray, val charset: Charset?)
+
+    companion object {
+        const val TIMEOUT_MILLIS = 15_000L
+        const val MAX_REDIRECTS = 5
+        const val MAX_BYTES = 2L * 1024 * 1024
+        private const val CHUNK_BYTES = 8L * 1024
+
+        /** User-Agent chung, không chứa thông tin người dùng hay thiết bị. */
+        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android) SocialAgent/1.0 (article preview)"
+
+        /**
+         * Client dùng cho đọc bài: tự xử lý chuyển hướng, không cookie, không cache, callTimeout 15 giây.
+         * Mỗi bước chuyển hướng cũng bị giới hạn bởi tổng thời gian trong [fetch].
+         */
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .callTimeout(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .cache(null)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+}
+
+/** Chờ kết quả [Call] mà không chặn thread; huỷ coroutine thì huỷ request và đóng response đến muộn. */
+private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(
+        object : Callback {
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resume(response) { _, value, _ -> value.close() }
+            }
+
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e)
+            }
+        },
+    )
+}

@@ -1,0 +1,322 @@
+package com.lttbdd.socialagent.data.source
+
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import okhttp3.CookieJar
+import okhttp3.Interceptor
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/**
+ * Test [ArticleFetcher] bằng Interceptor giả (giống các test HTTP khác của dự án): không gọi mạng thật.
+ * Interceptor trả response ngay trong chuỗi xử lý của OkHttp nên không mở kết nối nào.
+ */
+class ArticleFetcherTest {
+
+    private val html = "text/html; charset=utf-8".toMediaType()
+    private val requests = mutableListOf<Request>()
+
+    private fun client(handler: (Request) -> Response): OkHttpClient =
+        ArticleFetcher.defaultClient().newBuilder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val request = chain.request()
+                    synchronized(requests) { requests += request }
+                    handler(request)
+                },
+            )
+            .build()
+
+    private fun fetcher(
+        isOnline: () -> Boolean = { true },
+        totalTimeoutMillis: Long = ArticleFetcher.TIMEOUT_MILLIS,
+        handler: (Request) -> Response,
+    ) = ArticleFetcher(
+        client = client(handler),
+        isOnline = isOnline,
+        totalTimeoutMillis = totalTimeoutMillis,
+    )
+
+    private fun Request.respond(
+        code: Int = 200,
+        body: ResponseBody = SampleHtml.newsArticle().toResponseBody(html),
+        headers: Map<String, String> = emptyMap(),
+    ): Response = Response.Builder()
+        .request(this)
+        .protocol(Protocol.HTTP_1_1)
+        .code(code)
+        .message("HTTP $code")
+        .apply { headers.forEach { (name, value) -> header(name, value) } }
+        .body(body)
+        .build()
+
+    private fun Request.redirect(location: String, code: Int = 302) =
+        respond(code = code, body = "".toResponseBody(html), headers = mapOf("Location" to location))
+
+    private suspend fun expectFailure(failure: ArticleFetchFailure, block: suspend () -> Unit): ArticleFetchException {
+        try {
+            block()
+        } catch (caught: ArticleFetchException) {
+            assertEquals(failure, caught.failure)
+            return caught
+        }
+        throw AssertionError("Expected ArticleFetchException($failure)")
+    }
+
+    @Test
+    fun `client mặc định - timeout 15 giây, tự xử lý chuyển hướng, không cookie`() {
+        val client = ArticleFetcher.defaultClient()
+        assertEquals(15_000, client.callTimeoutMillis)
+        assertEquals(false, client.followRedirects)
+        assertEquals(false, client.followSslRedirects)
+        assertTrue(client.cookieJar === CookieJar.NO_COOKIES)
+        assertNull(client.cache)
+    }
+
+    @Test
+    fun `đọc thành công - chỉ xin text html, không gửi cookie, trả bài đã trích`() = runTest {
+        val article = fetcher { it.respond() }.fetch("https://www.example.com/bai-viet/ai-agent")
+
+        assertEquals("AI agent đang thay đổi cách làm nội dung", article.title)
+        assertEquals("https://www.example.com/bai-viet/ai-agent", article.url)
+        val request = requests.single()
+        assertEquals("GET", request.method)
+        assertEquals("text/html", request.header("Accept"))
+        assertNull(request.header("Cookie"))
+    }
+
+    @Test
+    fun `URL sai hoặc không phải http https - báo lỗi ngay, không gửi request`() = runTest {
+        val fetcher = fetcher { it.respond() }
+        expectFailure(ArticleFetchFailure.INVALID_URL) { fetcher.fetch("example.com/bai-viet") }
+        expectFailure(ArticleFetchFailure.INVALID_URL) { fetcher.fetch("ftp://example.com/a") }
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `không có mạng - báo lỗi, không gửi request`() = runTest {
+        expectFailure(ArticleFetchFailure.NO_NETWORK) {
+            fetcher(isOnline = { false }) { it.respond() }.fetch("https://example.com/a")
+        }
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `theo tối đa 5 lần chuyển hướng, link nguồn là URL cuối cùng`() = runTest {
+        val fetcher = fetcher { request ->
+            val hop = request.url.queryParameter("hop")?.toInt() ?: 0
+            if (hop < 5) request.redirect("/bai-viet?hop=${hop + 1}") else request.respond(body = noCanonical())
+        }
+
+        val article = fetcher.fetch("http://example.com/bai-viet")
+
+        assertEquals(6, requests.size)
+        assertEquals("http://example.com/bai-viet?hop=5", article.url)
+    }
+
+    @Test
+    fun `chuyển hướng lần thứ 6 thì báo quá nhiều lần chuyển hướng`() = runTest {
+        val fetcher = fetcher { request ->
+            val hop = request.url.queryParameter("hop")?.toInt() ?: 0
+            request.redirect("https://example.com/vong-lap?hop=${hop + 1}", code = 301)
+        }
+        expectFailure(ArticleFetchFailure.TOO_MANY_REDIRECTS) { fetcher.fetch("https://example.com/vong-lap") }
+        assertEquals(6, requests.size)
+    }
+
+    @Test
+    fun `chuyển hướng sang scheme khác http https thì dừng, không đi tiếp`() = runTest {
+        val fetcher = fetcher { it.redirect("file:///data/data/app/secret.html") }
+        val error = expectFailure(ArticleFetchFailure.HTTP_OTHER) { fetcher.fetch("https://example.com/a") }
+        assertEquals(302, error.httpCode)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `lỗi HTTP 403, 404, 5xx và mã khác có thông báo riêng kèm mã`() = runTest {
+        val cases = mapOf(
+            401 to ArticleFetchFailure.HTTP_FORBIDDEN,
+            403 to ArticleFetchFailure.HTTP_FORBIDDEN,
+            404 to ArticleFetchFailure.HTTP_NOT_FOUND,
+            410 to ArticleFetchFailure.HTTP_NOT_FOUND,
+            500 to ArticleFetchFailure.HTTP_SERVER_ERROR,
+            503 to ArticleFetchFailure.HTTP_SERVER_ERROR,
+            429 to ArticleFetchFailure.HTTP_OTHER,
+        )
+        cases.forEach { (code, failure) ->
+            val error = expectFailure(failure) {
+                fetcher { it.respond(code = code, body = "lỗi".toResponseBody(html)) }.fetch("https://example.com/a")
+            }
+            assertEquals(code, error.httpCode)
+        }
+    }
+
+    @Test
+    fun `không phải text html (PDF, JSON, thiếu content type) thì báo không phải trang HTML`() = runTest {
+        listOf<MediaType?>("application/pdf".toMediaType(), "application/json".toMediaType(), null).forEach { type ->
+            expectFailure(ArticleFetchFailure.NOT_HTML) {
+                fetcher { it.respond(body = "%PDF-1.7".toResponseBody(type)) }.fetch("https://example.com/a.pdf")
+            }
+        }
+    }
+
+    @Test
+    fun `Content-Length vượt 2 MB thì báo quá lớn`() = runTest {
+        val body = ByteArray((ArticleFetcher.MAX_BYTES + 1).toInt()).toResponseBody(html)
+        expectFailure(ArticleFetchFailure.TOO_LARGE) {
+            fetcher { it.respond(body = body) }.fetch("https://example.com/a")
+        }
+    }
+
+    @Test
+    fun `không có Content-Length thì dừng đọc ngay khi vượt 2 MB`() = runTest {
+        val source = TrackingSource(totalBytes = 10L * 1024 * 1024)
+        val body = object : ResponseBody() {
+            override fun contentType(): MediaType = html
+            override fun contentLength(): Long = -1L
+            override fun source(): BufferedSource = source.buffered
+        }
+
+        expectFailure(ArticleFetchFailure.TOO_LARGE) {
+            fetcher { it.respond(body = body) }.fetch("https://example.com/a")
+        }
+
+        assertTrue(
+            "Đã đọc ${source.bytesServed} byte",
+            source.bytesServed <= ArticleFetcher.MAX_BYTES + 64 * 1024,
+        )
+    }
+
+    @Test
+    fun `nội dung trích được quá ít thì báo không đọc được nội dung`() = runTest {
+        expectFailure(ArticleFetchFailure.NO_CONTENT) {
+            fetcher { it.respond(body = SampleHtml.paywallPage.toResponseBody(html)) }.fetch("https://example.com/a")
+        }
+    }
+
+    @Test
+    fun `máy chủ không phản hồi kịp thì báo hết thời gian`() = runTest {
+        expectFailure(ArticleFetchFailure.TIMEOUT) {
+            fetcher { throw SocketTimeoutException("timeout") }.fetch("https://example.com/a")
+        }
+    }
+
+    @Test
+    fun `vượt tổng thời gian cho phép thì báo hết thời gian và huỷ request`() = runTest {
+        val cancelled = AtomicBoolean(false)
+        val fetcher = ArticleFetcher(
+            client = ArticleFetcher.defaultClient().newBuilder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        // Chờ tới khi call bị huỷ (tối đa 5 giây) để mô phỏng máy chủ treo.
+                        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                        while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.sleep(10)
+                        cancelled.set(chain.call().isCanceled())
+                        throw IOException("Canceled")
+                    },
+                )
+                .build(),
+            totalTimeoutMillis = 200,
+        )
+
+        expectFailure(ArticleFetchFailure.TIMEOUT) { fetcher.fetch("https://example.com/cham") }
+
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!cancelled.get() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertTrue("Request phải bị huỷ khi hết thời gian", cancelled.get())
+    }
+
+    @Test
+    fun `có mạng nhưng không kết nối được trang khác với mất mạng giữa chừng`() = runTest {
+        expectFailure(ArticleFetchFailure.CONNECTION_FAILED) {
+            fetcher { throw UnknownHostException("khong-ton-tai.example") }.fetch("https://khong-ton-tai.example/a")
+        }
+
+        val online = AtomicBoolean(true)
+        val dropping = fetcher(isOnline = { online.get() }) {
+            online.set(false)
+            throw UnknownHostException("example.com")
+        }
+        expectFailure(ArticleFetchFailure.NO_NETWORK) { dropping.fetch("https://example.com/a") }
+    }
+
+    @Test
+    fun `huỷ coroutine thì huỷ request đang chạy`() = runTest {
+        val started = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+        val fetcher = ArticleFetcher(
+            client = ArticleFetcher.defaultClient().newBuilder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        started.countDown()
+                        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                        while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.sleep(10)
+                        cancelled.set(chain.call().isCanceled())
+                        throw IOException("Canceled")
+                    },
+                )
+                .build(),
+        )
+
+        val job = async(start = CoroutineStart.UNDISPATCHED) { fetcher.fetch("https://example.com/a") }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        job.cancel()
+        try {
+            job.await()
+            fail("Expected cancellation")
+        } catch (_: CancellationException) {
+            // Đúng: huỷ lan tới bên gọi, không bị đổi thành lỗi đọc bài.
+        }
+
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!cancelled.get() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertTrue(cancelled.get())
+    }
+
+    private fun noCanonical() =
+        SampleHtml.newsArticle().replace(Regex("<link rel=\"canonical\"[^>]*>"), "").toResponseBody(html)
+
+    /** Nguồn dữ liệu "vô hạn" đếm số byte đã phát ra, để kiểm tra fetcher dừng đọc sớm. */
+    private class TrackingSource(private val totalBytes: Long) : Source {
+        @Volatile
+        var bytesServed = 0L
+            private set
+        val buffered: BufferedSource by lazy { buffer() }
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            if (bytesServed >= totalBytes) return -1
+            val count = minOf(byteCount, 8L * 1024, totalBytes - bytesServed)
+            sink.write(ByteArray(count.toInt()) { 'a'.code.toByte() })
+            bytesServed += count
+            return count
+        }
+
+        override fun timeout(): Timeout = Timeout.NONE
+
+        override fun close() = Unit
+    }
+}

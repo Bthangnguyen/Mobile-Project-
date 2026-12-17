@@ -253,6 +253,30 @@
     <string name="compose_voice_prompt">Speak your post topic…</string>
     <string name="compose_voice_unavailable">Voice input is not available on this device. Please type your topic using the keyboard.</string>
     <string name="compose_voice_no_match">No speech was recognized. Please try again.</string>
+    <!-- Nhập từ URL (Issue #58) -->
+    <string name="compose_url_import_toggle">Import from URL</string>
+    <string name="compose_url_import_help">Paste a link to an article (blog, news, docs). The agent will write a share post based on it and cite the source.</string>
+    <string name="compose_url_hint">Article link (http/https)</string>
+    <string name="compose_url_read">Read article</string>
+    <string name="compose_url_retry">Try again</string>
+    <string name="compose_url_loading">Reading the article…</string>
+    <string name="compose_url_preview_label">Source preview</string>
+    <string name="compose_url_preview_site">%1$s · %2$s</string>
+    <string name="compose_url_preview_note">Each draft will cite this article. The agent won’t post anything until you approve it.</string>
+    <string name="compose_url_error_invalid">Enter a valid link that starts with http:// or https://</string>
+    <string name="compose_url_error_expired">The saved article preview is no longer available. Tap Read article again.</string>
+    <string name="compose_url_error_no_network">No internet connection. Check your network and try again.</string>
+    <string name="compose_url_error_connection">Couldn’t connect to this site. Check the link and try again.</string>
+    <string name="compose_url_error_timeout">The site took too long to respond (more than 15 seconds). Try again later.</string>
+    <string name="compose_url_error_forbidden">The site refused access (HTTP %1$d). It may require signing in. Please type the topic yourself.</string>
+    <string name="compose_url_error_not_found">Page not found (HTTP %1$d). Check the link.</string>
+    <string name="compose_url_error_server">The site is having problems (HTTP %1$d). Try again later.</string>
+    <string name="compose_url_error_http">The site returned an error (HTTP %1$d).</string>
+    <string name="compose_url_error_redirects">The link redirects too many times (more than 5).</string>
+    <string name="compose_url_error_not_html">This link isn’t a web page (for example, a PDF or an image). Only HTML articles are supported.</string>
+    <string name="compose_url_error_too_large">The page is too large to read (more than 2 MB).</string>
+    <string name="compose_url_error_no_content">Couldn’t read the article content. The page may require signing in or a subscription. Please type the topic yourself.</string>
+    <string name="compose_url_error_unknown">Couldn’t read this article. Try again or type the topic yourself.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Professional</string>

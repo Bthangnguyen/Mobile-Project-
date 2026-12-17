@@ -2,10 +2,20 @@ package com.lttbdd.socialagent.feature.compose
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
+import com.lttbdd.socialagent.core.model.SourceArticle
+import com.lttbdd.socialagent.core.model.TopicBrief
+import com.lttbdd.socialagent.data.source.ArticleFetchException
+import com.lttbdd.socialagent.data.source.ArticleFetchFailure
+import com.lttbdd.socialagent.data.source.SourceArticleRepository
+import com.lttbdd.socialagent.data.source.SourceUrl
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,22 +24,42 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * ViewModel quản lý biểu mẫu nhập topic, validation, khôi phục trạng thái qua [SavedStateHandle]
  * (an toàn khi process death) và đóng gói [com.lttbdd.socialagent.core.model.TopicBrief].
+ *
+ * Nhập từ URL (Issue #58): đọc bài qua [SourceArticleRepository], hiện bản xem trước và điền sẵn Topic bằng tiêu đề.
+ * Nội dung bài không nằm trong UI state, [SavedStateHandle] hay `Bundle` điều hướng: bài được lưu trong repository
+ * theo khoá phiên (để xoay màn hình/khôi phục tiến trình không mất bản xem trước) và theo `brief.id` khi bấm Tiếp tục.
  */
 @HiltViewModel
 class ComposeViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
+    private val sourceArticles: SourceArticleRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ComposeUiState(formState = restoreFormState()))
+    private val _uiState = MutableStateFlow(
+        ComposeUiState(formState = restoreFormState(), urlImport = restoreUrlImportState()),
+    )
     val uiState: StateFlow<ComposeUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<ComposeEvent>(Channel.BUFFERED)
     val events: Flow<ComposeEvent> = _events.receiveAsFlow()
+
+    /** Lượt đọc bài đang chạy; huỷ khi người dùng bấm Huỷ, đổi URL hoặc tắt Nhập từ URL. */
+    private var readJob: Job? = null
+
+    /** Bài đầy đủ của bản xem trước hiện tại. Sau process death được nạp lại từ repository theo khoá phiên. */
+    private var loadedArticle: SourceArticle? = null
+
+    init {
+        if (_uiState.value.urlImport.status is UrlImportStatus.Preview) {
+            viewModelScope.launch { reloadPreviewArticle() }
+        }
+    }
 
     fun onTopicChanged(topic: String) {
         _uiState.update { current ->
@@ -207,13 +237,207 @@ class ComposeViewModel @Inject constructor(
      * Chặn bấm lặp bằng cờ `isSubmitting` cho tới khi người dùng quay lại màn Tạo bài ([onSubmitReady]).
      */
     fun onSubmit() {
-        if (_uiState.value.isSubmitting || !validate()) return
+        val current = _uiState.value
+        if (current.isSubmitting || current.urlImport.isLoading || !validate()) return
 
         val brief = _uiState.value.formState.toTopicBrief()
+        val preview = current.urlImport.status as? UrlImportStatus.Preview
+        if (!current.urlImport.isEnabled || preview == null) {
+            submitBrief(brief)
+            return
+        }
+
+        // Nhập từ URL (#58): lưu bài theo brief.id trước khi điều hướng; Bundle chỉ mang các trường ngắn của brief.
+        _uiState.update { it.copy(isSubmitting = true) }
+        viewModelScope.launch {
+            try {
+                val article = loadedArticle ?: savedStateHandle.get<String>(KEY_SOURCE_KEY)?.let {
+                    sourceArticles.find(it)
+                }
+                if (article == null) {
+                    clearPreview()
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            urlImport = it.urlImport.copy(
+                                status = UrlImportStatus.Idle,
+                                urlError = R.string.compose_url_error_expired,
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+                val briefWithSource = brief.copy(source = article)
+                sourceArticles.save(briefWithSource.id, article)
+                submitBrief(briefWithSource)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        urlImport = it.urlImport.copy(status = UrlImportStatus.Error(ArticleFetchFailure.UNKNOWN)),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun submitBrief(brief: TopicBrief) {
         _uiState.update { current ->
             current.copy(submittedBrief = brief, isSubmitting = true)
         }
         _events.trySend(ComposeEvent.BriefSubmitted(brief, R.string.compose_submit_success))
+    }
+
+    /** Bật/tắt Nhập từ URL. Tắt khi đang đọc bài thì huỷ lượt đọc; bản xem trước được giữ nếu người dùng bật lại. */
+    fun onUrlImportToggled(enabled: Boolean) {
+        val current = _uiState.value
+        if (current.isSubmitting || current.urlImport.isEnabled == enabled) return
+        savedStateHandle[KEY_URL_ENABLED] = enabled
+        if (!enabled && current.urlImport.isLoading) cancelRead()
+        _uiState.update { it.copy(urlImport = it.urlImport.copy(isEnabled = enabled, urlError = null)) }
+    }
+
+    /** Người dùng sửa URL: bỏ lỗi cũ; URL khác với bài đang xem trước thì bỏ bản xem trước (đã cũ). */
+    fun onUrlChanged(url: String) {
+        val current = _uiState.value.urlImport
+        if (url == current.url) return
+        savedStateHandle[KEY_URL] = url
+        val status = current.status
+        val keepPreview = status is UrlImportStatus.Preview && url.trim() == status.requestedUrl
+        if (status is UrlImportStatus.Loading) readJob?.cancel()
+        if (status is UrlImportStatus.Preview && !keepPreview) clearPreview()
+        _uiState.update {
+            it.copy(
+                urlImport = it.urlImport.copy(
+                    url = url,
+                    urlError = null,
+                    status = if (keepPreview) status else UrlImportStatus.Idle,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Bấm Đọc bài (hoặc Thử lại): URL sai định dạng thì báo lỗi ngay và không gửi request.
+     * Đọc được thì hiện bản xem trước và điền sẵn Topic bằng tiêu đề; các trường brief khác giữ nguyên.
+     */
+    fun onReadArticle() {
+        val state = _uiState.value
+        if (state.isSubmitting || state.urlImport.isLoading) return
+        val requestedUrl = state.urlImport.url.trim()
+        if (SourceUrl.parse(requestedUrl) == null) {
+            _uiState.update { it.copy(urlImport = it.urlImport.copy(urlError = R.string.compose_url_error_invalid)) }
+            return
+        }
+
+        clearPreview()
+        _uiState.update {
+            it.copy(urlImport = it.urlImport.copy(urlError = null, status = UrlImportStatus.Loading))
+        }
+        readJob = viewModelScope.launch {
+            try {
+                val article = sourceArticles.read(requestedUrl)
+                val key = UUID.randomUUID().toString()
+                sourceArticles.save(key, article)
+                showPreview(key, requestedUrl, article)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: ArticleFetchException) {
+                showReadError(UrlImportStatus.Error(error.failure, error.httpCode))
+            } catch (_: Exception) {
+                showReadError(UrlImportStatus.Error(ArticleFetchFailure.UNKNOWN))
+            }
+        }
+    }
+
+    /** Huỷ lượt đọc bài đang chạy (dừng cả request mạng). URL vẫn giữ nguyên để đọc lại. */
+    fun onCancelReadArticle() {
+        if (!_uiState.value.urlImport.isLoading) return
+        cancelRead()
+    }
+
+    private fun cancelRead() {
+        readJob?.cancel()
+        readJob = null
+        _uiState.update { it.copy(urlImport = it.urlImport.copy(status = UrlImportStatus.Idle)) }
+    }
+
+    private fun showReadError(error: UrlImportStatus.Error) {
+        _uiState.update { it.copy(urlImport = it.urlImport.copy(status = error)) }
+    }
+
+    private fun showPreview(key: String, requestedUrl: String, article: SourceArticle) {
+        val preview = UrlImportStatus.Preview(
+            requestedUrl = requestedUrl,
+            sourceUrl = article.url,
+            title = article.title,
+            siteName = article.siteName,
+            excerpt = SourcePreviewExcerpt.of(article.text),
+        )
+        loadedArticle = article
+        savedStateHandle[KEY_SOURCE_KEY] = key
+        savedStateHandle[KEY_PREVIEW_REQUESTED_URL] = preview.requestedUrl
+        savedStateHandle[KEY_PREVIEW_SOURCE_URL] = preview.sourceUrl
+        savedStateHandle[KEY_PREVIEW_TITLE] = preview.title
+        savedStateHandle[KEY_PREVIEW_SITE] = preview.siteName
+        savedStateHandle[KEY_PREVIEW_EXCERPT] = preview.excerpt
+        _uiState.update { current ->
+            current.copy(
+                formState = prefillTopic(current.formState, preview.title, requestedUrl) ?: current.formState,
+                urlImport = current.urlImport.copy(status = preview),
+            )
+        }
+    }
+
+    /**
+     * Điền Topic bằng tiêu đề bài khi Topic còn trống, đang là tiêu đề đã điền tự động lần trước, hoặc chỉ là link
+     * được chia sẻ (#60). Topic người dùng tự gõ được giữ nguyên. Trả về `null` nếu không đổi.
+     */
+    private fun prefillTopic(form: TopicFormState, title: String, requestedUrl: String): TopicFormState? {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return null
+        val topic = form.topic.trim()
+        val autoFilled = savedStateHandle.get<String>(KEY_AUTO_TOPIC)
+        val replaceable = topic.isEmpty() || topic == autoFilled || topic.contains(requestedUrl)
+        if (!replaceable || topic == cleanTitle) return null
+        savedStateHandle[KEY_TOPIC] = cleanTitle
+        savedStateHandle[KEY_AUTO_TOPIC] = cleanTitle
+        return updateValidity(form.copy(topic = cleanTitle, topicError = null))
+    }
+
+    /** Sau process death: nạp lại bài đầy đủ từ repository; cache đã bị dọn thì bỏ bản xem trước và nhờ đọc lại. */
+    private suspend fun reloadPreviewArticle() {
+        val key = savedStateHandle.get<String>(KEY_SOURCE_KEY) ?: return
+        val article = try {
+            sourceArticles.find(key)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        // Người dùng đã đọc bài khác trong lúc chờ thì bỏ kết quả này.
+        if (savedStateHandle.get<String>(KEY_SOURCE_KEY) != key) return
+        if (article != null) {
+            loadedArticle = article
+            return
+        }
+        clearPreview()
+        _uiState.update { current ->
+            if (current.urlImport.status !is UrlImportStatus.Preview) return@update current
+            current.copy(
+                urlImport = current.urlImport.copy(
+                    status = UrlImportStatus.Idle,
+                    urlError = R.string.compose_url_error_expired,
+                ),
+            )
+        }
+    }
+
+    private fun clearPreview() {
+        loadedArticle = null
+        PREVIEW_KEYS.forEach { savedStateHandle.remove<String>(it) }
     }
 
     /** Cho phép gửi lại khi màn Tạo bài hiển thị lại (ví dụ sau khi người dùng bấm Quay lại). */
@@ -247,6 +471,27 @@ class ComposeViewModel @Inject constructor(
         )
     }
 
+    private fun restoreUrlImportState(): UrlImportUiState {
+        val preview = savedStateHandle.get<String>(KEY_SOURCE_KEY)?.let {
+            val requestedUrl = savedStateHandle.get<String>(KEY_PREVIEW_REQUESTED_URL)
+            val sourceUrl = savedStateHandle.get<String>(KEY_PREVIEW_SOURCE_URL)
+            val title = savedStateHandle.get<String>(KEY_PREVIEW_TITLE)
+            if (requestedUrl == null || sourceUrl == null || title == null) return@let null
+            UrlImportStatus.Preview(
+                requestedUrl = requestedUrl,
+                sourceUrl = sourceUrl,
+                title = title,
+                siteName = savedStateHandle.get<String>(KEY_PREVIEW_SITE).orEmpty(),
+                excerpt = savedStateHandle.get<String>(KEY_PREVIEW_EXCERPT).orEmpty(),
+            )
+        }
+        return UrlImportUiState(
+            isEnabled = savedStateHandle.get<Boolean>(KEY_URL_ENABLED) ?: false,
+            url = savedStateHandle.get<String>(KEY_URL).orEmpty(),
+            status = preview ?: UrlImportStatus.Idle,
+        )
+    }
+
     private fun updateValidity(state: TopicFormState): TopicFormState {
         val valid = TopicFormValidator.isFormValid(
             topic = state.topic,
@@ -265,5 +510,25 @@ class ComposeViewModel @Inject constructor(
         const val KEY_TONE = "compose_tone"
         const val KEY_LANGUAGE = "compose_language"
         const val KEY_CHANNELS = "compose_channels"
+
+        // Nhập từ URL (#58): chỉ lưu chuỗi ngắn; nội dung bài nằm trong repository theo KEY_SOURCE_KEY.
+        const val KEY_URL_ENABLED = "compose_url_enabled"
+        const val KEY_URL = "compose_url"
+        const val KEY_AUTO_TOPIC = "compose_url_auto_topic"
+        const val KEY_SOURCE_KEY = "compose_source_key"
+        const val KEY_PREVIEW_REQUESTED_URL = "compose_source_requested_url"
+        const val KEY_PREVIEW_SOURCE_URL = "compose_source_url"
+        const val KEY_PREVIEW_TITLE = "compose_source_title"
+        const val KEY_PREVIEW_SITE = "compose_source_site"
+        const val KEY_PREVIEW_EXCERPT = "compose_source_excerpt"
+
+        val PREVIEW_KEYS = listOf(
+            KEY_SOURCE_KEY,
+            KEY_PREVIEW_REQUESTED_URL,
+            KEY_PREVIEW_SOURCE_URL,
+            KEY_PREVIEW_TITLE,
+            KEY_PREVIEW_SITE,
+            KEY_PREVIEW_EXCERPT,
+        )
     }
 }

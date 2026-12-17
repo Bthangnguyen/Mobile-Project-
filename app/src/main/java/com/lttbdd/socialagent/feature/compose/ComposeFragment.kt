@@ -7,6 +7,7 @@ import android.speech.RecognizerIntent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.widget.doAfterTextChanged
@@ -140,6 +141,29 @@ class ComposeFragment : Fragment() {
         binding.btnContinue.setOnClickListener {
             viewModel.onSubmit()
         }
+
+        setupUrlImportListeners()
+    }
+
+    /** Nhập từ URL (Issue #58): bật/tắt, nhập link, Đọc bài, Huỷ, Thử lại. */
+    private fun setupUrlImportListeners() {
+        binding.switchUrlImport.setOnCheckedChangeListener { _, isChecked ->
+            viewModel.onUrlImportToggled(isChecked)
+        }
+        binding.etSourceUrl.doAfterTextChanged {
+            viewModel.onUrlChanged(it?.toString().orEmpty())
+        }
+        binding.etSourceUrl.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO) {
+                viewModel.onReadArticle()
+                true
+            } else {
+                false
+            }
+        }
+        binding.btnReadArticle.setOnClickListener { viewModel.onReadArticle() }
+        binding.btnCancelReadArticle.setOnClickListener { viewModel.onCancelReadArticle() }
+        binding.btnRetryReadArticle.setOnClickListener { viewModel.onReadArticle() }
     }
 
     /** Mở giao diện nhận dạng giọng nói hệ thống theo ngôn ngữ đang chọn trên biểu mẫu (Issue #57). */
@@ -248,9 +272,57 @@ class ComposeFragment : Fragment() {
             binding.rgLanguage.check(targetRadioId)
         }
 
+        renderUrlImport(state)
+
         // Cập nhật nút Tiếp tục
-        binding.btnContinue.isEnabled = form.isFormValid && !state.isSubmitting
+        binding.btnContinue.isEnabled = form.isFormValid && !state.isSubmitting && !state.urlImport.isLoading
         binding.btnContinue.setText(R.string.action_continue)
+    }
+
+    private fun renderUrlImport(state: ComposeUiState) {
+        val urlImport = state.urlImport
+        if (binding.switchUrlImport.isChecked != urlImport.isEnabled) {
+            binding.switchUrlImport.isChecked = urlImport.isEnabled
+        }
+        binding.switchUrlImport.isEnabled = !state.isSubmitting
+        binding.layoutUrlImport.visibility = if (urlImport.isEnabled) View.VISIBLE else View.GONE
+
+        if (binding.etSourceUrl.text?.toString() != urlImport.url) {
+            binding.etSourceUrl.setText(urlImport.url)
+            binding.etSourceUrl.setSelection(urlImport.url.length)
+        }
+        binding.layoutSourceUrl.error = urlImport.urlError?.let { getString(it) }
+
+        val status = urlImport.status
+        val isLoading = status is UrlImportStatus.Loading
+        binding.btnReadArticle.isEnabled = !isLoading && !state.isSubmitting
+        binding.btnCancelReadArticle.visibility = if (isLoading) View.VISIBLE else View.GONE
+        binding.layoutReadArticleLoading.visibility = if (isLoading) View.VISIBLE else View.GONE
+
+        if (status is UrlImportStatus.Preview) {
+            binding.cardSourcePreview.visibility = View.VISIBLE
+            binding.tvSourceTitle.text = status.title
+            binding.tvSourceSite.text = getString(R.string.compose_url_preview_site, status.siteName, status.sourceUrl)
+            binding.tvSourceExcerpt.text = status.excerpt
+            binding.tvSourceExcerpt.visibility = if (status.excerpt.isEmpty()) View.GONE else View.VISIBLE
+        } else {
+            binding.cardSourcePreview.visibility = View.GONE
+        }
+
+        if (status is UrlImportStatus.Error) {
+            binding.layoutReadArticleError.visibility = View.VISIBLE
+            binding.tvReadArticleError.text = errorMessage(status)
+            binding.btnRetryReadArticle.isEnabled = !state.isSubmitting
+        } else {
+            binding.layoutReadArticleError.visibility = View.GONE
+        }
+    }
+
+    private fun errorMessage(error: UrlImportStatus.Error): String {
+        val messageRes = UrlImportErrorMessages.messageRes(error.failure)
+        if (!UrlImportErrorMessages.showsHttpCode(error.failure)) return getString(messageRes)
+        val code = error.httpCode ?: return getString(R.string.compose_url_error_unknown)
+        return getString(messageRes, code)
     }
 
     override fun onDestroyView() {

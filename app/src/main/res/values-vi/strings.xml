@@ -251,6 +251,30 @@
     <string name="compose_voice_prompt">Hãy nói chủ đề bài viết của bạn…</string>
     <string name="compose_voice_unavailable">Thiết bị này chưa hỗ trợ nhập bằng giọng nói. Vui lòng nhập chủ đề bằng bàn phím.</string>
     <string name="compose_voice_no_match">Không nhận dạng được giọng nói. Vui lòng thử lại.</string>
+    <!-- Nhập từ URL (Issue #58) -->
+    <string name="compose_url_import_toggle">Nhập từ URL</string>
+    <string name="compose_url_import_help">Dán link một bài viết (blog, báo, tài liệu). Agent sẽ viết bài chia sẻ dựa trên bài đó và ghi nguồn.</string>
+    <string name="compose_url_hint">Link bài viết (http/https)</string>
+    <string name="compose_url_read">Đọc bài</string>
+    <string name="compose_url_retry">Thử lại</string>
+    <string name="compose_url_loading">Đang đọc bài…</string>
+    <string name="compose_url_preview_label">Xem trước bài nguồn</string>
+    <string name="compose_url_preview_site">%1$s · %2$s</string>
+    <string name="compose_url_preview_note">Mỗi bản nháp sẽ ghi nguồn bài này. Agent không đăng gì khi bạn chưa duyệt.</string>
+    <string name="compose_url_error_invalid">Nhập link hợp lệ bắt đầu bằng http:// hoặc https://</string>
+    <string name="compose_url_error_expired">Bản xem trước bài nguồn không còn. Hãy bấm Đọc bài lại.</string>
+    <string name="compose_url_error_no_network">Không có kết nối mạng. Kiểm tra mạng rồi thử lại.</string>
+    <string name="compose_url_error_connection">Không kết nối được tới trang. Kiểm tra lại link rồi thử lại.</string>
+    <string name="compose_url_error_timeout">Trang phản hồi quá lâu (hơn 15 giây). Hãy thử lại sau.</string>
+    <string name="compose_url_error_forbidden">Trang từ chối truy cập (HTTP %1$d), có thể cần đăng nhập. Hãy nhập topic bằng tay.</string>
+    <string name="compose_url_error_not_found">Không tìm thấy trang (HTTP %1$d). Kiểm tra lại link.</string>
+    <string name="compose_url_error_server">Máy chủ của trang đang gặp lỗi (HTTP %1$d). Hãy thử lại sau.</string>
+    <string name="compose_url_error_http">Trang trả về lỗi (HTTP %1$d).</string>
+    <string name="compose_url_error_redirects">Link chuyển hướng quá nhiều lần (hơn 5 lần).</string>
+    <string name="compose_url_error_not_html">Link này không phải trang web (ví dụ PDF hoặc ảnh). Chỉ hỗ trợ bài viết dạng HTML.</string>
+    <string name="compose_url_error_too_large">Trang quá lớn để đọc (hơn 2 MB).</string>
+    <string name="compose_url_error_no_content">Không đọc được nội dung bài. Trang có thể cần đăng nhập hoặc trả phí. Hãy nhập topic bằng tay.</string>
+    <string name="compose_url_error_unknown">Không đọc được bài này. Hãy thử lại hoặc nhập topic bằng tay.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Chuyên nghiệp</string>

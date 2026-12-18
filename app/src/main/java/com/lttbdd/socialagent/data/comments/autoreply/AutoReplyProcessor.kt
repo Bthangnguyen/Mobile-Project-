@@ -29,13 +29,17 @@ class AutoReplyProcessor(
     private val store: AutoReplyStore,
     private val transport: AutoReplyTransport,
     private val policy: AutoReplyPolicy,
+    private val isDemoMode: suspend () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun run() {
+        // Không xử lý, giữ chỗ hay gửi phản hồi thật khi đang bật chế độ Demo.
+        if (isDemoMode()) return
         val configs = store.configs().first().filter { it.enabled }
         if (configs.isEmpty()) return
         val faqs = store.faqs().first()
         for (comment in transport.newComments()) {
+            if (isDemoMode()) return
             if (configs.none { it.channel == comment.channel }) continue
             val accountId = try {
                 transport.accountId(comment)
@@ -78,6 +82,8 @@ class AutoReplyProcessor(
             stage = AutoReplyReason.API_ERROR
             val sent = transport.send(comment, config.accountId, reply) {
                 // Callback chạy sau khi gateway đã khóa đúng account/token và kiểm tra quyền thật.
+                // Kiểm tra lại chế độ Demo ngay trước khi gửi để tránh bật Demo giữa chừng vẫn gửi thật.
+                if (isDemoMode()) throw AutoReplyBlocked(AutoReplyReason.DISABLED)
                 val current = transport.find(comment.channel, comment.id)
                 if (current != comment || current.status != CommentStatus.NEW) throw AutoReplyBlocked(AutoReplyReason.CHANGED)
                 if (!store.beginSend(config, comment)) throw AutoReplyBlocked(AutoReplyReason.DISABLED)

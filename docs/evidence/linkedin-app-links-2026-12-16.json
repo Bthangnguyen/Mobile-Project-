@@ -1,0 +1,142 @@
+{
+  "recorded_on": "2026-12-16",
+  "timezone": "Asia/Bangkok",
+  "scope": "User-provided acceptance evidence for one shared debug APK on one Emulator, plus public HTTP observations. Not acceptance for later source, physical Android, all team devices or release.",
+  "android_patch_target": {
+    "repository": "dhminh678/22",
+    "branch": "feature/90-linkedin-app-links",
+    "base_sha": "2a981b26b9e272708433febe773fd180a2c2aeba",
+    "includes_upstream_main_sha": "06c4e27d473f1cbf21e5ad0c7fd47b62a4056690"
+  },
+  "android_apk": {
+    "builder": "Đặng Hồng Minh",
+    "strategy": "one shared signed debug APK",
+    "source_sha": "766588c730b2c8632dbe3c99c81fd444f88aa08b",
+    "filename": "social-agent-90-766588c730b2-debug.apk",
+    "file_sha256": "7AEB2642C92AAF8E815910ECFB2ACF69071F4862526214B37BD2743F3A29C15E",
+    "certificate_sha256": "AA:7C:6B:5D:C2:24:C4:60:6C:0D:19:7B:30:0E:1F:E8:41:3C:05:DD:50:4B:A7:B6:9F:B1:AD:3F:2C:95:25:D9",
+    "signing_scheme": "v2",
+    "certificate_type": "Android Debug",
+    "provenance": "APK filename/hash/source and apksigner output supplied by user; agent did not receive or hash the APK bytes",
+    "internal_download_url": null,
+    "all_team_devices_verified": false
+  },
+  "android_ci": {
+    "head_sha": "766588c730b2c8632dbe3c99c81fd444f88aa08b",
+    "run_url": "https://github.com/Bthangnguyen/Mobile-Project-/actions/runs/49465343655",
+    "conclusion": "success",
+    "provenance": "GitHub Actions API read during preparation",
+    "applies_to_patch_or_new_head": false
+  },
+  "render": {
+    "repository": "dhminh678/social-agent-linkedin-bff",
+    "configured_branch": "feature/90-linkedin-app-links",
+    "live_sha": "9c0097dbe64cd5154bb98024215ebc7bbb7564a0",
+    "deployed_at": "2026-12-16T12:51:45+07:00",
+    "status": "Live",
+    "screenshot": "linkedin-app-links/render-live-2026-12-16.webp",
+    "screenshot_observations": [
+      "Deploy succeeded | Live",
+      "Source prefix 9c0097d",
+      "Dec 16, 2026 at 12:51:45 PM GMT+7"
+    ],
+    "full_sha_and_branch_provenance": "user report; source prefix matches supplied screenshot and fetched Git commit",
+    "app_redirect_uri": "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback",
+    "effective_uri_provenance": "user confirmation; no Environment screenshot or agent dashboard access",
+    "operator_name": null,
+    "merged_into_bff_main": false
+  },
+  "device": {
+    "kind": "Emulator",
+    "serial": "emulator-5554",
+    "model": "sdk_gphone64_x86_64",
+    "android_release": "17",
+    "sdk_int": 37,
+    "provenance": "user-provided adb transcript",
+    "transcript": "linkedin-app-links/adb-emulator-2026-12-16.txt",
+    "certificate_sha256": "AA:7C:6B:5D:C2:24:C4:60:6C:0D:19:7B:30:0E:1F:E8:41:3C:05:DD:50:4B:A7:B6:9F:B1:AD:3F:2C:95:25:D9",
+    "domain": "social-agent-linkedin-bff.onrender.com",
+    "domain_verification": "verified",
+    "agent_executed_adb": false
+  },
+  "oauth_after_deployment": {
+    "result": "PASS",
+    "provenance": "user explicitly reports result under results after deployment",
+    "exact_test_time": null,
+    "video_or_account_screenshot": null,
+    "agent_performed_oauth": false,
+    "applies_to_bff_sha": "9c0097dbe64cd5154bb98024215ebc7bbb7564a0",
+    "applies_to_android_apk_sha": "766588c730b2c8632dbe3c99c81fd444f88aa08b"
+  },
+  "public_http_observations": [
+    {
+      "url": "https://social-agent-linkedin-bff.onrender.com/healthz",
+      "observed_at_utc": "2026-12-16T11:29:52.468133+00:00",
+      "http_status": 200,
+      "response_date": "Wed, 16 Dec 2026 11:29:52 GMT",
+      "headers": {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "text": "ok"
+    },
+    {
+      "url": "https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json",
+      "observed_at_utc": "2026-12-16T11:29:52.463867+00:00",
+      "http_status": 200,
+      "response_date": "Wed, 16 Dec 2026 11:29:52 GMT",
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "json": [
+        {
+          "relation": [
+            "delegate_permission/common.handle_all_urls"
+          ],
+          "target": {
+            "namespace": "android_app",
+            "package_name": "com.lttbdd.socialagent",
+            "sha256_cert_fingerprints": [
+              "AA:7C:6B:5D:C2:24:C4:60:6C:0D:19:7B:30:0E:1F:E8:41:3C:05:DD:50:4B:A7:B6:9F:B1:AD:3F:2C:95:25:D9"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "url": "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback",
+      "observed_at_utc": "2026-12-16T11:29:52.480845+00:00",
+      "http_status": 200,
+      "response_date": "Wed, 16 Dec 2026 11:29:52 GMT",
+      "headers": {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "static_fallback_html": true
+    }
+  ],
+  "remaining": {
+    "physical_android": "NOT RUN",
+    "old_scheme_fixture": "NOT RUN",
+    "release_or_play_signing": "NOT VERIFIED",
+    "new_android_head_ci": "NOT VERIFIED",
+    "apk_distribution_and_other_devices": "NOT VERIFIED"
+  },
+  "issue_reference": "Refs #90",
+  "all_issue_acceptance_criteria_met": false,
+  "merge_approval": "not asserted; human reviewers decide based on evidence and branch checks",
+  "notes": [
+    "Public endpoints do not independently prove Render Live SHA/env.",
+    "User-provided APK hash is not an agent hash of received APK bytes.",
+    "BFF 9c0097d uses query; no fragment change is asserted as deployed.",
+    "Exact OAuth time and separate Environment/account screenshots were not provided.",
+    "No production configuration, secret, PR or remote branch was changed while preparing this patch."
+  ]
+}

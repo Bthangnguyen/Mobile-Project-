@@ -64,8 +64,12 @@ class SocialPostReconciliationApiTest {
         put("data", buildJsonArray { rows.forEach { add(it) } })
         if (next != null) putJsonObject("paging") { put("next", next) }
     }
-    private fun liPost(id: String = "urn:li:share:42", image: String? = null) = buildJsonObject {
-        put("id", id); put("commentary", draft().text); put("createdAt", now - 1_000)
+    private fun liPost(
+        id: String = "urn:li:share:42",
+        image: String? = null,
+        commentary: String = draft().text,
+    ) = buildJsonObject {
+        put("id", id); put("commentary", commentary); put("createdAt", now - 1_000)
         put("author", "urn:li:person:member"); put("lifecycleState", "PUBLISHED")
         if (image != null) putJsonObject("content") { putJsonObject("media") { put("id", image) } }
     }
@@ -236,6 +240,69 @@ class SocialPostReconciliationApiTest {
     @Test fun linkedinWriteScopeDoesNotGrantReadAccess() = runTest {
         val f = Fixture(ChannelType.LINKEDIN); f.token = f.token.copy(scope = "openid profile w_member_social")
         unavailable("permission_denied", f.find()); assertTrue(f.requests.isEmpty())
+    }
+
+    @Test fun linkedinFeedScopesNeverSubstituteForPostsReadPermission() = runTest {
+        for (scopes in listOf(
+            "r_member_social_feed",
+            "openid profile w_member_social r_member_social_feed w_member_social_feed",
+            "r_member_postAnalytics",
+        )) {
+            val f = Fixture(ChannelType.LINKEDIN)
+            f.token = f.token.copy(scope = scopes)
+            unavailable("permission_denied", f.find())
+            assertTrue(f.requests.isEmpty())
+        }
+    }
+
+    @Test fun linkedinFindsHashtagsReturnedAsLittleTextTemplates() = runTest {
+        val f = Fixture(ChannelType.LINKEDIN)
+        f.respond(li(liPost(commentary = """Học Kotlin {hashtag|\#|Android} {hashtag|\#|Tiếng\_Việt}""")))
+
+        assertTrue(f.find(draft(ChannelType.LINKEDIN).copy(text = "Học Kotlin #Android #Tiếng_Việt")) is ReconcileResult.Found)
+    }
+
+    @Test fun linkedinFindsLiteralHashWithoutTurningItIntoAHashtag() = runTest {
+        val f = Fixture(ChannelType.LINKEDIN)
+        f.respond(li(liPost(commentary = """C\# \#1 url\#anchor & \#""")))
+
+        assertTrue(f.find(draft(ChannelType.LINKEDIN).copy(text = "C# #1 url#anchor & #")) is ReconcileResult.Found)
+    }
+
+    @Test fun linkedinFindsAllEscapedLittleTextReservedCharacters() = runTest {
+        val f = Fixture(ChannelType.LINKEDIN)
+        f.respond(li(liPost(commentary = """\|\{\}\@\[\]\(\)\<\>\#\\\*\_\~""")))
+
+        assertTrue(f.find(draft(ChannelType.LINKEDIN).copy(text = """|{}@[]()<>#\*_~""")) is ReconcileResult.Found)
+    }
+
+    @Test fun linkedinLiteralTemplateCannotMatchARealHashtag() = runTest {
+        val f = Fixture(ChannelType.LINKEDIN)
+        f.respond(li(liPost(commentary = """{hashtag|\#|Android}""")))
+
+        assertEquals(
+            ReconcileResult.NotFound,
+            f.find(draft(ChannelType.LINKEDIN).copy(text = """{hashtag|\#|Android}""")),
+        )
+    }
+
+    @Test fun linkedinFormattedCommentaryStillRequiresThePersistedImage() = runTest {
+        val value = draft(ChannelType.LINKEDIN).copy(text = "Ảnh #Android", imageUri = "content://image")
+        val commentary = """Ảnh {hashtag|\#|Android}"""
+        val f = Fixture(ChannelType.LINKEDIN)
+        f.respond(li(liPost(image = "urn:li:image:known", commentary = commentary)))
+        assertTrue(f.find(value, "urn:li:image:known") is ReconcileResult.Found)
+        val g = Fixture(ChannelType.LINKEDIN)
+        g.respond(li(liPost(image = "urn:li:image:other", commentary = commentary)))
+        assertEquals(ReconcileResult.NotFound, g.find(value, "urn:li:image:known"))
+    }
+
+    @Test fun linkedinFormattedPendingPostStaysManualInsteadOfNotFound() = runTest {
+        val f = Fixture(ChannelType.LINKEDIN)
+        val item = liPost(commentary = """Học {hashtag|\#|Android}""")
+        f.respond(li(JsonObject(item + ("lifecycleState" to kotlinx.serialization.json.JsonPrimitive("PUBLISH_REQUESTED")))))
+
+        unavailable("pending_publication", f.find(draft(ChannelType.LINKEDIN).copy(text = "Học #Android")))
     }
 
     @Test fun linkedinImageMustMatchPersistedUrnAndFacebookImageStaysManual() = runTest {

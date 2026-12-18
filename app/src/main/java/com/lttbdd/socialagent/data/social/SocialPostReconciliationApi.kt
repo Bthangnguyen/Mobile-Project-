@@ -146,6 +146,8 @@ internal class SocialPostReconciliationApi(
             ChannelType.FACEBOOK -> token.isFacebookProfile == false &&
                 scopes.containsAll(setOf("pages_read_engagement", "pages_read_user_content")) &&
                 (token.pageTasks == null || token.pageTasks.any { it in setOf("CREATE_CONTENT", "MODERATE", "MANAGE") })
+            // Posts API cần quyền riêng; social_feed/analytics và w_member_social không thay thế.
+            // OAuth mặc định chưa xin quyền này: giữ chờ xác nhận thủ công, xem docs/post-reconciliation.md.
             ChannelType.LINKEDIN -> "r_member_social" in scopes
         }
         if (!allowed) stop("permission_denied")
@@ -194,7 +196,10 @@ internal class SocialPostReconciliationApi(
         if (created !in since..until) return null
         val state = item["lifecycleState"].value() ?: stop("invalid_response")
         val actualAuthor = item["author"].value() ?: stop("invalid_response")
-        if (actualAuthor != author || normalized(item["commentary"].value().orEmpty()) != normalized(draft.text)) return null
+        // GET trả Little Text Format: so với đúng nội dung đã POST, không format lại response.
+        if (actualAuthor != author ||
+            normalized(item["commentary"].value().orEmpty()) != normalized(formatLinkedInCommentary(draft.text))
+        ) return null
         if (state != "PUBLISHED") stop("pending_publication")
         val content = if (item.containsKey("content")) item["content"] as? JsonObject ?: stop("invalid_response") else null
         if (draft.imageUri != null) {

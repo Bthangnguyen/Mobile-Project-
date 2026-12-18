@@ -12,8 +12,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -710,6 +714,78 @@ class SocialPublishClientsTest {
             is com.lttbdd.socialagent.core.model.ReconcileResult.Found)
         assertEquals(listOf("POST", "GET"), fixture.requests.map { it.method })
         assertEquals("urn:li:person:member", fixture.requests.last().url.queryParameter("author"))
+    }
+
+    @Test
+    fun linkedInTimeoutReconcilesTheExactCommentarySentByTheRealClient() = runBlocking {
+        members = listOf("member" to OAuthToken("test-member", null, "w_member_social r_member_social"))
+        for (text in listOf(
+            "Học Kotlin #Android",
+            "#Tiếng_Việt #Kotlin",
+            "C# #1 url#anchor & #",
+            """|{}@[]()<>#\*_~""",
+        )) {
+            var sentCommentary: String? = null
+            val fixture = FakeHttp { request ->
+                if (request.method == "POST") {
+                    sentCommentary = Json.parseToJsonElement(request.bodyText())
+                        .jsonObject.getValue("commentary").jsonPrimitive.content
+                    Reply(failure = SocketTimeoutException())
+                } else {
+                    val item = buildJsonObject {
+                        put("id", "urn:li:share:7")
+                        put("author", "urn:li:person:member")
+                        put("commentary", requireNotNull(sentCommentary))
+                        put("createdAt", System.currentTimeMillis() - 1_000)
+                        put("lifecycleState", "PUBLISHED")
+                    }
+                    Reply(body = buildJsonObject {
+                        put("elements", buildJsonArray { add(item) })
+                        putJsonObject("paging") {
+                            put("start", 0)
+                            put("count", 25)
+                            put("links", buildJsonArray {})
+                        }
+                    }.toString())
+                }
+            }
+            val client = linkedIn(fixture)
+            val value = draft(client.type).copy(text = text)
+            val key = client.requirePublishKey()
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is SocketTimeoutException)
+
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Found(
+                    "urn:li:share:7", "https://www.linkedin.com/feed/update/urn:li:share:7/",
+                ),
+                client.forPublishKey(key).findPublishedPost(value, 0),
+            )
+            // Biên nhận UNKNOWN vẫn chặn POST trực tiếp; hàng đợi xử lý Found để lưu bài đã đăng.
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is IOException)
+            assertEquals(listOf("POST", "GET"), fixture.requests.map { it.method })
+        }
+    }
+
+    @Test
+    fun linkedInUnknownPostWithoutPostsReadScopeRemainsManualWithoutAnotherPost() = runBlocking {
+        for (scopes in listOf(
+            "openid profile w_member_social",
+            "openid profile w_member_social r_member_social_feed w_member_social_feed",
+        )) {
+            members = listOf("member" to OAuthToken("test-member", null, scopes))
+            val fixture = FakeHttp(failure = SocketTimeoutException())
+            val client = linkedIn(fixture)
+            val value = draft(client.type)
+            val key = client.requirePublishKey()
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is SocketTimeoutException)
+
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("permission_denied"),
+                client.forPublishKey(key).findPublishedPost(value, 0),
+            )
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is IOException)
+            assertEquals(listOf("POST"), fixture.requests.map { it.method })
+        }
     }
 
     private fun facebook(fixture: FakeHttp) =

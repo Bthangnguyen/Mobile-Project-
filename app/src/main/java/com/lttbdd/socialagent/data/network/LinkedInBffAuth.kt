@@ -21,7 +21,7 @@ object LinkedInBffAuth {
     const val SCOPE = "openid profile w_member_social"
 
     /** Địa chỉ BFF chuyển hướng trình duyệt về app; phải trùng `APP_REDIRECT_URI` ở máy chủ và intent-filter trong Manifest. */
-    const val APP_REDIRECT_URI = "com.lttbdd.socialagent://oauth/linkedin/callback"
+    const val APP_REDIRECT_URI = "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback"
 
     private const val START_PATH = "/auth/linkedin/start"
     private const val CALLBACK_PATH = "/auth/linkedin/callback"

@@ -123,6 +123,7 @@ object TopicSuggestionPrompt {
  * Kiểm tra JSON do AI trả về. Chỉ giữ gợi ý:
  * - có `topic` và `reason` là chuỗi khác rỗng (được gọn về một dòng, cắt độ dài);
  * - có `source_id` trỏ tới đúng một bài hoặc một mục xu hướng trong dữ liệu đã gửi;
+ * - nguồn đó có link mở được ([safeHttpUrl]), để người dùng luôn bấm được Mở bài gốc / Mở link;
  * - không trùng `source_id` hay trùng topic (không phân biệt hoa/thường) với gợi ý đứng trước.
  * Không còn gợi ý hợp lệ nào, hoặc không đọc được JSON: ném [SuggestionException]
  * ([SuggestionFailure.INVALID_RESPONSE]).
@@ -149,7 +150,11 @@ object TopicSuggestionParser {
             val reason = RssTrendParser.clean(item.string("reason"), MAX_REASON_CHARS) ?: continue
             val sourceId = item.string("source_id")?.trim().orEmpty()
             if (sourceId.isEmpty() || sourceId in usedIds) continue
-            val source = postsById[sourceId]?.toSource() ?: trendsById[sourceId]?.toSource() ?: continue
+            val source = when (sourceId) {
+                in postsById -> postsById.getValue(sourceId).toSource()
+                in trendsById -> trendsById.getValue(sourceId).toSource()
+                else -> null
+            } ?: continue
             if (!usedTopics.add(topic.lowercase())) continue
             usedIds += sourceId
             results += TopicSuggestion(topic = topic, reason = reason, source = source)
@@ -173,9 +178,15 @@ object TopicSuggestionParser {
     private fun JsonObject.string(key: String): String? =
         (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
-    private fun TopPost.toSource() = SuggestionSource.OwnPost(channel = channel, excerpt = excerpt, url = url)
+    /** null khi bài không có link mở được: gợi ý dựa trên nó bị bỏ. */
+    private fun TopPost.toSource(): SuggestionSource? = safeHttpUrl(url)?.let { link ->
+        SuggestionSource.OwnPost(channel = channel, remotePostId = remotePostId, excerpt = excerpt, url = link)
+    }
 
-    private fun TrendItem.toSource() = SuggestionSource.Trend(title = title, sourceName = sourceName, link = link)
+    /** null khi mục xu hướng không có link mở được: gợi ý dựa trên nó bị bỏ. */
+    private fun TrendItem.toSource(): SuggestionSource? = safeHttpUrl(link)?.let { openable ->
+        SuggestionSource.Trend(title = title, sourceName = sourceName, link = openable)
+    }
 
     private fun invalid() = SuggestionException(SuggestionFailure.INVALID_RESPONSE)
 }

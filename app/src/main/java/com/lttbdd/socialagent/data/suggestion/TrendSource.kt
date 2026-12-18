@@ -115,11 +115,16 @@ class RssTrendSource(
         /** User-Agent chung, không chứa thông tin người dùng hay thiết bị. */
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android) SocialAgent/1.0 (trends)"
 
-        /** Không cookie, không cache, tổng thời gian tối đa 10 giây. */
+        /**
+         * Không cookie, không cache, tổng thời gian tối đa 10 giây. Không theo redirect đổi giao thức
+         * (`https` → `http`), để feed `https` không bị hạ xuống kết nối không mã hoá nếu sau này đổi nguồn
+         * trong [TrendFeeds]; redirect như vậy trả mã 3xx và được báo là [TrendFetchFailure.HTTP].
+         */
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .callTimeout(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
             .cookieJar(CookieJar.NO_COOKIES)
             .cache(null)
+            .followSslRedirects(false)
             .build()
     }
 }

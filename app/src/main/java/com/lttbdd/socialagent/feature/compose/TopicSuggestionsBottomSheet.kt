@@ -159,9 +159,9 @@ class TopicSuggestionsBottomSheet : BottomSheetDialogFragment() {
             )
         }
         item.tvSuggestionSource.text = sourceText
-        item.btnOpenSuggestionSource.isVisible = link != null
+        // Tầng dữ liệu chỉ giữ gợi ý có nguồn mở được, nên nút mở nguồn luôn hiện.
         item.btnOpenSuggestionSource.setText(openLabel)
-        if (link != null) item.btnOpenSuggestionSource.setOnClickListener { openLink(link) }
+        item.btnOpenSuggestionSource.setOnClickListener { openLink(link) }
 
         item.btnUseSuggestion.contentDescription =
             getString(R.string.topic_suggestions_use_description, suggestion.topic)

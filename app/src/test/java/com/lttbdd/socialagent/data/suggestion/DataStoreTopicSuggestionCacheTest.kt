@@ -50,8 +50,16 @@ class DataStoreTopicSuggestionCacheTest {
     fun `saved set is read back with both source kinds`() = runBlocking {
         val set = TopicSuggestionSet(
             suggestions = listOf(
-                TopicSuggestion("A", "r1", SuggestionSource.OwnPost(ChannelType.LINKEDIN, "Bài", "https://in.com/1")),
-                TopicSuggestion("B", "r2", SuggestionSource.Trend("Xu hướng", "Google Trends (VN)", null)),
+                TopicSuggestion(
+                    "A",
+                    "r1",
+                    SuggestionSource.OwnPost(ChannelType.LINKEDIN, "urn:li:share:1", "Bài", "https://in.com/1"),
+                ),
+                TopicSuggestion(
+                    "B",
+                    "r2",
+                    SuggestionSource.Trend("Xu hướng", "Google Trends (VN)", "https://news.example.com/1"),
+                ),
             ),
             createdAtMillis = 123L,
             language = ContentLanguage.VI,
@@ -71,6 +79,15 @@ class DataStoreTopicSuggestionCacheTest {
         cache.save(newer)
 
         assertEquals(newer, cache.load())
+    }
+
+    @Test
+    fun `clear removes the saved set`() = runBlocking {
+        cache.save(TopicSuggestionSet(emptyList(), 1L, ContentLanguage.VI))
+
+        cache.clear()
+
+        assertNull(cache.load())
     }
 
     @Test

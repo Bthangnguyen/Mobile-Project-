@@ -5,9 +5,11 @@ import com.lttbdd.socialagent.core.model.ContentLanguage
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -103,6 +105,31 @@ class RssTrendSourceTest {
         respond(body = "<rss>" + " ".repeat((RssTrendSource.MAX_BYTES + 10).toInt()) + "</rss>")
 
         assertFailure(TrendFetchFailure.TOO_LARGE)
+    }
+
+    @Test
+    fun `default client refuses redirects that switch between https and http`() {
+        val client = RssTrendSource.defaultClient()
+
+        assertFalse(client.followSslRedirects)
+        assertTrue(client.cookieJar === CookieJar.NO_COOKIES)
+        assertNull(client.cache)
+    }
+
+    @Test
+    fun `redirect that is not followed is reported as an http failure`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "http://example.invalid/rss").build())
+        val noRedirects = RssTrendSource(
+            client = OkHttpClient.Builder().followRedirects(false).build(),
+            feedFor = { TrendFeed(server.url("/trending/rss").toString(), "Test") },
+        )
+
+        try {
+            noRedirects.fetch(ContentLanguage.VI)
+            fail("Expected TrendFetchException")
+        } catch (error: TrendFetchException) {
+            assertEquals(TrendFetchFailure.HTTP, error.failure)
+        }
     }
 
     @Test

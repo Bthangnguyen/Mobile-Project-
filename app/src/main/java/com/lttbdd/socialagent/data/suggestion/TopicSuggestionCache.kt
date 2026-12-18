@@ -20,6 +20,9 @@ interface TopicSuggestionCache {
     suspend fun load(): TopicSuggestionSet?
 
     suspend fun save(set: TopicSuggestionSet)
+
+    /** Xoá lượt đã lưu (ví dụ khi mọi gợi ý trong đó dựa trên bài đã bị xoá khỏi máy). */
+    suspend fun clear()
 }
 
 private val lastSetKey = stringPreferencesKey("last_topic_suggestions")
@@ -31,7 +34,9 @@ private val Context.topicSuggestionDataStore: DataStore<Preferences> by preferen
 
 /**
  * Lưu JSON của [TopicSuggestionSet] trong DataStore Preferences (không cần bảng Room mới).
- * Chỉ chứa topic, lý do, trích đoạn bài đã đăng công khai và link nguồn: không có key, token hay prompt.
+ * Chỉ chứa topic, lý do, trích đoạn bài đã đăng công khai, id bài và link nguồn: không có key, token hay prompt.
+ * Gợi ý dựa trên bài đã bị xoá khỏi Room (ngắt kết nối kênh…) được [DefaultTopicSuggestionRepository.cached]
+ * lọc bỏ và ghi đè khỏi cache.
  */
 class DataStoreTopicSuggestionCache internal constructor(
     private val dataStore: DataStore<Preferences>,
@@ -55,6 +60,10 @@ class DataStoreTopicSuggestionCache internal constructor(
     override suspend fun save(set: TopicSuggestionSet) {
         val encoded = json.encodeToString(TopicSuggestionSet.serializer(), set)
         dataStore.edit { it[lastSetKey] = encoded }
+    }
+
+    override suspend fun clear() {
+        dataStore.edit { it.remove(lastSetKey) }
     }
 
     private companion object {

@@ -15,9 +15,16 @@ import org.junit.Test
 /** Điều phối nguồn, AI và cache của gợi ý topic (#61). Mọi phụ thuộc đều giả. */
 class DefaultTopicSuggestionRepositoryTest {
 
-    private val post = TopPost("p1", ChannelType.FACEBOOK, "Bài hay", null, 1, 0, 0, null)
-    private val trend = TrendItem("t1", "Xu hướng", null, null, "Src")
-    private val suggestion = TopicSuggestion("Topic", "Lý do", SuggestionSource.Trend("Xu hướng", "Src", null))
+    private val post = TopPost("p1", ChannelType.FACEBOOK, "fb_1", "Bài hay", "https://fb.com/1", 1, 0, 0, null)
+    private val trend = TrendItem("t1", "Xu hướng", null, "https://news.example.com/1", "Src")
+    private val suggestion = TopicSuggestion(
+        "Topic",
+        "Lý do",
+        SuggestionSource.Trend("Xu hướng", "Src", "https://news.example.com/1"),
+    )
+
+    private val facebookPost = ownPost("Từ Facebook", ChannelType.FACEBOOK, "fb_1")
+    private val linkedInPost = ownPost("Từ LinkedIn", ChannelType.LINKEDIN, "urn:li:share:2")
 
     private val posts = FakeTopPosts(listOf(post))
     private val trends = FakeTrends(listOf(trend))
@@ -127,6 +134,84 @@ class DefaultTopicSuggestionRepositoryTest {
         assertNull(repository.cached())
     }
 
+    @Test
+    fun `cached set keeps own posts that are still on the device`() = runBlocking {
+        val stored = TopicSuggestionSet(listOf(facebookPost, linkedInPost, suggestion), 1L, ContentLanguage.VI)
+        cache.saved = stored
+        posts.keys = setOf(
+            OwnPostKey(ChannelType.FACEBOOK, "fb_1"),
+            OwnPostKey(ChannelType.LINKEDIN, "urn:li:share:2"),
+        )
+
+        assertSame(stored, repository.cached())
+        assertEquals(0, cache.writes)
+    }
+
+    @Test
+    fun `cached set drops posts removed from the device and rewrites the cache`() = runBlocking {
+        // Ngắt kết nối Facebook: ChannelDataCleanup đã xoá bài Facebook khỏi Room.
+        cache.saved = TopicSuggestionSet(
+            listOf(facebookPost, linkedInPost, suggestion),
+            1L,
+            ContentLanguage.VI,
+            setOf(MissingSource.TRENDS),
+        )
+        posts.keys = setOf(OwnPostKey(ChannelType.LINKEDIN, "urn:li:share:2"))
+
+        val expected = TopicSuggestionSet(
+            listOf(linkedInPost, suggestion),
+            1L,
+            ContentLanguage.VI,
+            setOf(MissingSource.TRENDS),
+        )
+        assertEquals(expected, repository.cached())
+        assertEquals("Cache không còn bài của kênh đã ngắt kết nối", expected, cache.saved)
+    }
+
+    @Test
+    fun `cached set with only removed posts is cleared`() = runBlocking {
+        cache.saved = TopicSuggestionSet(listOf(facebookPost), 1L, ContentLanguage.VI)
+        posts.keys = emptySet()
+
+        assertNull(repository.cached())
+        assertNull(cache.saved)
+        assertEquals(1, cache.clears)
+    }
+
+    @Test
+    fun `posts with the same id on another channel are not mixed up`() = runBlocking {
+        cache.saved = TopicSuggestionSet(listOf(facebookPost), 1L, ContentLanguage.VI)
+        posts.keys = setOf(OwnPostKey(ChannelType.LINKEDIN, "fb_1"))
+
+        assertNull(repository.cached())
+    }
+
+    @Test
+    fun `when posts cannot be read own post suggestions are hidden but the cache is kept`() = runBlocking {
+        val stored = TopicSuggestionSet(listOf(facebookPost, suggestion), 1L, ContentLanguage.VI)
+        cache.saved = stored
+        posts.keysError = IllegalStateException("db")
+
+        assertEquals(listOf(suggestion), repository.cached()?.suggestions)
+        assertSame(stored, cache.saved)
+        assertEquals(0, cache.writes)
+    }
+
+    @Test
+    fun `trend only cache does not read posts`() = runBlocking {
+        val stored = TopicSuggestionSet(listOf(suggestion), 1L, ContentLanguage.VI)
+        cache.saved = stored
+        posts.keysError = IllegalStateException("không được đọc")
+
+        assertSame(stored, repository.cached())
+    }
+
+    private fun ownPost(topic: String, channel: ChannelType, remoteId: String) = TopicSuggestion(
+        topic,
+        "Lý do",
+        SuggestionSource.OwnPost(channel, remoteId, "Bài $topic", "https://example.com/$remoteId"),
+    )
+
     private suspend fun assertFailure(expected: SuggestionFailure) {
         try {
             repository.generate(ContentLanguage.VI)
@@ -138,7 +223,10 @@ class DefaultTopicSuggestionRepositoryTest {
 
     private class FakeTopPosts(var result: List<TopPost>) : TopPostsSource {
         var error: Exception? = null
+        var keys: Set<OwnPostKey> = emptySet()
+        var keysError: Exception? = null
         override suspend fun topPosts(): List<TopPost> = error?.let { throw it } ?: result
+        override suspend fun publishedPostKeys(): Set<OwnPostKey> = keysError?.let { throw it } ?: keys
     }
 
     private class FakeTrends(var result: List<TrendItem>) : TrendSource {
@@ -170,10 +258,19 @@ class DefaultTopicSuggestionRepositoryTest {
     private class FakeCache : TopicSuggestionCache {
         var saved: TopicSuggestionSet? = null
         var failing = false
+        var writes = 0
+        var clears = 0
         override suspend fun load(): TopicSuggestionSet? = if (failing) error("disk") else saved
         override suspend fun save(set: TopicSuggestionSet) {
             if (failing) error("disk")
+            writes++
             saved = set
+        }
+
+        override suspend fun clear() {
+            if (failing) error("disk")
+            clears++
+            saved = null
         }
     }
 }

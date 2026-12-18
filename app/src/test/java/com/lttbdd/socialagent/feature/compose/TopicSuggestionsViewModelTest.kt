@@ -197,7 +197,9 @@ class TopicSuggestionsViewModelTest {
     }
 
     private fun set(createdAt: Long, topic: String) = TopicSuggestionSet(
-        suggestions = listOf(TopicSuggestion(topic, "Lý do", SuggestionSource.Trend("X", "Src", null))),
+        suggestions = listOf(
+            TopicSuggestion(topic, "Lý do", SuggestionSource.Trend("X", "Src", "https://news.example.com/x")),
+        ),
         createdAtMillis = createdAt,
         language = ContentLanguage.VI,
     )

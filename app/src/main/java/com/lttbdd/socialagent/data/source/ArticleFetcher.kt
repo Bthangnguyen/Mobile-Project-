@@ -33,6 +33,9 @@ import kotlin.coroutines.resumeWithException
  * - Tối đa [MAX_REDIRECTS] lần chuyển hướng; mỗi bước tự xử lý để đếm và chỉ đi tới `http`/`https`.
  * - Chỉ nhận `text/html`; dừng đọc ngay khi vượt [MAX_BYTES].
  * - Không gửi cookie ([defaultClient] dùng [CookieJar.NO_COOKIES]) và không chạy JavaScript (Jsoup chỉ parse).
+ * - Chống SSRF: chỉ tải từ địa chỉ công khai. Host của URL đầu vào và của **mỗi** bước chuyển hướng được kiểm tra
+ *   bằng [PublicAddressPolicy] trước khi gửi request; [defaultClient] dùng [PublicOnlyDns] để kiểm tra mọi IP
+ *   sau khi phân giải DNS (chặn tên miền công khai trỏ về IP nội bộ). Vi phạm báo [ArticleFetchFailure.BLOCKED_ADDRESS].
  *
  * Không ghi log URL hay nội dung trang. Lỗi luôn là [ArticleFetchException] với mã an toàn;
  * huỷ coroutine sẽ huỷ request đang chạy.
@@ -49,9 +52,10 @@ class ArticleFetcher(
     /** Tải [url] và trả về bài đã trích. Ném [ArticleFetchException] khi không đọc được. */
     suspend fun fetch(url: String): SourceArticle {
         val start = SourceUrl.parse(url) ?: throw ArticleFetchException(ArticleFetchFailure.INVALID_URL)
-        if (!isOnline()) throw ArticleFetchException(ArticleFetchFailure.NO_NETWORK)
         // Chạy trên dispatcher IO thật nên withTimeout đo theo thời gian thật, kể cả khi gọi từ test.
         return withContext(ioDispatcher) {
+            requirePublicHost(start)
+            if (!isOnline()) throw ArticleFetchException(ArticleFetchFailure.NO_NETWORK)
             val page = try {
                 withTimeout(totalTimeoutMillis) { download(start) }
             } catch (_: TimeoutCancellationException) {
@@ -68,11 +72,15 @@ class ArticleFetcher(
             val response = execute(url)
             try {
                 if (response.isRedirect) {
+                    // Đích phải là http/https (resolve trả null với scheme khác) và không nhúng userinfo.
                     val next = response.header("Location")?.let { url.resolve(it) }
+                        ?.takeIf(SourceUrl::isAcceptable)
                         ?: throw ArticleFetchException(ArticleFetchFailure.HTTP_OTHER, response.code)
                     if (redirects >= MAX_REDIRECTS) {
                         throw ArticleFetchException(ArticleFetchFailure.TOO_MANY_REDIRECTS)
                     }
+                    // Trang công khai có thể chuyển hướng sang 127.0.0.1, 192.168.x.x, 169.254.169.254...
+                    requirePublicHost(next)
                     redirects++
                     url = next
                     continue
@@ -126,10 +134,19 @@ class ArticleFetcher(
         }
     }
 
+    /** Host không phải địa chỉ công khai thì dừng trước khi gửi request (OkHttp không gọi [okhttp3.Dns] cho host dạng IP). */
+    private fun requirePublicHost(url: HttpUrl) {
+        if (PublicAddressPolicy.isBlockedHost(url.host)) {
+            throw ArticleFetchException(ArticleFetchFailure.BLOCKED_ADDRESS)
+        }
+    }
+
     private suspend fun mapIoFailure(error: IOException): ArticleFetchException {
         // Request bị huỷ vì coroutine bị huỷ (kể cả hết giờ của withTimeout): để huỷ lan tiếp.
         currentCoroutineContext().ensureActive()
         val failure = when {
+            // PublicOnlyDns chặn vì tên miền phân giải ra IP không công khai.
+            error.isCausedByNonPublicAddress() -> ArticleFetchFailure.BLOCKED_ADDRESS
             error is SocketTimeoutException -> ArticleFetchFailure.TIMEOUT
             // OkHttp báo hết callTimeout bằng InterruptedIOException.
             error is InterruptedIOException -> ArticleFetchFailure.TIMEOUT
@@ -161,7 +178,8 @@ class ArticleFetcher(
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android) SocialAgent/1.0 (article preview)"
 
         /**
-         * Client dùng cho đọc bài: tự xử lý chuyển hướng, không cookie, không cache, callTimeout 15 giây.
+         * Client dùng cho đọc bài: tự xử lý chuyển hướng, không cookie, không cache, callTimeout 15 giây,
+         * chỉ kết nối tới IP công khai ([PublicOnlyDns]).
          * Mỗi bước chuyển hướng cũng bị giới hạn bởi tổng thời gian trong [fetch].
          */
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
@@ -171,9 +189,16 @@ class ArticleFetcher(
             .cookieJar(CookieJar.NO_COOKIES)
             .cache(null)
             .retryOnConnectionFailure(false)
+            .dns(PublicOnlyDns())
             .build()
     }
 }
+
+private const val MAX_CAUSE_DEPTH = 8
+
+/** Lỗi do [PublicOnlyDns] chặn, kể cả khi OkHttp bọc lại trong exception khác. */
+private fun Throwable.isCausedByNonPublicAddress(): Boolean =
+    generateSequence(this) { it.cause }.take(MAX_CAUSE_DEPTH).any { it is NonPublicAddressException }
 
 /** Chờ kết quả [Call] mà không chặn thread; huỷ coroutine thì huỷ request và đóng response đến muộn. */
 private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->

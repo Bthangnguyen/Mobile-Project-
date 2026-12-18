@@ -1,16 +1,20 @@
 package com.lttbdd.socialagent.data.source
 
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import okhttp3.CookieJar
+import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -95,6 +99,78 @@ class ArticleFetcherTest {
         assertEquals(false, client.followSslRedirects)
         assertTrue(client.cookieJar === CookieJar.NO_COOKIES)
         assertNull(client.cache)
+        assertTrue("Phải kiểm tra IP sau khi phân giải DNS", client.dns is PublicOnlyDns)
+    }
+
+    @Test
+    fun `link tới localhost, mạng LAN, link-local, metadata đám mây bị chặn, không gửi request`() = runTest {
+        val fetcher = fetcher { it.respond() }
+        listOf(
+            "http://localhost:8080/admin",
+            "http://127.0.0.1/",
+            "http://2130706433/",
+            "http://127.1/",
+            "http://10.0.0.5/",
+            "http://172.16.0.10/",
+            "http://192.168.1.1/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://100.64.0.1/",
+            "http://0.0.0.0/",
+            "http://[::1]/",
+            "http://[fd00::1]/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://printer.local/",
+        ).forEach { url ->
+            val error = runCatching { fetcher.fetch(url) }.exceptionOrNull()
+            assertEquals(url, ArticleFetchFailure.BLOCKED_ADDRESS, (error as? ArticleFetchException)?.failure)
+        }
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `trang công khai chuyển hướng sang địa chỉ nội bộ thì dừng, không đi tiếp`() = runTest {
+        listOf(
+            "http://127.0.0.1:8080/admin",
+            "http://192.168.1.1/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[::1]/",
+            "http://router.local/",
+        ).forEach { target ->
+            requests.clear()
+            val fetcher = fetcher { it.redirect(target) }
+            val error = runCatching { fetcher.fetch("https://example.com/a") }.exceptionOrNull()
+            assertEquals(target, ArticleFetchFailure.BLOCKED_ADDRESS, (error as? ArticleFetchException)?.failure)
+            assertEquals(target, 1, requests.size)
+        }
+    }
+
+    @Test
+    fun `chuyển hướng tới link nhúng tên đăng nhập mật khẩu thì dừng`() = runTest {
+        val fetcher = fetcher { it.redirect("https://user:secret@example.com/b") }
+        val error = expectFailure(ArticleFetchFailure.HTTP_OTHER) { fetcher.fetch("https://example.com/a") }
+        assertEquals(302, error.httpCode)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `tên miền công khai phân giải ra IP nội bộ thì bị chặn trước khi mở kết nối`() = runTest {
+        val lookups = AtomicInteger(0)
+        val rebinding = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                lookups.incrementAndGet()
+                return listOf(InetAddress.getByAddress(hostname, byteArrayOf(127, 0, 0, 1)))
+            }
+        }
+        // Không dùng Interceptor giả: đi đúng đường OkHttp thật tới bước phân giải DNS rồi dừng, không mở socket.
+        val client = ArticleFetcher.defaultClient().newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(PublicOnlyDns(rebinding))
+            .build()
+
+        expectFailure(ArticleFetchFailure.BLOCKED_ADDRESS) {
+            ArticleFetcher(client).fetch("https://rebind.example.com/bai-viet")
+        }
+        assertEquals(1, lookups.get())
     }
 
     @Test

@@ -41,6 +41,21 @@ class SourceUrlTest {
     }
 
     @Test
+    fun `từ chối link nhúng tên đăng nhập hoặc mật khẩu`() {
+        listOf(
+            "https://user:pass@example.com/a",
+            "https://user@example.com/a",
+            "https://:secret@example.com/a",
+        ).forEach { input -> assertNull(input, SourceUrl.parse(input)) }
+    }
+
+    @Test
+    fun `isAcceptable - chỉ nhận URL có host và không có userinfo`() {
+        assertEquals(true, SourceUrl.isAcceptable("https://example.com/a".toHttpUrl()))
+        assertEquals(false, SourceUrl.isAcceptable("https://user:pass@example.com/a".toHttpUrl()))
+    }
+
+    @Test
     fun `withoutFragment bỏ phần neo nhưng giữ query`() {
         val url = "https://example.com/a?b=1#phan-2".toHttpUrl()
         assertEquals("https://example.com/a?b=1", SourceUrl.withoutFragment(url).toString())

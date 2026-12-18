@@ -273,6 +273,7 @@
     <string name="compose_url_error_server">The site is having problems (HTTP %1$d). Try again later.</string>
     <string name="compose_url_error_http">The site returned an error (HTTP %1$d).</string>
     <string name="compose_url_error_redirects">The link redirects too many times (more than 5).</string>
+    <string name="compose_url_error_blocked_address">This link points to a local or private network address. Only public web pages can be read.</string>
     <string name="compose_url_error_not_html">This link isn’t a web page (for example, a PDF or an image). Only HTML articles are supported.</string>
     <string name="compose_url_error_too_large">The page is too large to read (more than 2 MB).</string>
     <string name="compose_url_error_no_content">Couldn’t read the article content. The page may require signing in or a subscription. Please type the topic yourself.</string>

@@ -271,6 +271,7 @@
     <string name="compose_url_error_server">Máy chủ của trang đang gặp lỗi (HTTP %1$d). Hãy thử lại sau.</string>
     <string name="compose_url_error_http">Trang trả về lỗi (HTTP %1$d).</string>
     <string name="compose_url_error_redirects">Link chuyển hướng quá nhiều lần (hơn 5 lần).</string>
+    <string name="compose_url_error_blocked_address">Link trỏ tới địa chỉ nội bộ hoặc mạng riêng. Chỉ đọc được trang web công khai.</string>
     <string name="compose_url_error_not_html">Link này không phải trang web (ví dụ PDF hoặc ảnh). Chỉ hỗ trợ bài viết dạng HTML.</string>
     <string name="compose_url_error_too_large">Trang quá lớn để đọc (hơn 2 MB).</string>
     <string name="compose_url_error_no_content">Không đọc được nội dung bài. Trang có thể cần đăng nhập hoặc trả phí. Hãy nhập topic bằng tay.</string>

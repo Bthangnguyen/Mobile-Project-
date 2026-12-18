@@ -14,4 +14,8 @@
     <dimen name="icon_size">24dp</dimen>
     <dimen name="icon_size_large">32dp</dimen>
     <dimen name="divider_thickness">1dp</dimen>
+
+    <!-- Nhập từ ảnh (Issue #59) -->
+    <dimen name="image_input_preview_size">96dp</dimen>
+    <dimen name="image_input_remove_size">36dp</dimen>
 </resources>

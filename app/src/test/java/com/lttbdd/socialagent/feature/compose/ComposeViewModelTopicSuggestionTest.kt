@@ -3,6 +3,7 @@ package com.lttbdd.socialagent.feature.compose
 import androidx.lifecycle.SavedStateHandle
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
+import com.lttbdd.socialagent.data.imageinput.FakeImageImportRepository
 import com.lttbdd.socialagent.data.source.FakeSourceArticleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,7 +33,7 @@ class ComposeViewModelTopicSuggestionTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         savedStateHandle = SavedStateHandle()
-        viewModel = ComposeViewModel(savedStateHandle, FakeSourceArticleRepository())
+        viewModel = ComposeViewModel(savedStateHandle, FakeSourceArticleRepository(), FakeImageImportRepository())
     }
 
     @After

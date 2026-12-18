@@ -190,6 +190,238 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Nhập từ ảnh (Issue #59): chọn/chụp tối đa 5 ảnh, AI đọc chữ, người dùng sửa phần trích -->
+        <com.lttbdd.socialagent.core.ui.components.StyledSwitch
+            android:id="@+id/switchImageImport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_small"
+            android:text="@string/compose_image_import_toggle" />
+
+        <LinearLayout
+            android:id="@+id/layoutImageImport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvImageImportHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_xsmall"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                    android:id="@+id/btnPickImages"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/compose_image_pick_cd"
+                    android:text="@string/compose_image_pick" />
+
+                <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                    android:id="@+id/btnTakePhoto"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/component_spacing_small"
+                    android:contentDescription="@string/compose_image_take_cd"
+                    android:text="@string/compose_image_take" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvImageCount"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/component_spacing_small"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:id="@+id/scrollImagePreviews"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/containerImagePreviews"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:id="@+id/layoutImageProcessing"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.lttbdd.socialagent.core.ui.components.AppProgressIndicator
+                    android:id="@+id/progressImageProcessing"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvImageProcessing"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_xsmall"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/compose_image_processing"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+            </LinearLayout>
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvImageImportMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                android:textColor="@color/brand_error"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                    android:id="@+id/btnReadImages"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/compose_image_read_cd"
+                    android:text="@string/compose_image_read" />
+
+                <com.lttbdd.socialagent.core.ui.components.TextButton
+                    android:id="@+id/btnCancelReadImages"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/component_spacing_small"
+                    android:contentDescription="@string/compose_image_cancel_cd"
+                    android:text="@string/action_cancel"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/layoutReadImagesLoading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.lttbdd.socialagent.core.ui.components.AppProgressIndicator
+                    android:id="@+id/progressReadImages"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvReadImagesLoading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_xsmall"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/compose_image_reading"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/layoutReadImagesError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvReadImagesError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                    android:textColor="@color/brand_error" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.lttbdd.socialagent.core.ui.components.TextButton
+                        android:id="@+id/btnRetryReadImages"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/compose_image_retry_cd"
+                        android:text="@string/compose_image_retry" />
+
+                    <com.lttbdd.socialagent.core.ui.components.TextButton
+                        android:id="@+id/btnOpenModelSelection"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/compose_image_open_models_cd"
+                        android:text="@string/compose_image_open_models"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/layoutImageNotes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_small"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvImageNotesInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+                <com.lttbdd.socialagent.core.ui.components.AppTextField
+                    android:id="@+id/layoutImageNotesField"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_xsmall"
+                    android:hint="@string/compose_image_notes_hint"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="@integer/compose_image_notes_max_length"
+                    app:errorEnabled="true">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etImageNotes"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="top|start"
+                        android:inputType="textCapSentences|textMultiLine"
+                        android:maxLength="@integer/compose_image_notes_max_length"
+                        android:minLines="4" />
+                </com.lttbdd.socialagent.core.ui.components.AppTextField>
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvImageNotesNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/compose_image_notes_note"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- Topic Field -->
         <com.lttbdd.socialagent.core.ui.components.AppTextField
             android:id="@+id/layoutTopic"

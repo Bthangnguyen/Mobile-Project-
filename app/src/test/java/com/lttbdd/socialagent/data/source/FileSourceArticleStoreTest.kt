@@ -1,5 +1,7 @@
 package com.lttbdd.socialagent.data.source
 
+import com.lttbdd.socialagent.core.model.SourceArticle
+import com.lttbdd.socialagent.core.model.SourceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -82,5 +84,42 @@ class FileSourceArticleStoreTest {
         store.put("brief-1", article)
 
         assertEquals(article, store.get("brief-1"))
+    }
+
+    @Test
+    fun `lưu và đọc lại nội dung trích từ ảnh với loại và số ảnh (#59)`() = runTest {
+        val notes = SourceArticle(
+            url = "",
+            title = "Kế hoạch quý 4",
+            siteName = "",
+            text = "Kế hoạch quý 4\n• Mở thêm hai cửa hàng",
+            kind = SourceKind.IMAGE_NOTES,
+            imageCount = 3,
+        )
+        store().put("brief-anh", notes)
+
+        assertEquals(notes, store().get("brief-anh"))
+    }
+
+    @Test
+    fun `file cũ của #58 không có loại vẫn đọc được là bài web`() = runTest {
+        File(temp.root, "brief-cu.json").writeText(
+            """{"url":"https://example.com/a","title":"Bài A","siteName":"Example","text":"Nội dung"}""",
+        )
+
+        val article = store().get("brief-cu")!!
+
+        assertEquals(SourceKind.WEB_ARTICLE, article.kind)
+        assertEquals(0, article.imageCount)
+    }
+
+    @Test
+    fun `file có loại lạ bị bỏ, không làm hỏng màn hình`() = runTest {
+        File(temp.root, "brief-la.json").writeText(
+            """{"url":"","title":"T","siteName":"","text":"x","kind":"VIDEO"}""",
+        )
+
+        assertNull(store().get("brief-la"))
+        assertFalse(File(temp.root, "brief-la.json").exists())
     }
 }

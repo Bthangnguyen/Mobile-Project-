@@ -20,6 +20,10 @@
         <action
             android:id="@+id/action_compose_to_agent_progress"
             app:destination="@id/agentProgressFragment" />
+        <!-- Nhập từ ảnh (#59): model đang chọn không đọc được ảnh thì mở màn chọn model (F8). -->
+        <action
+            android:id="@+id/action_compose_to_model_selection"
+            app:destination="@id/modelSelectionFragment" />
     </fragment>
 
     <!-- Tiến độ từng bước và stream nội dung của AI Agent (C, F2 — Issue #29). -->

@@ -45,6 +45,8 @@ data class ComposeUiState(
     val isSubmitting: Boolean = false,
     /** Trạng thái Nhập từ URL (Issue #58). */
     val urlImport: UrlImportUiState = UrlImportUiState(),
+    /** Trạng thái Nhập từ ảnh (Issue #59). */
+    val imageImport: ImageImportUiState = ImageImportUiState(),
 )
 
 /**
@@ -55,4 +57,7 @@ sealed interface ComposeEvent {
         val brief: TopicBrief,
         @param:StringRes val messageRes: Int,
     ) : ComposeEvent
+
+    /** Mở camera hệ thống để chụp ảnh vào [uri] (FileProvider) cho Nhập từ ảnh (Issue #59). */
+    data class LaunchCamera(val uri: String) : ComposeEvent
 }

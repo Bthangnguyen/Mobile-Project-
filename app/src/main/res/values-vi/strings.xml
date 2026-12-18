@@ -263,6 +263,7 @@
     <string name="compose_url_preview_note">Mỗi bản nháp sẽ ghi nguồn bài này. Agent không đăng gì khi bạn chưa duyệt.</string>
     <string name="compose_url_error_invalid">Nhập link hợp lệ bắt đầu bằng http:// hoặc https://</string>
     <string name="compose_url_error_expired">Bản xem trước bài nguồn không còn. Hãy bấm Đọc bài lại.</string>
+    <string name="compose_url_error_read_first">Hãy đọc bài trước khi tiếp tục, hoặc tắt Nhập từ URL để tự nhập topic.</string>
     <string name="compose_url_error_no_network">Không có kết nối mạng. Kiểm tra mạng rồi thử lại.</string>
     <string name="compose_url_error_connection">Không kết nối được tới trang. Kiểm tra lại link rồi thử lại.</string>
     <string name="compose_url_error_timeout">Trang phản hồi quá lâu (hơn 15 giây). Hãy thử lại sau.</string>
@@ -643,6 +644,7 @@
     <string name="agent_error_save_draft_failed">Đã sinh bản nháp nhưng không thể lưu xuống thiết bị.</string>
     <string name="agent_error_history_save_failed">Bản nháp đã được lưu, nhưng chưa thể ghi vào lịch sử phiên bản.</string>
     <string name="agent_error_interrupted">Quá trình tạo bài bị gián đoạn khi ứng dụng chạy nền. Hãy quay lại Tạo bài để chạy lại.</string>
+    <string name="agent_error_source_missing">Bài nguồn không còn được lưu trên máy nên agent chưa viết bài. Hãy quay lại Tạo bài và đọc lại bài từ link.</string>
     <string name="agent_error_timeout">Yêu cầu AI quá thời gian chờ. Vui lòng thử lại.</string>
     <string name="agent_error_rules_violated">Bài viết sinh ra chưa đáp ứng quy tắc định dạng của kênh này.</string>
     <string name="agent_error_unsupported_channel">AI Agent chưa hỗ trợ kênh này.</string>

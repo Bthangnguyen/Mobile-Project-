@@ -61,10 +61,13 @@ class ArticleExtractor(
     /**
      * Chỉ nhận `canonical` cùng site với trang đã tải: nội dung trang không tin cậy,
      * không để trang tự trỏ link ghi nguồn sang domain khác.
+     * Canonical không đạt [SourceUrl.isAcceptable] (vd. `https://user:pass@example.com/...`) bị bỏ, dùng URL trang:
+     * thông tin đăng nhập nhúng trong link không được lọt vào dòng ghi nguồn, prompt hay bản nháp.
      */
     private fun canonicalUrl(document: Document, pageUrl: HttpUrl): HttpUrl? {
         val href = document.selectFirst("link[rel=canonical][href]")?.absUrl("href")?.ifEmpty { null } ?: return null
         val url = href.toHttpUrlOrNull() ?: return null
+        if (!SourceUrl.isAcceptable(url)) return null
         if (!isSameSite(url.host, pageUrl.host)) return null
         return SourceUrl.withoutFragment(url)
     }

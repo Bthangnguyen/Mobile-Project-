@@ -2,8 +2,13 @@ package com.lttbdd.socialagent.data.source
 
 import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
+import java.net.ServerSocket
+import java.net.SocketAddress
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -100,6 +105,67 @@ class ArticleFetcherTest {
         assertTrue(client.cookieJar === CookieJar.NO_COOKIES)
         assertNull(client.cache)
         assertTrue("Phải kiểm tra IP sau khi phân giải DNS", client.dns is PublicOnlyDns)
+        assertEquals("Luôn kết nối trực tiếp, không qua proxy", Proxy.NO_PROXY, client.proxy)
+    }
+
+    /** ProxySelector giả trỏ tới một proxy HTTP cục bộ, đếm số lần OkHttp hỏi proxy. */
+    private class RecordingProxySelector(private val proxyPort: Int) : ProxySelector() {
+        val selected = AtomicInteger(0)
+
+        override fun select(uri: URI?): List<Proxy> {
+            selected.incrementAndGet()
+            return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort)))
+        }
+
+        override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
+    }
+
+    /** DNS giả trả IP nội bộ (DNS rebinding), đếm số lần được hỏi. */
+    private class RebindingDns : Dns {
+        val lookups = AtomicInteger(0)
+
+        override fun lookup(hostname: String): List<InetAddress> {
+            lookups.incrementAndGet()
+            return listOf(InetAddress.getByAddress(hostname, byteArrayOf(127, 0, 0, 1)))
+        }
+    }
+
+    /** Cổng cục bộ chắc chắn đang đóng: kết nối tới sẽ bị từ chối ngay, không có máy chủ nào nhận request. */
+    private fun closedLocalPort(): Int = ServerSocket(0).use { it.localPort }
+
+    @Test
+    fun `máy có proxy hệ thống thì vẫn kết nối trực tiếp và vẫn chặn tên miền trỏ về IP nội bộ`() = runTest {
+        val selector = RecordingProxySelector(closedLocalPort())
+        val dns = RebindingDns()
+        // Giống máy người dùng cài proxy Wi-Fi: OkHttp đọc proxy từ ProxySelector nếu client không cố định proxy.
+        val client = ArticleFetcher.defaultClient().newBuilder()
+            .proxySelector(selector)
+            .dns(PublicOnlyDns(dns))
+            .build()
+
+        expectFailure(ArticleFetchFailure.BLOCKED_ADDRESS) {
+            ArticleFetcher(client).fetch("http://rebind.example.com/bai-viet")
+        }
+        assertEquals("Không được hỏi proxy hệ thống", 0, selector.selected.get())
+        assertEquals("Tên miền đích phải đi qua PublicOnlyDns", 1, dns.lookups.get())
+    }
+
+    @Test
+    fun `đối chứng - nếu bỏ chính sách không proxy thì tên miền đích không qua PublicOnlyDns`() = runTest {
+        val selector = RecordingProxySelector(closedLocalPort())
+        val dns = RebindingDns()
+        // Bỏ Proxy.NO_PROXY: OkHttp gửi nguyên tên miền cho proxy, proxy tự phân giải nên app không kiểm tra được IP.
+        val client = ArticleFetcher.defaultClient().newBuilder()
+            .proxy(null)
+            .proxySelector(selector)
+            .dns(PublicOnlyDns(dns))
+            .build()
+
+        val error = runCatching { ArticleFetcher(client).fetch("http://rebind.example.com/bai-viet") }.exceptionOrNull()
+
+        assertTrue(error is ArticleFetchException)
+        assertTrue(selector.selected.get() >= 1)
+        assertEquals("Lỗ hổng reviewer nêu: DNS của app bị bỏ qua", 0, dns.lookups.get())
     }
 
     @Test

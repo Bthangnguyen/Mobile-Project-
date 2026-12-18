@@ -265,6 +265,7 @@
     <string name="compose_url_preview_note">Each draft will cite this article. The agent won’t post anything until you approve it.</string>
     <string name="compose_url_error_invalid">Enter a valid link that starts with http:// or https://</string>
     <string name="compose_url_error_expired">The saved article preview is no longer available. Tap Read article again.</string>
+    <string name="compose_url_error_read_first">Read the article before continuing, or turn off Import from URL to type the topic yourself.</string>
     <string name="compose_url_error_no_network">No internet connection. Check your network and try again.</string>
     <string name="compose_url_error_connection">Couldn’t connect to this site. Check the link and try again.</string>
     <string name="compose_url_error_timeout">The site took too long to respond (more than 15 seconds). Try again later.</string>
@@ -651,6 +652,7 @@
     <string name="agent_error_save_draft_failed">Draft was generated, but could not be saved locally.</string>
     <string name="agent_error_history_save_failed">Draft was saved, but its version history could not be recorded.</string>
     <string name="agent_error_interrupted">Generation was interrupted while the app was in the background. Return to Create to run again.</string>
+    <string name="agent_error_source_missing">The source article is no longer saved on this device, so nothing was written. Go back to Create and read the article from its link again.</string>
     <string name="agent_error_timeout">The AI request timed out. Please try again.</string>
     <string name="agent_error_rules_violated">The generated post did not meet this channel’s formatting rules.</string>
     <string name="agent_error_unsupported_channel">This channel is not supported by the AI Agent yet.</string>

@@ -3,6 +3,7 @@ package com.lttbdd.socialagent.data.source
 import com.lttbdd.socialagent.core.model.SourceArticle
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
@@ -36,6 +37,8 @@ import kotlin.coroutines.resumeWithException
  * - Chống SSRF: chỉ tải từ địa chỉ công khai. Host của URL đầu vào và của **mỗi** bước chuyển hướng được kiểm tra
  *   bằng [PublicAddressPolicy] trước khi gửi request; [defaultClient] dùng [PublicOnlyDns] để kiểm tra mọi IP
  *   sau khi phân giải DNS (chặn tên miền công khai trỏ về IP nội bộ). Vi phạm báo [ArticleFetchFailure.BLOCKED_ADDRESS].
+ * - Luôn kết nối trực tiếp, không qua proxy ([defaultClient] dùng [Proxy.NO_PROXY]): qua HTTP proxy thì proxy tự
+ *   phân giải tên miền đích, [PublicOnlyDns] không được gọi và không kiểm tra được IP mà proxy thực sự kết nối.
  *
  * Không ghi log URL hay nội dung trang. Lỗi luôn là [ArticleFetchException] với mã an toàn;
  * huỷ coroutine sẽ huỷ request đang chạy.
@@ -181,6 +184,11 @@ class ArticleFetcher(
          * Client dùng cho đọc bài: tự xử lý chuyển hướng, không cookie, không cache, callTimeout 15 giây,
          * chỉ kết nối tới IP công khai ([PublicOnlyDns]).
          * Mỗi bước chuyển hướng cũng bị giới hạn bởi tổng thời gian trong [fetch].
+         *
+         * Chính sách proxy: luôn kết nối trực tiếp ([Proxy.NO_PROXY]), bỏ qua proxy hệ thống (proxy Wi-Fi,
+         * `ProxySelector`). Như vậy OkHttp luôn tự phân giải tên miền đích qua [PublicOnlyDns] và chỉ mở socket tới IP
+         * đã kiểm tra. Đánh đổi: mạng bắt buộc đi qua proxy sẽ không đọc được bài (báo lỗi kết nối); VPN không bị ảnh
+         * hưởng vì hoạt động ở tầng IP.
          */
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .callTimeout(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
@@ -189,6 +197,7 @@ class ArticleFetcher(
             .cookieJar(CookieJar.NO_COOKIES)
             .cache(null)
             .retryOnConnectionFailure(false)
+            .proxy(Proxy.NO_PROXY)
             .dns(PublicOnlyDns())
             .build()
     }

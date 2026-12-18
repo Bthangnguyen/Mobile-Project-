@@ -11,6 +11,7 @@ import com.lttbdd.socialagent.core.model.TopicBrief
 import com.lttbdd.socialagent.data.source.ArticleFetchException
 import com.lttbdd.socialagent.data.source.ArticleFetchFailure
 import com.lttbdd.socialagent.data.source.SourceArticleRepository
+import com.lttbdd.socialagent.data.source.SourceBriefIds
 import com.lttbdd.socialagent.data.source.SourceUrl
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -235,19 +236,31 @@ class ComposeViewModel @Inject constructor(
      * Xác thực và bàn giao [com.lttbdd.socialagent.core.model.TopicBrief] qua [ComposeEvent.BriefSubmitted].
      * ViewModel màn tiến độ (#29) sở hữu lượt chạy agent; Compose không khởi chạy hoặc collect agent.
      * Chặn bấm lặp bằng cờ `isSubmitting` cho tới khi người dùng quay lại màn Tạo bài ([onSubmitReady]).
+     *
+     * Đang bật Nhập từ URL (#58) thì bắt buộc đã đọc được bài (có bản xem trước): chưa đọc, đang lỗi hoặc URL đã đổi
+     * thì không gửi brief mà báo lỗi ở ô URL. Muốn nhập topic bằng tay thì tắt Nhập từ URL.
      */
     fun onSubmit() {
         val current = _uiState.value
-        if (current.isSubmitting || current.urlImport.isLoading || !validate()) return
-
-        val brief = _uiState.value.formState.toTopicBrief()
+        if (current.isSubmitting || current.urlImport.isLoading) return
+        val formValid = validate()
         val preview = current.urlImport.status as? UrlImportStatus.Preview
-        if (!current.urlImport.isEnabled || preview == null) {
-            submitBrief(brief)
+        val articleMissing = current.urlImport.isEnabled && preview == null
+        if (articleMissing) {
+            _uiState.update {
+                it.copy(urlImport = it.urlImport.copy(urlError = R.string.compose_url_error_read_first))
+            }
+        }
+        if (!formValid || articleMissing) return
+
+        if (!current.urlImport.isEnabled) {
+            submitBrief(_uiState.value.formState.toTopicBrief())
             return
         }
 
         // Nhập từ URL (#58): lưu bài theo brief.id trước khi điều hướng; Bundle chỉ mang các trường ngắn của brief.
+        // Id dạng SourceBriefIds cho agent biết brief này bắt buộc có bài nguồn, kể cả sau khi khôi phục tiến trình.
+        val brief = _uiState.value.formState.toTopicBrief(id = SourceBriefIds.newId())
         _uiState.update { it.copy(isSubmitting = true) }
         viewModelScope.launch {
             try {

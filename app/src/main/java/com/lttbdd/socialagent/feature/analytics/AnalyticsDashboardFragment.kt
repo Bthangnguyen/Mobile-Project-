@@ -12,6 +12,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
@@ -94,6 +95,9 @@ class AnalyticsDashboardFragment : Fragment() {
         }
         binding.btnRefresh.setOnClickListener {
             viewModel.onRefresh()
+        }
+        binding.btnGrowthGoals.setOnClickListener {
+            findNavController().navigate(R.id.action_analyticsDashboard_to_growthGoals)
         }
         binding.btnRetryLoad.setOnClickListener {
             viewModel.onRetryLoad()

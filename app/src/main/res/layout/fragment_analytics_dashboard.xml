@@ -88,6 +88,21 @@
                         android:text="@string/dashboard_action_refresh" />
                 </LinearLayout>
 
+                <!-- Lối tắt sang các màn hình con F7 -->
+                <LinearLayout
+                    android:id="@+id/layoutQuickActions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_small"
+                    android:orientation="horizontal">
+
+                    <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                        android:id="@+id/btnGrowthGoals"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/dashboard_action_growth_goals" />
+                </LinearLayout>
+
                 <!-- Lối vào màn hình Báo cáo tuần do AI viết (#68) -->
                 <com.lttbdd.socialagent.core.ui.components.AppCard
                     android:id="@+id/cardWeeklyReport"

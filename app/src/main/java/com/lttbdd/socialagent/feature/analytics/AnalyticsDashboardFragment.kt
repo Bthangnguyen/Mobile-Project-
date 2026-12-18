@@ -102,6 +102,9 @@ class AnalyticsDashboardFragment : Fragment() {
         binding.cardWeeklyReport.setOnClickListener {
             openWeeklyReport()
         }
+        binding.btnGrowthGoals.setOnClickListener {
+            openGrowthGoals()
+        }
         binding.btnRetryLoad.setOnClickListener {
             viewModel.onRetryLoad()
         }
@@ -140,6 +143,13 @@ class AnalyticsDashboardFragment : Fragment() {
         val navController = findNavController()
         if (navController.currentDestination?.id == R.id.analyticsFragment) {
             navController.navigate(R.id.action_analyticsDashboard_to_weeklyReport)
+        }
+    }
+
+    private fun openGrowthGoals() {
+        val navController = findNavController()
+        if (navController.currentDestination?.id == R.id.analyticsFragment) {
+            navController.navigate(R.id.action_analyticsDashboard_to_growthGoals)
         }
     }
 

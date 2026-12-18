@@ -84,6 +84,9 @@
         <action
             android:id="@+id/action_analyticsDashboard_to_weeklyReport"
             app:destination="@id/weeklyReportFragment" />
+        <action
+            android:id="@+id/action_analyticsDashboard_to_growthGoals"
+            app:destination="@id/growthGoalsFragment" />
     </fragment>
 
     <!-- Báo cáo tuần do AI viết (F7 — Issue #68), mở từ Dashboard tăng trưởng. -->
@@ -91,6 +94,12 @@
         android:id="@+id/weeklyReportFragment"
         android:name="com.lttbdd.socialagent.feature.analytics.WeeklyReportFragment"
         android:label="@string/weekly_report_title" />
+
+    <!-- Mục tiêu tăng trưởng và theo dõi tiến độ (F7, #70) mở từ Dashboard tăng trưởng. -->
+    <fragment
+        android:id="@+id/growthGoalsFragment"
+        android:name="com.lttbdd.socialagent.feature.analytics.GrowthGoalsFragment"
+        android:label="@string/growth_goals_title" />
 
     <fragment
         android:id="@+id/settingsFragment"

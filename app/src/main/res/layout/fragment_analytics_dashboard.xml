@@ -103,6 +103,51 @@
                         android:text="@string/dashboard_action_growth_goals" />
                 </LinearLayout>
 
+                <!-- Lối vào màn hình Báo cáo tuần do AI viết (#68) -->
+                <com.lttbdd.socialagent.core.ui.components.AppCard
+                    android:id="@+id/cardWeeklyReport"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/component_spacing_small">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/component_spacing_small">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/component_spacing_small"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tvWeeklyReportEntryTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/weekly_report_title"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/weekly_report_dashboard_subtitle"
+                                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                                android:textColor="@color/brand_on_surface_variant" />
+                        </LinearLayout>
+
+                        <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                            android:id="@+id/btnOpenWeeklyReport"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/weekly_report_open_action" />
+                    </LinearLayout>
+                </com.lttbdd.socialagent.core.ui.components.AppCard>
+
                 <!-- Bộ lọc kênh -->
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/chipGroupChannelFilter"

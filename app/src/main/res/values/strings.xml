@@ -861,6 +861,30 @@
     <string name="comment_reply_ai_configuration">Check the selected LLM provider, model and API key in Settings.</string>
     <string name="comment_reply_ai_permission">The LLM account or project does not have permission to use this model or resource. Check access with your provider or select another available model.</string>
 
+    <!-- F7 Weekly AI Report (#68) -->
+    <string name="weekly_report_title">Weekly AI Report</string>
+    <string name="weekly_report_back">Back to dashboard</string>
+    <string name="weekly_report_dashboard_subtitle">Summarize the last 7 days vs. the previous week with AI action items.</string>
+    <string name="weekly_report_open_action">Open report</string>
+    <string name="weekly_report_subtitle">Summarizes your last 7 days vs. the previous 7 days: what went up or down, why, and what to do next week.</string>
+    <string name="weekly_report_generate">Generate weekly report</string>
+    <string name="weekly_report_generating">Analyzing weekly metrics and writing report…</string>
+    <string name="weekly_report_retry">Try again</string>
+    <string name="weekly_report_cancelled">Weekly report generation cancelled.</string>
+    <string name="weekly_report_insufficient_title">Not enough data yet</string>
+    <string name="weekly_report_insufficient_message">Publish real posts and sync analytics metrics first (demo posts are excluded) to generate a weekly report.</string>
+    <string name="weekly_report_digest_title">Last 7 days snapshot</string>
+    <string name="weekly_report_digest_stats">Posts: %1$s · Likes: %2$s · Comments: %3$s · Shares: %4$s</string>
+    <string name="weekly_report_follower_delta">%1$s followers: %2$s (%3$s vs. previous week)</string>
+    <string name="weekly_report_follower_intra_week_delta">%1$s followers: %2$s (%3$s this week)</string>
+    <string name="weekly_report_follower_current">%1$s followers: %2$s</string>
+    <string name="weekly_report_latest_title">Latest report</string>
+    <string name="weekly_report_generated_at">Generated on %1$s</string>
+    <string name="weekly_report_offline_saved">Saved on device for offline viewing</string>
+    <string name="weekly_report_offline_save_failed">Could not save report offline. This content will be lost after closing the app.</string>
+    <string name="weekly_report_empty_title">No weekly report yet</string>
+    <string name="weekly_report_empty_message">Tap Generate weekly report to review your growth trends and get actionable ideas for next week.</string>
+
     <!-- Feature F7: Home Screen Widget (Issue #69) -->
     <string name="widget_growth_title">Social Agent Growth</string>
     <string name="widget_growth_description">Track total followers and engagement right from your home screen.</string>

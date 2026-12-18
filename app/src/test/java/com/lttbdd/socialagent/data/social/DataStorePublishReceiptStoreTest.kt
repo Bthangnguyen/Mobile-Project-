@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -24,6 +25,14 @@ class DataStorePublishReceiptStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
+    fun oldReceiptWithoutDraftHashRemainsUnknownForManualReview() {
+        val receipt = Json.decodeFromString<PublishReceipt>("""{"outcomeUnknown":true,"imageUrn":"urn:li:image:old"}""")
+        assertTrue(receipt.outcomeUnknown)
+        assertNull(receipt.draftFingerprint)
+        assertEquals("urn:li:image:old", receipt.imageUrn)
+    }
+
+    @Test
     fun receiptImageUrnAndUnknownAttemptSurviveClosingAndReopeningDataStore() = runBlocking {
         val file = temporary.newFolder().resolve("receipts.preferences_pb")
         val firstJob = SupervisorJob()
@@ -33,6 +42,7 @@ class DataStorePublishReceiptStoreTest {
         try {
             first.write("image", PublishReceipt(imageUrn = "urn:li:image:123"))
             first.write("unknown", PublishReceipt(outcomeUnknown = true))
+            first.write("hash", PublishReceipt(outcomeUnknown = true, draftFingerprint = "test-hash"))
             assertTrue(runCatching {
                 PublishJournal(first).publish(ChannelType.FACEBOOK, "unknown-task") {
                     createPost { checkNotNull(checkPublishHttpStatus(503, "0", 0)) }
@@ -51,6 +61,7 @@ class DataStorePublishReceiptStoreTest {
         try {
             assertEquals("urn:li:image:123", second.read("image")?.imageUrn)
             assertEquals(true, second.read("unknown")?.outcomeUnknown)
+            assertEquals("test-hash", second.read("hash")?.draftFingerprint)
             assertTrue(runCatching {
                 PublishJournal(second).publish(ChannelType.FACEBOOK, "unknown-task") { error("Không gửi lại") }
             }.exceptionOrNull() is IOException)

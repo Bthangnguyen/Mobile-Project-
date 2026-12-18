@@ -11,6 +11,7 @@ import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.apikeys.readBytesBounded
 import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
+import com.lttbdd.socialagent.data.publishing.PublishKeyBinding
 import com.lttbdd.socialagent.data.repository.ChannelRepositoryImpl.Companion.FACEBOOK_GRAPH_API_VERSION
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +32,7 @@ internal class FacebookClient(
     private val journal: PublishJournal = PublishJournal(),
     private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException(METRICS_NOT_SUPPORTED) },
     private val readImage: suspend (String) -> RequestBody?,
-) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK) {
+) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK), PublishKeyBinding {
     override val type = ChannelType.FACEBOOK
 
     override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
@@ -39,10 +40,23 @@ internal class FacebookClient(
     override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
-        ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)
+        ReconcileResult.Unavailable("account_context_required")
+
+    override fun forPublishKey(key: String): SocialChannelClient = object : SocialChannelClient by this {
+        override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long): ReconcileResult {
+            val receipt = journal.receiptForReconciliation(type, key)
+            if (receipt?.draftFingerprint != draft.publishFingerprint()) {
+                return ReconcileResult.Unavailable("context_unverifiable")
+            }
+            return SocialPostReconciliationApi(
+                read = { request -> http.execute(request) { response, _ -> ReconciliationResponse(response.code, response.readJson()) } },
+                resolve = destinations::resolve,
+            ).find(type, draft, key, sinceMillis, graph)
+        }
+    }
 
     override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
-        journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }
+        journal.publish(type, idempotencyKey, draft) { publishOnce(draft, idempotencyKey) }
 
     private suspend fun PublishJournal.Session.publishOnce(draft: Draft, idempotencyKey: String): PublishResult {
         if (!draft.approved || draft.channel != type) return PublishResult.PermanentError(PublishErrorReason.CONTENT_REJECTED)

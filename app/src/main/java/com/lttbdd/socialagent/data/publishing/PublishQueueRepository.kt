@@ -21,6 +21,7 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -251,54 +252,73 @@ class PublishQueueRepository @Inject constructor(
     private suspend fun reconcileUnknownPosts(): Long? {
         var earliestRetryAt: Long? = null
         for (post in postDao.getUnknownOutcome()) {
-            val draft = post.draftId?.let { draftDao.getById(it) } ?: continue
-            val client = clients.firstOrNull { it.type == post.channel } ?: continue
-            // Tìm từ lúc tạo bài để phủ mọi lần thử: bài của lần thử trước có thể hiện trên feed trễ (review #118).
-            val since = post.createdAtMillis - RECONCILE_WINDOW_MILLIS
-            // Ghi mốc bắt đầu đọc feed trước khi gọi API: chỉ tin NotFound nếu lượt đọc bắt đầu sau mốc chờ feed,
-            // tránh trường hợp đọc ở giây 119 rồi nhận NotFound ở giây 121 (review #118).
-            val checkStartedAt = clock.nowMillis()
-            val result = try {
-                client.findPublishedPost(draft.toModel(), since)
-            } catch (e: TimeoutCancellationException) {
-                // Hết giờ khi đối soát chỉ là "chưa kiểm tra được": bài vẫn chờ người dùng xác nhận.
-                continue
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                continue
-            }
-            when (result) {
-                is ReconcileResult.Found ->
-                    postDao.resolveUnknownByReconcile(
-                        id = post.id,
-                        remotePostId = result.remotePostId,
-                        url = result.url,
-                        nowMillis = clock.nowMillis(),
-                        expectedAttemptCount = post.attemptCount,
-                        expectedAttemptStartedAtMillis = post.attemptStartedAtMillis,
-                        expectedUpdatedAtMillis = post.updatedAtMillis,
-                    )
-                ReconcileResult.NotFound -> {
-                    // Chỉ tin "không thấy bài" khi lượt đọc bắt đầu sau thời gian chờ feed kể từ lúc bài chuyển sang
-                    // "không rõ kết quả" (updatedAtMillis): lượt chạy đến sớm có thể chưa thấy bài vừa lên và gây đăng
-                    // trùng. Không tính từ attemptStartedAtMillis vì request có thể treo rất lâu rồi mới timeout.
-                    val trustedAt = post.updatedAtMillis + RECONCILE_DELAY_MILLIS
-                    if (checkStartedAt >= trustedAt) {
-                        // Chỉ tự đăng lại đúng MAX_RECONCILE_REQUEUES lần; sau đó chờ người dùng xác nhận.
-                        postDao.requeueUnknownAfterReconcile(
+            // GET không gây tác dụng phụ; lease trong tiến trình tránh hai worker cùng đọc một bài.
+            // Sau process death có thể đọc lại; mọi quyết định gửi vẫn bị Room CAS và journal bảo vệ.
+            if (!activeReconciliations.add(post.id)) continue
+            try {
+                if (postDao.getById(post.id) != post) continue
+                val draft = post.draftId?.let { draftDao.getById(it) } ?: continue
+                val client = clients.firstOrNull { it.type == post.channel }
+                    ?.boundToPublishKey(post.idempotencyKey) ?: continue
+                // Tìm từ lúc tạo bài để phủ mọi lần thử: bài của lần thử trước có thể hiện trên feed trễ (review #118).
+                val since = post.createdAtMillis - RECONCILE_WINDOW_MILLIS
+                // Ghi mốc bắt đầu đọc feed trước khi gọi API: chỉ tin NotFound nếu lượt đọc bắt đầu sau mốc chờ feed,
+                // tránh trường hợp đọc ở giây 119 rồi nhận NotFound ở giây 121 (review #118).
+                val checkStartedAt = clock.nowMillis()
+                val result = try {
+                    client.findPublishedPost(draft.toModel(), since)
+                } catch (e: TimeoutCancellationException) {
+                    // Hết giờ khi đối soát chỉ là "chưa kiểm tra được": bài vẫn chờ người dùng xác nhận.
+                    continue
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue
+                }
+                when (result) {
+                    is ReconcileResult.Found ->
+                        postDao.resolveUnknownByReconcile(
                             id = post.id,
+                            remotePostId = result.remotePostId,
+                            url = result.url,
                             nowMillis = clock.nowMillis(),
-                            maxRequeues = MAX_RECONCILE_REQUEUES,
                             expectedAttemptCount = post.attemptCount,
                             expectedAttemptStartedAtMillis = post.attemptStartedAtMillis,
                             expectedUpdatedAtMillis = post.updatedAtMillis,
                         )
-                    } else {
-                        earliestRetryAt = minOf(earliestRetryAt ?: trustedAt, trustedAt)
+                    ReconcileResult.NotFound -> {
+                        // Chỉ tin "không thấy bài" khi lượt đọc bắt đầu sau thời gian chờ feed kể từ lúc bài chuyển sang
+                        // "không rõ kết quả" (updatedAtMillis): lượt chạy đến sớm có thể chưa thấy bài vừa lên và gây đăng
+                        // trùng. Không tính từ attemptStartedAtMillis vì request có thể treo rất lâu rồi mới timeout.
+                        val trustedAt = post.updatedAtMillis + RECONCILE_DELAY_MILLIS
+                        if (checkStartedAt >= trustedAt) {
+                            // Chỉ tự đăng lại đúng MAX_RECONCILE_REQUEUES lần; sau đó chờ người dùng xác nhận.
+                            receipts.requeueConfirmed(post.channel, post.idempotencyKey) { releaseAttempt ->
+                                database.withTransaction {
+                                    val changed = postDao.requeueUnknownAfterReconcile(
+                                        id = post.id,
+                                        nowMillis = clock.nowMillis(),
+                                        maxRequeues = MAX_RECONCILE_REQUEUES,
+                                        expectedAttemptCount = post.attemptCount,
+                                        expectedAttemptStartedAtMillis = post.attemptStartedAtMillis,
+                                        expectedUpdatedAtMillis = post.updatedAtMillis,
+                                    ) == 1
+                                    if (changed) releaseAttempt()
+                                    changed
+                                }
+                            }
+                        } else {
+                            earliestRetryAt = minOf(earliestRetryAt ?: trustedAt, trustedAt)
+                        }
                     }
+                    is ReconcileResult.Unavailable -> Unit
                 }
-                is ReconcileResult.Unavailable -> Unit
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Lỗi Room/biên nhận không được giải phóng lượt gửi hoặc đổi thành NotFound.
+            } finally {
+                activeReconciliations.remove(post.id)
             }
         }
         return earliestRetryAt
@@ -432,6 +452,8 @@ class PublishQueueRepository @Inject constructor(
     private enum class Outcome { PUBLISHED, RETRY_LATER, FAILED, NEEDS_CONFIRMATION, DEFERRED, SKIPPED }
 
     companion object {
+        private val activeReconciliations = ConcurrentHashMap.newKeySet<String>()
+
         /** Worker của WorkManager bị dừng sau tối đa 10 phút; quá mốc này mà còn PUBLISHING thì lượt đó đã chết. */
         const val STALE_PUBLISHING_MILLIS = 15 * 60 * 1000L
         private const val STALE_CHECK_MARGIN_MILLIS = 60 * 1000L

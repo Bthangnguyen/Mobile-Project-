@@ -1517,6 +1517,84 @@ class PublishQueueRepositoryTest {
         }
     }
 
+    @Test
+    fun `automatic not found releases durable journal once and second timeout stays unknown`() = runTest {
+        saveDraft()
+        val journal = PublishJournal()
+        val client = object : SocialChannelClient by facebook {
+            override suspend fun publish(draft: Draft, idempotencyKey: String) =
+                journal.publish(type, idempotencyKey) { createPost { facebook.publish(draft, idempotencyKey) } }
+        }
+        val repo = PublishQueueRepository(db, db.postDao(), db.draftDao(), setOf(client), scheduler, receipts = journal) { nowMillis }
+        val id = queuedId(repo)
+        facebook.next(SocketTimeoutException())
+        repo.processQueue()
+        assertEquals(1, facebook.calls)
+        facebook.reconcile = ReconcileResult.NotFound
+        nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        facebook.next(SocketTimeoutException())
+        repo.processQueue()
+        assertEquals("Journal phải cho phép đúng lượt đã đối soát", 2, facebook.calls)
+        assertEquals(1, post(id).reconcileRequeueCount)
+        nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        repo.processQueue()
+        assertEquals(2, facebook.calls)
+        assertTrue(post(id).outcomeUnknown)
+    }
+
+    @Test
+    fun `parallel workers only reconcile a post once while feed is in flight`() = runTest {
+        val repo = repository()
+        val id = unknownPost(repo)
+        facebook.reconcile = ReconcileResult.Unavailable("permission_denied")
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var reads = 0
+        facebook.onReconcile = { reads++; started.complete(Unit); release.await() }
+        val first = async { repo.processQueue() }
+        started.await()
+        repository().processQueue()
+        assertEquals(1, reads)
+        release.complete(Unit)
+        first.await()
+        assertTrue(post(id).outcomeUnknown)
+        assertEquals(1, facebook.calls)
+    }
+
+    @Test
+    fun `queue binds the exact post key before calling the core reconciliation method`() = runTest {
+        val boundKeys = mutableListOf<String>()
+        val client = object : SocialChannelClient by facebook, PublishKeyBinding {
+            override fun forPublishKey(key: String): SocialChannelClient {
+                boundKeys += key
+                return facebook
+            }
+        }
+        val repo = repository(clients = setOf(client))
+        val id = unknownPost(repo)
+        facebook.reconcile = ReconcileResult.Unavailable("not_supported")
+        repo.processQueue()
+        assertEquals(listOf(post(id).idempotencyKey), boundKeys)
+    }
+
+    @Test
+    fun `failure releasing journal rolls back automatic requeue`() = runTest {
+        val failing = object : PublishReceiptMaintenance {
+            override suspend fun requeueConfirmed(
+                channel: ChannelType, key: String,
+                transaction: suspend (suspend () -> Unit) -> Boolean,
+            ): Boolean = transaction { throw IOException("fake receipt failure") }
+        }
+        val repo = PublishQueueRepository(db, db.postDao(), db.draftDao(), setOf(facebook), scheduler, receipts = failing) { nowMillis }
+        val id = unknownPost(repo)
+        facebook.reconcile = ReconcileResult.NotFound
+        nowMillis += PublishQueueRepository.RECONCILE_DELAY_MILLIS
+        repo.processQueue()
+        assertTrue(post(id).outcomeUnknown)
+        assertEquals(0, post(id).reconcileRequeueCount)
+        assertEquals(1, facebook.calls)
+    }
+
     /** Giả lập ghi DB thất bại ngay sau khi API đăng thành công. */
     private class FailingUpdatePostDao(private val delegate: PostDao) : PostDao by delegate {
         var failNextUpdate = false

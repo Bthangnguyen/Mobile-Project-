@@ -1,6 +1,7 @@
 package com.lttbdd.socialagent.data.social
 
 import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PublishResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -16,6 +17,33 @@ import javax.net.ssl.SSLHandshakeException
 
 class PublishJournalTest {
     private val success = PublishResult.Success("post", "https://example.com/post")
+
+    @Test
+    fun unknownAttemptKeepsDraftHashAcrossRestartWithoutPersistingContent() = runTest {
+        val store = MemoryPublishReceiptStore()
+        val draft = Draft("draft", "topic", ChannelType.FACEBOOK, "Đã duyệt", approved = true)
+        runCatching {
+            PublishJournal(store).publish(draft.channel, "key", draft) { createPost { throw SocketTimeoutException() } }
+        }
+        val receipt = PublishJournal(store).receiptForReconciliation(draft.channel, "key")
+        assertEquals(draft.publishFingerprint(), receipt?.draftFingerprint)
+        assertEquals(true, receipt?.outcomeUnknown)
+        assertFalse(receipt.toString().contains(draft.text))
+    }
+
+    @Test
+    fun successfulImageKeepsIdentityForReconciliationIfRoomWriteFailsLater() = runTest {
+        val store = MemoryPublishReceiptStore()
+        val draft = Draft("draft", "topic", ChannelType.LINKEDIN, "Đã duyệt", imageUri = "content://image", approved = true)
+        PublishJournal(store).publish(draft.channel, "key", draft) {
+            rememberImage("urn:li:image:known")
+            createPost { success }
+        }
+        val receipt = PublishJournal(store).receiptForReconciliation(draft.channel, "key")
+        assertEquals("urn:li:image:known", receipt?.imageUrn)
+        assertEquals(draft.publishFingerprint(), receipt?.draftFingerprint)
+        assertEquals(success.remotePostId, receipt?.remotePostId)
+    }
 
     @Test
     fun sameKeyAcrossChannelsIsIndependentAndConcurrentCallsOnlyCreateOnce() = runTest {

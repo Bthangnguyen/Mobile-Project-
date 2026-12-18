@@ -137,6 +137,11 @@ class AnalyticsDashboardFragment : Fragment() {
             }
             viewModel.onTopPostSortSelected(sort)
         }
+
+        // Khu vực Phân tích theo chủ đề, định dạng, giờ đăng (#67).
+        binding.btnOpenPostAnalytics.setOnClickListener {
+            findNavController().navigate(R.id.postAnalyticsFragment)
+        }
     }
 
     private fun openWeeklyReport() {

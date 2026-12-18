@@ -712,6 +712,68 @@
     <string name="dashboard_refresh_demo_mode">Demo mode is on. Turn off Demo to sync real channel metrics.</string>
     <string name="dashboard_refresh_failed">Could not refresh analytics. Previously saved data was kept.</string>
 
+    <!-- F7: Phân tích theo chủ đề, định dạng, giờ đăng (#67) -->
+    <string name="dashboard_action_post_analytics">Open</string>
+    <string name="dashboard_post_analytics_entry_subtitle">Which topics, formats and posting times work best</string>
+    <string name="post_analytics_title">Post insights</string>
+    <string name="post_analytics_subtitle">Compare groups of your published posts to decide what to write next and when to post.</string>
+    <string name="post_analytics_back">Back</string>
+    <string name="post_analytics_range_30_days">30 days</string>
+    <string name="post_analytics_range_90_days">90 days</string>
+    <string name="post_analytics_tab_topic">Topic</string>
+    <string name="post_analytics_tab_format">Format</string>
+    <string name="post_analytics_tab_time">Posting time</string>
+    <plurals name="post_analytics_summary">
+        <item quantity="one">%1$d post with metrics · %2$s · last %3$d days</item>
+        <item quantity="other">%1$d posts with metrics · %2$s · last %3$d days</item>
+    </plurals>
+    <string name="post_analytics_section_topic">By topic</string>
+    <string name="post_analytics_section_image">With or without image</string>
+    <string name="post_analytics_section_length">Post length</string>
+    <string name="post_analytics_section_day">Day of week</string>
+    <string name="post_analytics_section_slot">Time of day</string>
+    <string name="post_analytics_group_unclassified">Unclassified</string>
+    <string name="post_analytics_group_with_image">With image</string>
+    <string name="post_analytics_group_without_image">Without image</string>
+    <string name="post_analytics_group_unknown_format">Unknown (draft deleted)</string>
+    <string name="post_analytics_length_short">Short (under 300 characters)</string>
+    <string name="post_analytics_length_medium">Medium (300–1,000 characters)</string>
+    <string name="post_analytics_length_long">Long (over 1,000 characters)</string>
+    <string name="post_analytics_day_monday">Monday</string>
+    <string name="post_analytics_day_tuesday">Tuesday</string>
+    <string name="post_analytics_day_wednesday">Wednesday</string>
+    <string name="post_analytics_day_thursday">Thursday</string>
+    <string name="post_analytics_day_friday">Friday</string>
+    <string name="post_analytics_day_saturday">Saturday</string>
+    <string name="post_analytics_day_sunday">Sunday</string>
+    <string name="post_analytics_slot_late_night">Late night (0:00–6:00)</string>
+    <string name="post_analytics_slot_early_morning">Early morning (6:00–9:00)</string>
+    <string name="post_analytics_slot_morning">Morning (9:00–12:00)</string>
+    <string name="post_analytics_slot_midday">Midday (12:00–14:00)</string>
+    <string name="post_analytics_slot_afternoon">Afternoon (14:00–18:00)</string>
+    <string name="post_analytics_slot_evening">Evening (18:00–22:00)</string>
+    <string name="post_analytics_slot_night">Night (22:00–24:00)</string>
+    <plurals name="post_analytics_group_posts">
+        <item quantity="one">%1$d post</item>
+        <item quantity="other">%1$d posts</item>
+    </plurals>
+    <string name="post_analytics_group_stats">%1$s · %2$s interactions/post · rate %3$s</string>
+    <string name="post_analytics_rate_value">%1$s%%</string>
+    <string name="post_analytics_rate_unavailable">n/a</string>
+    <string name="post_analytics_best">Best</string>
+    <string name="post_analytics_not_enough_data">Not enough data (needs at least 3 posts)</string>
+    <plurals name="post_analytics_unclassified_note">
+        <item quantity="one">%1$d post has no topic yet. AI labels topics in the background when AI is set up and Demo mode is off.</item>
+        <item quantity="other">%1$d posts have no topic yet. AI labels topics in the background when AI is set up and Demo mode is off.</item>
+    </plurals>
+    <string name="post_analytics_footnote">Interactions = likes + comments + shares. The rate only counts posts with impressions. The best group needs at least 3 posts and 2 groups with enough data.</string>
+    <string name="post_analytics_empty_title">No posts with metrics yet</string>
+    <string name="post_analytics_empty_message">Publish posts from the app on this channel, then wait for metrics to sync (or pull to refresh on the dashboard). Demo posts are not counted.</string>
+    <string name="post_analytics_error_title">Could not read analytics</string>
+    <string name="post_analytics_error_message">Saved data could not be read. Try again.</string>
+    <string name="post_analytics_retry">Try again</string>
+    <string name="post_analytics_best_description">Best group</string>
+
     <string name="comment_category_question">Question</string>
     <string name="comment_category_praise">Praise</string>
     <string name="comment_category_feedback">Feedback</string>

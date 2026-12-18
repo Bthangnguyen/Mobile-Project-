@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ảnh chụp tạm của tính năng Nhập từ ảnh (Issue #59); trùng ImageInputFiles.DIRECTORY. -->
+<paths>
+    <cache-path name="image_input" path="image-input/" />
+</paths>

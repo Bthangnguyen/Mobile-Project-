@@ -1,6 +1,7 @@
 package com.lttbdd.socialagent.data.source
 
 import com.lttbdd.socialagent.core.model.SourceArticle
+import com.lttbdd.socialagent.core.model.SourceKind
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -123,18 +124,37 @@ class FileSourceArticleStore(
 
     private fun isValidKey(key: String) = KEY_PATTERN.matches(key)
 
+    /**
+     * Dạng lưu trên đĩa. [kind] và [imageCount] (#59) có giá trị mặc định nên file cũ của #58 vẫn đọc được;
+     * loại lạ (file hỏng hoặc của bản app mới hơn) làm [toArticle] ném lỗi để file bị bỏ.
+     */
     @Serializable
     private data class StoredSourceArticle(
         val url: String,
         val title: String,
         val siteName: String,
         val text: String,
+        val kind: String = SourceKind.WEB_ARTICLE.name,
+        val imageCount: Int = 0,
     ) {
-        fun toArticle() = SourceArticle(url = url, title = title, siteName = siteName, text = text)
+        fun toArticle() = SourceArticle(
+            url = url,
+            title = title,
+            siteName = siteName,
+            text = text,
+            kind = SourceKind.valueOf(kind),
+            imageCount = imageCount,
+        )
     }
 
-    private fun SourceArticle.toStored() =
-        StoredSourceArticle(url = url, title = title, siteName = siteName, text = text)
+    private fun SourceArticle.toStored() = StoredSourceArticle(
+        url = url,
+        title = title,
+        siteName = siteName,
+        text = text,
+        kind = kind.name,
+        imageCount = imageCount,
+    )
 
     private companion object {
         const val DEFAULT_MAX_ENTRIES = 20

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Một ảnh đã chọn/chụp trong Nhập từ ảnh (Issue #59): ảnh xem trước và nút xóa.
+     contentDescription ("Ảnh n", "Xóa ảnh n") được gán trong ComposeFragment vì cần số thứ tự ảnh. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="@dimen/image_input_preview_size"
+    android:layout_height="@dimen/image_input_preview_size"
+    android:layout_marginEnd="@dimen/component_spacing_small">
+
+    <ImageView
+        android:id="@+id/ivImageInput"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/brand_surface_variant"
+        android:scaleType="centerCrop"
+        tools:ignore="ContentDescription" />
+
+    <ImageButton
+        android:id="@+id/btnRemoveImageInput"
+        android:layout_width="@dimen/image_input_remove_size"
+        android:layout_height="@dimen/image_input_remove_size"
+        android:layout_gravity="top|end"
+        android:layout_margin="@dimen/component_spacing_xsmall"
+        android:alpha="0.85"
+        android:background="@drawable/bg_image_remove"
+        android:padding="@dimen/component_spacing_small"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_close_24"
+        tools:ignore="ContentDescription" />
+</FrameLayout>

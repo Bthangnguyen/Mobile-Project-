@@ -24,6 +24,8 @@ datastore = "1.2.0"
 facebookLogin = "17.0.2"
 # Trích nội dung chính từ HTML bài viết khi nhập bằng URL (#58). Chỉ parse, không chạy JavaScript.
 jsoup = "1.24.1"
+# Đọc thẻ Orientation của ảnh nhập (#59). Bản androidx thay android.media.ExifInterface (lint: lỗi bảo mật ở Android cũ).
+exifinterface = "1.4.2"
 
 junit = "4.13.2"
 androidxJunit = "1.3.0"
@@ -38,6 +40,7 @@ androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 androidx-activity-ktx = { group = "androidx.activity", name = "activity-ktx", version.ref = "activity" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragment" }
 androidx-lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }

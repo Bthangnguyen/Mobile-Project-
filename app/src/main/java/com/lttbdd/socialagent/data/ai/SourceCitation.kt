@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.data.ai
 
 import com.lttbdd.socialagent.core.model.ContentLanguage
 import com.lttbdd.socialagent.core.model.SourceArticle
+import com.lttbdd.socialagent.core.model.SourceKind
 import java.text.Normalizer
 import java.util.Locale
 
@@ -56,11 +57,19 @@ object SourceCitation {
         return text.contains(core, ignoreCase = true)
     }
 
-    /** Thêm dòng nguồn vào cuối bài nếu LLM quên; đã có link nguồn thì giữ nguyên để không thêm trùng. */
+    /**
+     * Thêm dòng nguồn vào cuối bài nếu LLM quên; đã có link nguồn thì giữ nguyên để không thêm trùng.
+     * Nội dung trích từ ảnh (#59) không có link nên không thêm dòng nguồn.
+     */
     fun ensure(text: String, source: SourceArticle?, language: ContentLanguage): String {
-        if (source == null || hasCitation(text, source)) return text
+        if (source == null || source.kind != SourceKind.WEB_ARTICLE || hasCitation(text, source)) return text
         return text.trimEnd() + "\n\n" + line(source, language)
     }
+
+    /**
+     * Nhãn ảnh trong nhật ký agent (#59): `[ảnh 1]` hoặc `[ảnh 1..n]`. Chỉ ghi số thứ tự, không ghi dữ liệu ảnh.
+     */
+    fun imageLabel(imageCount: Int): String = if (imageCount <= 1) "[ảnh 1]" else "[ảnh 1..$imageCount]"
 
     /** Cắt nội dung nguồn cho prompt, ưu tiên cắt ở ranh giới đoạn. */
     fun promptContent(text: String, maxChars: Int = PROMPT_CONTENT_MAX_CHARS): String {

@@ -151,6 +151,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.facebook.login)
     implementation(libs.jsoup)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -21,11 +21,15 @@ class CommentSyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val sync: CommentSync,
+    private val preferences: CommentNotificationPreferences,
     private val notifications: CommentNotificationPublisher,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
         val result = sync.sync()
         notifications.publish(result.newComments)
+        result.pendingIds.forEach { (scope, ids) ->
+            preferences.updatePending(scope, add = emptySet(), remove = ids)
+        }
         if (result.shouldRetry) Result.retry() else Result.success()
     } catch (e: CancellationException) {
         throw e

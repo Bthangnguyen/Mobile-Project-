@@ -1,6 +1,10 @@
 package com.lttbdd.socialagent.feature.settings
 
 import com.lttbdd.socialagent.R
+import com.lttbdd.socialagent.core.model.ChannelType
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.comments.CommentNotificationPreferences
 import androidx.test.core.app.ApplicationProvider
@@ -59,6 +63,17 @@ class SettingsViewModelTest {
     }
 
     private val demoStore = FakeDemoModeStore()
+
+    @Test
+    fun togglingLinkedInLeavesFacebookOff() = runBlocking {
+        val model = viewModel(FakeLanguageManager())
+        withTimeout(5000) {
+            model.onCommentNotificationsToggled(ChannelType.LINKEDIN, true)
+            assertFalse(model.uiState.first { it.linkedinCommentNotifications }.facebookCommentNotifications)
+            model.onCommentNotificationsToggled(ChannelType.LINKEDIN, false)
+            assertFalse(model.uiState.first { !it.linkedinCommentNotifications }.facebookCommentNotifications)
+        }
+    }
 
     @Before
     fun setUp() {

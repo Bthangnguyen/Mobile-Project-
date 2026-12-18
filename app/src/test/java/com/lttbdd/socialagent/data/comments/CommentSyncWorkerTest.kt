@@ -1,6 +1,12 @@
 package com.lttbdd.socialagent.data.comments
 
 import android.app.Application
+import android.app.NotificationManager
+import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.core.model.Comment
+import kotlinx.coroutines.flow.first
+import org.robolectric.Shadows.shadowOf
+import com.lttbdd.socialagent.data.demo.DataStoreDemoModeStore
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -47,6 +53,32 @@ class CommentSyncWorkerTest {
         assertEquals(ListenableWorker.Result.success(), worker { permanent }.doWork())
     }
 
+    @Test
+    @Config(sdk = [33])
+    fun workerRespectsPermissionAndChannelAndOpensStoredComment() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val preferences = CommentNotificationPreferences(app)
+        assertEquals(CommentNotificationSettings(false, false), preferences.settings.first())
+        preferences.setEnabled(ChannelType.FACEBOOK, true)
+        assertEquals(CommentNotificationSettings(true, false), CommentNotificationPreferences(app).settings.first())
+        CommentNotificationPublisher.createChannel(app)
+        val comment = Comment("one", ChannelType.FACEBOOK, "123_1", "Author", "private", 100)
+        val sync = CommentSync {
+            CommentSyncResult(newComments = listOf(comment, comment.copy(channel = ChannelType.LINKEDIN)))
+        }
+        shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        worker(sync).doWork()
+        assertEquals(0, manager.activeNotifications.size)
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals(ListenableWorker.Result.success(), worker(sync).doWork())
+        val pending = manager.activeNotifications.single().notification.contentIntent
+        assertEquals(true, pending.isImmutable)
+        val intent = shadowOf(pending).savedIntent
+        assertEquals("one", intent.getStringExtra(CommentNotificationPublisher.EXTRA_COMMENT_ID))
+        assertEquals("FACEBOOK", intent.getStringExtra(CommentNotificationPublisher.EXTRA_CHANNEL))
+    }
+
     private fun worker(sync: CommentSync): CommentSyncWorker =
         TestListenableWorkerBuilder<CommentSyncWorker>(context)
             .setWorkerFactory(object : WorkerFactory() {
@@ -58,7 +90,8 @@ class CommentSyncWorkerTest {
                     appContext,
                     workerParameters,
                     sync,
-                    CommentNotificationPublisher(appContext, CommentNotificationPreferences(appContext)),
+                    CommentNotificationPreferences(appContext),
+                    CommentNotificationPublisher(appContext, DataStoreDemoModeStore(appContext), CommentNotificationPreferences(appContext)),
                 )
             })
             .build()

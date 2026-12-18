@@ -25,8 +25,8 @@ data class SettingsUiState(
     val language: AppLanguage,
     /** Chế độ Demo (#73): nội dung mẫu, không cần API key. */
     val demoMode: Boolean = false,
-    val facebookCommentNotifications: Boolean = true,
-    val linkedinCommentNotifications: Boolean = true,
+    val facebookCommentNotifications: Boolean = false,
+    val linkedinCommentNotifications: Boolean = false,
 )
 
 @HiltViewModel

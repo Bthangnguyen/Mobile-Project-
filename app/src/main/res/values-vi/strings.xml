@@ -869,4 +869,5 @@
     <string name="widget_value_unavailable">—</string>
     <string name="widget_updated_format">Cập nhật %1$s</string>
     <string name="widget_empty_hint">Mở app để đồng bộ số liệu</string>
+    <string name="comment_notification_denied">Thông báo bình luận đang tắt. Hãy cấp quyền thông báo trong cài đặt hệ thống để bật tính năng này.</string>
 </resources>

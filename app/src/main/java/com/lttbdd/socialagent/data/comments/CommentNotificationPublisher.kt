@@ -1,6 +1,7 @@
 package com.lttbdd.socialagent.data.comments
 
 import android.Manifest
+import com.lttbdd.socialagent.data.demo.DemoModeStore
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -20,10 +21,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 class CommentNotificationPublisher @Inject constructor(
     @ApplicationContext
     private val context: Context,
+    private val demoMode: DemoModeStore,
     private val preferences: CommentNotificationPreferences,
 ) {
     suspend fun publish(comments: List<Comment>) {
-        if (comments.isEmpty() ||
+        if (comments.isEmpty() || demoMode.isEnabled() || !NotificationManagerCompat.from(context).areNotificationsEnabled() ||
             (android.os.Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
         ) return
@@ -65,7 +67,11 @@ class CommentNotificationPublisher @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .build()
-        NotificationManagerCompat.from(context).notify((comment.channel.name + comment.id).hashCode(), notification)
+        try {
+            NotificationManagerCompat.from(context).notify((comment.channel.name + comment.id).hashCode(), notification)
+        } catch (_: SecurityException) {
+            // Quyền có thể bị thu hồi ngay sau khi kiểm tra.
+        }
     }
 
     companion object {

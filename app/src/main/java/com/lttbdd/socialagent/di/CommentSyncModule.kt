@@ -39,6 +39,7 @@ internal object CommentSyncModule {
         comments: CommentDao,
         channels: ChannelRepositoryImpl,
         reader: SocialCommentReader,
+        notifications: CommentNotificationPreferences,
         @ApplicationContext context: Context,
     ): CommentSync {
         val accounts = object : CommentSyncAccounts {
@@ -54,6 +55,7 @@ internal object CommentSyncModule {
             posts = posts,
             comments = comments,
             accounts = accounts,
+            notifications = notifications,
             fetchPage = reader::fetchPage,
         )
         val autoReplySync = CommentSync {

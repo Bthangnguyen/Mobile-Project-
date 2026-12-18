@@ -38,13 +38,30 @@ class SettingsFragment : Fragment() {
     private var pendingNotificationChannel: ChannelType? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pendingNotificationChannel?.let { channel ->
-            if (granted) viewModel.onCommentNotificationsToggled(channel, true)
+            viewModel.onCommentNotificationsToggled(channel, granted)
+            render(viewModel.uiState.value)
+            if (!granted) AppSnackbar.show(binding.root, R.string.comment_notification_denied)
             pendingNotificationChannel = null
         }
     }
 
     private val languageListener = RadioGroup.OnCheckedChangeListener { _, checkedId ->
         languageFor(checkedId)?.let(viewModel::onLanguageSelected)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingNotificationChannel = savedInstanceState?.getString("notificationChannel")?.let(ChannelType::valueOf)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("notificationChannel", pendingNotificationChannel?.name)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render(viewModel.uiState.value)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -95,17 +112,24 @@ class SettingsFragment : Fragment() {
         demoSwitch.setOnCheckedChangeListener { _, checked -> viewModel.onDemoModeToggled(checked) }
         // #73: nói rõ đang dùng nội dung mẫu để người dùng không nhầm là nội dung AI thật.
         binding.demoModeActive.visibility = if (state.demoMode) View.VISIBLE else View.GONE
+        val permitted = hasNotificationPermission()
         binding.facebookCommentNotifications.setOnCheckedChangeListener(null)
-        binding.facebookCommentNotifications.isChecked = state.facebookCommentNotifications
+        binding.facebookCommentNotifications.isChecked = permitted && state.facebookCommentNotifications
         binding.facebookCommentNotifications.setOnCheckedChangeListener { _, checked -> onNotificationToggle(ChannelType.FACEBOOK, checked) }
         binding.linkedinCommentNotifications.setOnCheckedChangeListener(null)
-        binding.linkedinCommentNotifications.isChecked = state.linkedinCommentNotifications
+        binding.linkedinCommentNotifications.isChecked = permitted && state.linkedinCommentNotifications
         binding.linkedinCommentNotifications.setOnCheckedChangeListener { _, checked -> onNotificationToggle(ChannelType.LINKEDIN, checked) }
     }
 
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            requireContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
     private fun onNotificationToggle(channel: ChannelType, enabled: Boolean) {
         if (!enabled) viewModel.onCommentNotificationsToggled(channel, false)
-        else if (Build.VERSION.SDK_INT >= 33 && requireContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        else if (!hasNotificationPermission()) {
+            render(viewModel.uiState.value)
             pendingNotificationChannel = channel
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else viewModel.onCommentNotificationsToggled(channel, true)

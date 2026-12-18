@@ -73,6 +73,13 @@ class ComposeViewModel @Inject constructor(
         }
     }
 
+    /** Điền chủ đề/link được chia sẻ từ app khác (Issue #60); không tự động gửi tạo bài. */
+    fun onSharedTopicReceived(sharedTopic: String) {
+        val cleaned = sharedTopic.trim()
+        if (cleaned.isEmpty() || _uiState.value.isSubmitting) return
+        onTopicChanged(cleaned)
+    }
+
     fun onGoalChanged(goal: String) {
         _uiState.update { current ->
             if (goal == current.formState.goal) return@update current

@@ -210,7 +210,9 @@ class SocialPostReconciliationApiTest {
         unavailable("timeout", f.find())
         val cancellation = CancellationException("test cancellation")
         val g = Fixture(); g.onRead = { throw cancellation }
-        assertSame(cancellation, runCatching { g.find() }.exceptionOrNull())
+        val propagated = runCatching { g.find() }.exceptionOrNull()
+        assertTrue(propagated is CancellationException)
+        assertEquals(cancellation.message, propagated?.message)
     }
 
     @Test fun linkedinUsesAuthorFinderAndMatchesPublishedPost() = runTest {

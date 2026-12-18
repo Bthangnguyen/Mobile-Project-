@@ -12,6 +12,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
@@ -95,6 +96,15 @@ class AnalyticsDashboardFragment : Fragment() {
         binding.btnRefresh.setOnClickListener {
             viewModel.onRefresh()
         }
+        binding.btnOpenWeeklyReport.setOnClickListener {
+            openWeeklyReport()
+        }
+        binding.cardWeeklyReport.setOnClickListener {
+            openWeeklyReport()
+        }
+        binding.btnGrowthGoals.setOnClickListener {
+            openGrowthGoals()
+        }
         binding.btnRetryLoad.setOnClickListener {
             viewModel.onRetryLoad()
         }
@@ -126,6 +136,25 @@ class AnalyticsDashboardFragment : Fragment() {
                 else -> TopPostSort.BY_ENGAGEMENT
             }
             viewModel.onTopPostSortSelected(sort)
+        }
+
+        // Khu vực Phân tích theo chủ đề, định dạng, giờ đăng (#67).
+        binding.btnOpenPostAnalytics.setOnClickListener {
+            findNavController().navigate(R.id.postAnalyticsFragment)
+        }
+    }
+
+    private fun openWeeklyReport() {
+        val navController = findNavController()
+        if (navController.currentDestination?.id == R.id.analyticsFragment) {
+            navController.navigate(R.id.action_analyticsDashboard_to_weeklyReport)
+        }
+    }
+
+    private fun openGrowthGoals() {
+        val navController = findNavController()
+        if (navController.currentDestination?.id == R.id.analyticsFragment) {
+            navController.navigate(R.id.action_analyticsDashboard_to_growthGoals)
         }
     }
 

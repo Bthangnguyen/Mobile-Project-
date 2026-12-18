@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
+import com.lttbdd.socialagent.core.database.entity.PostTopicEntity
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.LlmProvider
 import com.lttbdd.socialagent.core.model.LlmTask
@@ -31,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Dựng DB cũ đúng theo `app/schemas/.../<version>.json` rồi mở bằng Room hiện tại (version 7).
+ * Dựng DB cũ đúng theo `app/schemas/.../<version>.json` rồi mở bằng Room hiện tại (version 8).
  * Dữ liệu cũ phải còn nguyên; hai biến thể schema version 6 đều phải nâng cấp được.
  * Chuỗi 1 → mới nhất đã được [PostRetryAfterMigrationTest] chạy qua vì test đó mở DB version 1 bằng Room hiện tại.
  */
@@ -68,7 +69,7 @@ class AppDatabaseMigrationTest {
             assertEquals(3, cursor.getInt(1))
         }
         assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
-        assertEquals(7, db.openHelper.writableDatabase.version)
+        assertEquals(8, db.openHelper.writableDatabase.version)
 
         val usage = LlmUsageEntity(
             id = "u1",
@@ -107,7 +108,7 @@ class AppDatabaseMigrationTest {
         store.saveConfig(config, 100)
         assertFalse(store.config(ChannelType.FACEBOOK, "123")!!.enabled)
         store.clearAccount(ChannelType.FACEBOOK, "123", "disconnect-after-migration")
-        assertEquals(7, db.openHelper.writableDatabase.version)
+        assertEquals(8, db.openHelper.writableDatabase.version)
         val followers = FollowerSnapshotEntity(
             id = 1,
             channel = ChannelType.LINKEDIN,
@@ -148,7 +149,7 @@ class AppDatabaseMigrationTest {
             .also { room = it }
         val store = RoomAutoReplyStore(db.autoReplyDao())
 
-        assertEquals(7, db.openHelper.writableDatabase.version)
+        assertEquals(8, db.openHelper.writableDatabase.version)
         assertEquals(
             listOf(
                 FollowerSnapshotEntity(
@@ -163,6 +164,35 @@ class AppDatabaseMigrationTest {
         assertTrue(store.configs().first().isEmpty())
         assertTrue(store.faqs().first().isEmpty())
         assertTrue(store.history().first().isEmpty())
+    }
+
+    @Test
+    fun `migrating from version 7 keeps data and adds an empty post topics table`() = runTest {
+        createDatabase(version = 7)
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+            .also { room = it }
+
+        assertEquals(8, db.openHelper.writableDatabase.version)
+        assertEquals("Bản nháp trước khi nâng cấp", db.draftDao().getById("d1")?.text)
+        assertEquals("op-1", db.channelCleanupDao().getCompletedOperation(ChannelType.FACEBOOK))
+        val topics = db.postTopicDao()
+        assertTrue(topics.observeAll().first().isEmpty())
+
+        assertEquals(1L, topics.insertIfAbsent(PostTopicEntity(ChannelType.FACEBOOK, "r1", "Mẹo", 1)))
+        // Mỗi bài chỉ gán một lần: lần gán thứ hai bị bỏ qua.
+        assertEquals(-1L, topics.insertIfAbsent(PostTopicEntity(ChannelType.FACEBOOK, "r1", "Khác", 2)))
+        assertEquals("Mẹo", topics.get(ChannelType.FACEBOOK, "r1")?.label)
+        topics.insertIfAbsent(PostTopicEntity(ChannelType.LINKEDIN, "r1", "Mẹo", 3))
+        topics.insertIfAbsent(PostTopicEntity(ChannelType.LINKEDIN, "r2", "Tuyển dụng", 4))
+        assertEquals(listOf("Mẹo", "Tuyển dụng"), topics.mostUsedLabels(limit = 10))
+        assertEquals(listOf("Mẹo"), topics.mostUsedLabels(limit = 1))
+
+        topics.deleteByChannel(ChannelType.LINKEDIN)
+        assertEquals(listOf("r1"), topics.observeAll().first().map { it.remotePostId })
+        assertEquals(ChannelType.FACEBOOK, topics.observeAll().first().single().channel)
     }
 
     /** Dựng DB đúng schema [version] từ file JSON Room đã commit, kèm dữ liệu của người dùng trước khi nâng cấp. */

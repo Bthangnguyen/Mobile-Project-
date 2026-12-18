@@ -20,7 +20,8 @@ class AutoReplyProcessorTest {
     private val store = MemoryAutoReplyStore()
     private val transport = TestAutoReplyTransport()
     private val policy = TestAutoReplyPolicy()
-    private fun processor() = AutoReplyProcessor(store, transport, policy) { 300 }
+    private fun processor(isDemoMode: suspend () -> Boolean = { false }) =
+        AutoReplyProcessor(store, transport, policy, isDemoMode) { 300 }
     private fun decision() = store.decisions.value.single()
 
     @Test fun checkedNotSentUnlocksOnlyManualAndRejectsOldCompletionOrOldDialog() = runTest {
@@ -279,5 +280,37 @@ class AutoReplyProcessorTest {
         processor().run()
         assertEquals(AutoReplyReason.DELIVERY_UNKNOWN, decision().reason)
         assertEquals(0, transport.networkCalls)
+    }
+
+    @Test fun demoModeSkipsProcessingWithoutCallingPolicyOrTransport() = runTest {
+        processor(isDemoMode = { true }).run()
+        assertEquals(0, policy.assessmentCalls)
+        assertEquals(0, policy.draftCalls)
+        assertTrue(policy.validatedReplies.isEmpty())
+        assertEquals(0, transport.networkCalls)
+        assertTrue(transport.sent.isEmpty())
+        assertTrue(store.decisions.value.isEmpty())
+        assertEquals(CommentStatus.NEW, transport.comments.single().status)
+    }
+
+    @Test fun enablingDemoModeMidFlightPreventsNetworkSend() = runTest {
+        var demoEnabled = false
+        policy.afterAssessment = { demoEnabled = true }
+        processor(isDemoMode = { demoEnabled }).run()
+        assertEquals(0, transport.networkCalls)
+        assertTrue(transport.sent.isEmpty())
+        assertEquals(AutoReplyOutcome.SKIPPED, decision().outcome)
+        assertEquals(AutoReplyReason.DISABLED, decision().reason)
+        assertEquals(CommentStatus.NEW, transport.comments.single().status)
+    }
+
+    @Test fun demoModeReadFailurePreventsProcessingAndSending() = runTest {
+        val failure = runCatching {
+            processor(isDemoMode = { throw IOException("datastore read failed") }).run()
+        }.exceptionOrNull()
+        assertTrue(failure is IOException)
+        assertEquals(0, policy.assessmentCalls)
+        assertEquals(0, transport.networkCalls)
+        assertTrue(store.decisions.value.isEmpty())
     }
 }

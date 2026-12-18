@@ -712,6 +712,65 @@
     <string name="dashboard_refresh_demo_mode">Đang bật chế độ Demo. Hãy tắt Demo để đồng bộ số liệu thật.</string>
     <string name="dashboard_refresh_failed">Không thể làm mới số liệu. Dữ liệu đã lưu trước đó vẫn được giữ nguyên.</string>
 
+    <!-- F7: Phân tích theo chủ đề, định dạng, giờ đăng (#67) -->
+    <string name="dashboard_action_post_analytics">Mở</string>
+    <string name="dashboard_post_analytics_entry_subtitle">Chủ đề, định dạng và giờ đăng nào hiệu quả hơn</string>
+    <string name="post_analytics_title">Phân tích bài đăng</string>
+    <string name="post_analytics_subtitle">So sánh các nhóm bài đã đăng để quyết định bài tiếp theo nên viết gì và đăng lúc nào.</string>
+    <string name="post_analytics_back">Quay lại</string>
+    <string name="post_analytics_range_30_days">30 ngày</string>
+    <string name="post_analytics_range_90_days">90 ngày</string>
+    <string name="post_analytics_tab_topic">Chủ đề</string>
+    <string name="post_analytics_tab_format">Định dạng</string>
+    <string name="post_analytics_tab_time">Giờ đăng</string>
+    <plurals name="post_analytics_summary">
+        <item quantity="other">%1$d bài có số liệu · %2$s · %3$d ngày gần nhất</item>
+    </plurals>
+    <string name="post_analytics_section_topic">Theo chủ đề</string>
+    <string name="post_analytics_section_image">Có ảnh hay không</string>
+    <string name="post_analytics_section_length">Độ dài bài</string>
+    <string name="post_analytics_section_day">Ngày trong tuần</string>
+    <string name="post_analytics_section_slot">Khung giờ</string>
+    <string name="post_analytics_group_unclassified">Chưa phân loại</string>
+    <string name="post_analytics_group_with_image">Có ảnh</string>
+    <string name="post_analytics_group_without_image">Không ảnh</string>
+    <string name="post_analytics_group_unknown_format">Không rõ (bản nháp đã xoá)</string>
+    <string name="post_analytics_length_short">Ngắn (dưới 300 ký tự)</string>
+    <string name="post_analytics_length_medium">Vừa (300–1.000 ký tự)</string>
+    <string name="post_analytics_length_long">Dài (trên 1.000 ký tự)</string>
+    <string name="post_analytics_day_monday">Thứ Hai</string>
+    <string name="post_analytics_day_tuesday">Thứ Ba</string>
+    <string name="post_analytics_day_wednesday">Thứ Tư</string>
+    <string name="post_analytics_day_thursday">Thứ Năm</string>
+    <string name="post_analytics_day_friday">Thứ Sáu</string>
+    <string name="post_analytics_day_saturday">Thứ Bảy</string>
+    <string name="post_analytics_day_sunday">Chủ Nhật</string>
+    <string name="post_analytics_slot_late_night">Khuya (0h–6h)</string>
+    <string name="post_analytics_slot_early_morning">Sáng sớm (6h–9h)</string>
+    <string name="post_analytics_slot_morning">Buổi sáng (9h–12h)</string>
+    <string name="post_analytics_slot_midday">Buổi trưa (12h–14h)</string>
+    <string name="post_analytics_slot_afternoon">Buổi chiều (14h–18h)</string>
+    <string name="post_analytics_slot_evening">Buổi tối (18h–22h)</string>
+    <string name="post_analytics_slot_night">Đêm (22h–24h)</string>
+    <plurals name="post_analytics_group_posts">
+        <item quantity="other">%1$d bài</item>
+    </plurals>
+    <string name="post_analytics_group_stats">%1$s · %2$s tương tác/bài · tỉ lệ %3$s</string>
+    <string name="post_analytics_rate_value">%1$s%%</string>
+    <string name="post_analytics_rate_unavailable">chưa có</string>
+    <string name="post_analytics_best">Tốt nhất</string>
+    <string name="post_analytics_not_enough_data">Chưa đủ dữ liệu (cần ít nhất 3 bài)</string>
+    <plurals name="post_analytics_unclassified_note">
+        <item quantity="other">%1$d bài chưa có chủ đề. AI gán chủ đề trong nền khi đã cấu hình AI và tắt chế độ Demo.</item>
+    </plurals>
+    <string name="post_analytics_footnote">Tương tác = thích + bình luận + chia sẻ. Tỉ lệ chỉ tính bài có lượt hiển thị. Nhóm tốt nhất cần ít nhất 3 bài và có từ 2 nhóm đủ dữ liệu.</string>
+    <string name="post_analytics_empty_title">Chưa có bài nào có số liệu</string>
+    <string name="post_analytics_empty_message">Đăng bài từ app lên kênh này rồi chờ đồng bộ số liệu (hoặc kéo để làm mới ở Dashboard). Bài Demo không được tính.</string>
+    <string name="post_analytics_error_title">Không đọc được dữ liệu phân tích</string>
+    <string name="post_analytics_error_message">Không đọc được dữ liệu đã lưu. Hãy thử lại.</string>
+    <string name="post_analytics_retry">Thử lại</string>
+    <string name="post_analytics_best_description">Nhóm tốt nhất</string>
+
     <string name="comment_category_question">Câu hỏi</string>
     <string name="comment_category_praise">Khen</string>
     <string name="comment_category_feedback">Góp ý</string>
@@ -861,6 +920,30 @@
     <string name="comment_reply_ai_configuration">Hãy kiểm tra nhà cung cấp LLM, model và API key đã chọn trong Cài đặt.</string>
     <string name="comment_reply_ai_permission">Tài khoản hoặc project LLM chưa có quyền sử dụng model hoặc tài nguyên này. Hãy kiểm tra quyền với nhà cung cấp hoặc chọn model khác được phép sử dụng.</string>
 
+    <!-- F7 Báo cáo tuần do AI viết (#68) -->
+    <string name="weekly_report_title">Báo cáo tuần AI</string>
+    <string name="weekly_report_back">Quay lại Dashboard</string>
+    <string name="weekly_report_dashboard_subtitle">Tổng hợp tăng trưởng 7 ngày qua so với tuần trước và gợi ý hành động bằng AI.</string>
+    <string name="weekly_report_open_action">Xem báo cáo</string>
+    <string name="weekly_report_subtitle">Tổng hợp 7 ngày gần nhất so với 7 ngày liền trước: tăng/giảm gì, vì sao và tuần sau nên làm gì.</string>
+    <string name="weekly_report_generate">Tạo báo cáo tuần</string>
+    <string name="weekly_report_generating">Đang tổng hợp số liệu tuần và viết báo cáo…</string>
+    <string name="weekly_report_retry">Thử lại</string>
+    <string name="weekly_report_cancelled">Đã huỷ tạo báo cáo tuần.</string>
+    <string name="weekly_report_insufficient_title">Chưa đủ số liệu tuần</string>
+    <string name="weekly_report_insufficient_message">Hãy đăng bài thật và đồng bộ số liệu tăng trưởng (bài Demo không được tính) để tạo báo cáo tuần.</string>
+    <string name="weekly_report_digest_title">Tổng quan 7 ngày gần nhất</string>
+    <string name="weekly_report_digest_stats">Bài đăng: %1$s · Thích: %2$s · Bình luận: %3$s · Chia sẻ: %4$s</string>
+    <string name="weekly_report_follower_delta">Follower %1$s: %2$s (%3$s so với tuần trước)</string>
+    <string name="weekly_report_follower_intra_week_delta">Follower %1$s: %2$s (%3$s trong tuần này)</string>
+    <string name="weekly_report_follower_current">Follower %1$s: %2$s</string>
+    <string name="weekly_report_latest_title">Báo cáo gần nhất</string>
+    <string name="weekly_report_generated_at">Tạo lúc %1$s</string>
+    <string name="weekly_report_offline_saved">Đã lưu cục bộ để xem khi offline</string>
+    <string name="weekly_report_offline_save_failed">Không thể lưu báo cáo offline. Nội dung này sẽ mất khi đóng ứng dụng.</string>
+    <string name="weekly_report_empty_title">Chưa có báo cáo tuần</string>
+    <string name="weekly_report_empty_message">Bấm Tạo báo cáo tuần để xem tổng hợp tăng trưởng và gợi ý hành động cho tuần tới.</string>
+
     <!-- Feature F7: Widget màn hình chính (Issue #69) -->
     <string name="widget_growth_title">Tăng trưởng Social Agent</string>
     <string name="widget_growth_description">Theo dõi nhanh tổng follower và tương tác ngay trên màn hình chính.</string>
@@ -870,4 +953,56 @@
     <string name="widget_updated_format">Cập nhật %1$s</string>
     <string name="widget_empty_hint">Mở app để đồng bộ số liệu</string>
     <string name="comment_notification_denied">Thông báo bình luận đang tắt. Hãy cấp quyền thông báo trong cài đặt hệ thống để bật tính năng này.</string>
+
+    <!-- F7: Mục tiêu tăng trưởng (#70) -->
+    <string name="dashboard_action_growth_goals">Mục tiêu tăng trưởng</string>
+    <string name="growth_goals_back">Về Dashboard</string>
+    <string name="growth_goals_title">Mục tiêu tăng trưởng</string>
+    <string name="growth_goals_subtitle">Đặt mục tiêu theo kênh và theo dõi tiến độ thực tế hoàn toàn offline từ dữ liệu đã đồng bộ.</string>
+    <string name="growth_goals_add">Thêm mục tiêu</string>
+    <string name="growth_goals_loading">Đang tải mục tiêu tăng trưởng…</string>
+    <string name="growth_goals_empty_title">Chưa có mục tiêu tăng trưởng</string>
+    <string name="growth_goals_empty_message">Tạo mục tiêu cho số follower, tương tác hoặc tần suất đăng bài để theo dõi tiến độ theo thời gian.</string>
+    <string name="growth_goals_metric_follower">Follower</string>
+    <string name="growth_goals_metric_follower_gain">Tăng thêm follower</string>
+    <string name="growth_goals_metric_engagement">Tương tác</string>
+    <string name="growth_goals_metric_post_count">Số bài đăng</string>
+    <string name="growth_goals_dialog_follower_mode_label">Kiểu mục tiêu follower</string>
+    <string name="growth_goals_follower_mode_total">Đạt mốc tổng</string>
+    <string name="growth_goals_follower_mode_gain">Tăng thêm trong kỳ</string>
+    <string name="growth_goals_channel_all">Tất cả kênh</string>
+    <string name="growth_goals_channel_facebook">Facebook Page</string>
+    <string name="growth_goals_channel_linkedin">LinkedIn</string>
+    <string name="growth_goals_status_in_progress">Đang thực hiện</string>
+    <string name="growth_goals_status_achieved">Đã đạt</string>
+    <string name="growth_goals_status_overdue">Quá hạn chưa đạt</string>
+    <string name="growth_goals_item_title">%1$s · %2$s</string>
+    <string name="growth_goals_progress_summary">%1$s / %2$s (%3$d%%)</string>
+    <string name="growth_goals_progress_gain_summary">+%1$s / +%2$s (%3$d%%)</string>
+    <string name="growth_goals_deadline_label">Hạn: %1$s</string>
+    <string name="growth_goals_action_edit">Sửa</string>
+    <string name="growth_goals_action_delete">Xóa</string>
+    <string name="growth_goals_dialog_add_title">Tạo mục tiêu tăng trưởng</string>
+    <string name="growth_goals_dialog_edit_title">Sửa mục tiêu tăng trưởng</string>
+    <string name="growth_goals_dialog_metric_label">Loại chỉ số</string>
+    <string name="growth_goals_dialog_channel_label">Phạm vi kênh</string>
+    <string name="growth_goals_dialog_target_hint">Giá trị mục tiêu</string>
+    <string name="growth_goals_dialog_target_gain_hint">Số follower cần tăng thêm</string>
+    <string name="growth_goals_dialog_deadline_label">Hạn hoàn thành</string>
+    <string name="growth_goals_preset_this_week">Tuần này</string>
+    <string name="growth_goals_preset_this_month">Tháng này</string>
+    <string name="growth_goals_preset_custom">Ngày đích</string>
+    <string name="growth_goals_pick_date">Chọn ngày</string>
+    <string name="growth_goals_selected_date">Ngày đích: %1$s</string>
+    <string name="growth_goals_dialog_save">Lưu mục tiêu</string>
+    <string name="growth_goals_error_invalid_target">Nhập số nguyên dương lớn hơn 0.</string>
+    <string name="growth_goals_error_target_too_large">Giá trị mục tiêu quá lớn (tối đa 100.000.000).</string>
+    <string name="growth_goals_error_past_deadline">Hạn hoàn thành phải nằm ở tương lai.</string>
+    <string name="growth_goals_delete_confirm_title">Xóa mục tiêu tăng trưởng?</string>
+    <string name="growth_goals_delete_confirm_message">Mục tiêu này sẽ bị xóa khỏi thiết bị. Số liệu đã đồng bộ vẫn được giữ nguyên.</string>
+    <string name="growth_goals_message_created">Đã tạo mục tiêu tăng trưởng.</string>
+    <string name="growth_goals_message_updated">Đã cập nhật mục tiêu tăng trưởng.</string>
+    <string name="growth_goals_message_deleted">Đã xóa mục tiêu tăng trưởng.</string>
+    <string name="growth_goals_message_save_failed">Không thể lưu mục tiêu tăng trưởng. Vui lòng thử lại.</string>
+    <string name="growth_goals_message_delete_failed">Không thể xóa mục tiêu tăng trưởng. Vui lòng thử lại.</string>
 </resources>

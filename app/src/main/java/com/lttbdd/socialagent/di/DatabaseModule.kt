@@ -9,6 +9,7 @@ import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
+import com.lttbdd.socialagent.core.database.dao.PostTopicDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -43,4 +44,7 @@ object DatabaseModule {
 
     @Provides
     fun llmUsageDao(db: AppDatabase): LlmUsageDao = db.llmUsageDao()
+
+    @Provides
+    fun postTopicDao(db: AppDatabase): PostTopicDao = db.postTopicDao()
 }

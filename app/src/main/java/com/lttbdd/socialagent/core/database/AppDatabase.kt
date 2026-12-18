@@ -13,6 +13,7 @@ import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
+import com.lttbdd.socialagent.core.database.dao.PostTopicDao
 import com.lttbdd.socialagent.core.database.entity.ApprovedFaqEntity
 import com.lttbdd.socialagent.core.database.entity.AutoReplyCleanupReceiptEntity
 import com.lttbdd.socialagent.core.database.entity.AutoReplyConfigEntity
@@ -25,6 +26,7 @@ import com.lttbdd.socialagent.core.database.entity.FollowerSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.LlmUsageEntity
 import com.lttbdd.socialagent.core.database.entity.MetricsSnapshotEntity
 import com.lttbdd.socialagent.core.database.entity.PostEntity
+import com.lttbdd.socialagent.core.database.entity.PostTopicEntity
 
 /**
  * DB cục bộ của app: nguồn dữ liệu chính để UI đọc, kể cả khi offline (F9).
@@ -36,6 +38,7 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
  * Version 5 (#94) chỉ thêm cột `posts.reconcileRequeueCount` (mặc định 0), nên dùng AutoMigration.
  * Version 6 (#45, #47) có hai biến thể schema: thêm các bảng tự trả lời hoặc bảng `follower_snapshots`.
  * Version 7 hợp nhất hai nhánh, dùng AutoMigration để thêm follower và bổ sung bảng tự trả lời còn thiếu.
+ * Version 8 (#67) chỉ thêm bảng `post_topics` (nhãn chủ đề của bài đã đăng), nên dùng AutoMigration.
  */
 @Database(
     entities = [
@@ -51,8 +54,9 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
         AutoReplyDecisionEntity::class,
         AutoReplyCleanupReceiptEntity::class,
         FollowerSnapshotEntity::class,
+        PostTopicEntity::class,
     ],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -60,6 +64,7 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = AppDatabaseVersion6MigrationSpec::class),
+        AutoMigration(from = 7, to = 8),
     ],
     exportSchema = true,
 )
@@ -74,6 +79,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun commentClassificationDao(): CommentClassificationDao
     abstract fun metricsDao(): MetricsDao
     abstract fun llmUsageDao(): LlmUsageDao
+
+    /** Nhãn chủ đề của bài đã đăng (#67). */
+    abstract fun postTopicDao(): PostTopicDao
 
     companion object {
         const val NAME = "social_agent.db"

@@ -7,7 +7,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Chuyển deep link BFF gửi về app (`com.lttbdd.socialagent://oauth/linkedin/callback?...`) từ MainActivity
+ * Chuyển HTTPS App Link BFF gửi về app (`https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback?...`) từ MainActivity
  * sang [ChannelViewModel].
  *
  * Deep link chỉ là một chuỗi chưa tin cậy: bus không tự kết nối kênh nào. ViewModel chỉ xử lý khi đang chờ

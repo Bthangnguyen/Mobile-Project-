@@ -169,7 +169,7 @@ class CommentSyncRepositoryTest {
         assertEquals("new", result.newComments.single().id)
         val retry = repository { _, _, _, _ -> RemoteCommentPage(emptyList(), null) }
         assertEquals("new", retry.sync().newComments.single().id)
-        result.pendingIds.forEach { (scope, ids) -> preferences.updatePending(scope, emptySet(), ids) }
+        result.pendingIds.forEach { (scope, ids) -> preferences.updatePending(scope, emptySet(), ids.mapTo(mutableSetOf()) { it.second }) }
         assertTrue(retry.sync().newComments.isEmpty())
     }
 

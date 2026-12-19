@@ -98,7 +98,7 @@ class MainActivity : AppCompatActivity() {
         val commentId = intent.getStringExtra(CommentNotificationPublisher.EXTRA_COMMENT_ID) ?: return
         val channel = intent.getStringExtra(CommentNotificationPublisher.EXTRA_CHANNEL) ?: return
         val controller = navHost.navController
-        if (controller.currentDestination?.id == R.id.commentReplyFragment) controller.navigateUp()
+        controller.popBackStack(R.id.commentReplyFragment, inclusive = true)
         controller.navigate(
             R.id.commentReplyFragment,
             bundleOf("commentId" to commentId, "channel" to channel),

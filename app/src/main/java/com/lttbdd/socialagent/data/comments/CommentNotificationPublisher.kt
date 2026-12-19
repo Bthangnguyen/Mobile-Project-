@@ -24,22 +24,24 @@ class CommentNotificationPublisher @Inject constructor(
     private val demoMode: DemoModeStore,
     private val preferences: CommentNotificationPreferences,
 ) {
-    suspend fun publish(comments: List<Comment>) {
+    suspend fun publish(comments: List<Comment>): Set<Pair<com.lttbdd.socialagent.core.model.ChannelType, String>> {
         if (comments.isEmpty() || demoMode.isEnabled() || !NotificationManagerCompat.from(context).areNotificationsEnabled() ||
             (android.os.Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-        ) return
+        ) return emptySet()
         val settings = preferences.settings.first()
-        comments.filter { settings.enabled(it.channel) }.forEach(::publishOne)
+        return comments.filter { settings.enabled(it.channel) }.mapNotNull { comment ->
+            if (publishOne(comment)) comment.channel to comment.id else null
+        }.toSet()
     }
 
-    private fun publishOne(comment: Comment) {
+    private fun publishOne(comment: Comment): Boolean {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return false
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_COMMENT
             putExtra(EXTRA_COMMENT_ID, comment.id)
@@ -69,8 +71,10 @@ class CommentNotificationPublisher @Inject constructor(
             .build()
         try {
             NotificationManagerCompat.from(context).notify((comment.channel.name + comment.id).hashCode(), notification)
+            return true
         } catch (_: SecurityException) {
             // Quyền có thể bị thu hồi ngay sau khi kiểm tra.
+            return false
         }
     }
 

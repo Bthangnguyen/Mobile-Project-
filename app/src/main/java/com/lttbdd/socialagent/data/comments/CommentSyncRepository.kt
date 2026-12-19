@@ -26,7 +26,7 @@ data class CommentSyncResult(
     val shouldRetry: Boolean = false,
     val handedOff: Boolean = false,
     val newComments: List<Comment> = emptyList(),
-    internal val pendingIds: Map<String, Set<String>> = emptyMap(),
+    internal val pendingIds: Map<String, Set<Pair<ChannelType, String>>> = emptyMap(),
 )
 
 /** Điểm gọi chung cho làm mới hộp thư và đồng bộ nền. */
@@ -66,7 +66,7 @@ internal class CommentSyncRepository(
         var shouldRetry = false
         var handedOff = false
         val newComments = mutableListOf<Comment>()
-        val pendingIds = mutableMapOf<String, Set<String>>()
+        val pendingIds = mutableMapOf<String, Set<Pair<ChannelType, String>>>()
         val connected = accounts.connected().filter { it.status != ConnectionStatus.DISCONNECTED }
         val published = postsByChannel.values.flatten().filter { it.remotePostId != null }
 
@@ -130,7 +130,7 @@ internal class CommentSyncRepository(
                                     newComments += rows.map {
                                         Comment(it.id, it.channel, postId, it.authorName, it.text, it.createdAtMillis)
                                     }
-                                    pendingIds[scope] = rows.mapTo(mutableSetOf()) { it.id }
+                                    pendingIds[scope] = rows.mapTo(mutableSetOf()) { it.channel to it.id }
                                 }
                             }
                         }

@@ -143,6 +143,25 @@ class ComposeFragment : Fragment() {
         }
 
         setupUrlImportListeners()
+        setupTopicSuggestions()
+    }
+
+    /** Gợi ý topic (Issue #61): mở hộp gợi ý; gợi ý được chọn chỉ điền vào ô Topic. */
+    private fun setupTopicSuggestions() {
+        binding.btnSuggestTopic.setOnClickListener {
+            val state = viewModel.uiState.value
+            if (state.isSubmitting || childFragmentManager.findFragmentByTag(TopicSuggestionsBottomSheet.TAG) != null) {
+                return@setOnClickListener
+            }
+            TopicSuggestionsBottomSheet.newInstance(state.formState.language)
+                .show(childFragmentManager, TopicSuggestionsBottomSheet.TAG)
+        }
+        childFragmentManager.setFragmentResultListener(
+            TopicSuggestionsBottomSheet.REQUEST_KEY,
+            viewLifecycleOwner,
+        ) { _, result ->
+            viewModel.onTopicSuggestionSelected(result.getString(TopicSuggestionsBottomSheet.RESULT_TOPIC))
+        }
     }
 
     /** Nhập từ URL (Issue #58): bật/tắt, nhập link, Đọc bài, Huỷ, Thử lại. */
@@ -273,6 +292,7 @@ class ComposeFragment : Fragment() {
         }
 
         renderUrlImport(state)
+        binding.btnSuggestTopic.isEnabled = !state.isSubmitting
 
         // Cập nhật nút Tiếp tục
         binding.btnContinue.isEnabled = form.isFormValid && !state.isSubmitting && !state.urlImport.isLoading

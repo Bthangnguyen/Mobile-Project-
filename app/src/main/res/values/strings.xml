@@ -279,6 +279,41 @@
     <string name="compose_url_error_too_large">The page is too large to read (more than 2 MB).</string>
     <string name="compose_url_error_no_content">Couldn’t read the article content. The page may require signing in or a subscription. Please type the topic yourself.</string>
     <string name="compose_url_error_unknown">Couldn’t read this article. Try again or type the topic yourself.</string>
+    <!-- Gợi ý topic (Issue #61) -->
+    <string name="compose_suggest_topic">Suggest topics</string>
+    <string name="topic_suggestions_title">Topic suggestions</string>
+    <string name="topic_suggestions_subtitle">Based on your best-performing posts and what is trending now. Picking one only fills in Topic.</string>
+    <string name="topic_suggestions_loading">Creating suggestions…</string>
+    <string name="topic_suggestions_cancel">Cancel</string>
+    <string name="topic_suggestions_updated_at">Updated %1$s</string>
+    <string name="topic_suggestions_missing_own_posts">No post metrics yet, so these suggestions come from trends only.</string>
+    <string name="topic_suggestions_missing_trends">Couldn’t load trends, so these suggestions come from your posts only.</string>
+    <string name="topic_suggestions_refresh">Refresh</string>
+    <string name="topic_suggestions_refresh_failed">Couldn’t refresh. %1$s Showing the previous suggestions.</string>
+    <string name="topic_suggestions_use">Use this topic</string>
+    <string name="topic_suggestions_use_description">Use topic: %1$s</string>
+    <string name="topic_suggestions_source_own_post">Your post · %1$s: %2$s</string>
+    <string name="topic_suggestions_source_trend">Trend · %1$s: %2$s</string>
+    <string name="topic_suggestions_open_post">Open post</string>
+    <string name="topic_suggestions_open_link">Open link</string>
+    <string name="topic_suggestions_open_failed">No app can open this link.</string>
+    <string name="topic_suggestions_empty_title">Nothing to base suggestions on yet</string>
+    <string name="topic_suggestions_empty_body">Publish a few posts and sync their metrics, or check your connection so trends can load, then try again.</string>
+    <string name="topic_suggestions_retry">Try again</string>
+    <string name="topic_suggestions_cancelled">Suggestion request cancelled.</string>
+    <string name="topic_suggestions_generate">Suggest topics</string>
+    <string name="topic_suggestions_error_no_sources">No posts with metrics or trends are available.</string>
+    <string name="topic_suggestions_error_no_network">You’re offline. Connect to the internet and try again.</string>
+    <string name="topic_suggestions_error_ai_not_configured">AI isn’t set up yet. Choose a provider and model in Settings.</string>
+    <string name="topic_suggestions_error_ai_missing_key">The API key for the selected AI provider is missing. Add it in Settings.</string>
+    <string name="topic_suggestions_error_ai_auth">The AI provider rejected the API key. Check it in Settings.</string>
+    <string name="topic_suggestions_error_ai_budget">You’ve reached your AI spending cap. Raise it in Settings or try again later.</string>
+    <string name="topic_suggestions_error_ai_rate_limit">The AI provider is busy. Please try again in a moment.</string>
+    <string name="topic_suggestions_error_ai_network">Couldn’t reach the AI provider. Check your connection and try again.</string>
+    <string name="topic_suggestions_error_ai_blocked">The AI provider declined this request.</string>
+    <string name="topic_suggestions_error_ai_provider">The AI provider returned an error. Please try again later.</string>
+    <string name="topic_suggestions_error_invalid_response">The AI reply wasn’t in the expected format. Please try again.</string>
+    <string name="topic_suggestions_error_unknown">Couldn’t create suggestions. Please try again.</string>
 
     <!-- Tone options -->
     <string name="tone_professional">Professional</string>

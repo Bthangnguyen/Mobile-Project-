@@ -8,11 +8,16 @@ import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.data.model.OAuthToken
 import com.lttbdd.socialagent.data.publishing.PublishQueueRepository
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -46,7 +51,7 @@ class SocialPublishClientsTest {
         val fixture = FakeHttp(200)
         for (client in listOf(facebook(fixture), linkedIn(fixture))) {
             assertEquals(
-                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED),
+                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("account_context_required"),
                 client.findPublishedPost(draft(client.type), 0),
             )
         }
@@ -652,8 +657,215 @@ class SocialPublishClientsTest {
         }
     }
 
+    @Test
+    fun facebookBoundReconciliationUsesOriginalKeyAndRealGetAfterTimeout() = runBlocking {
+        pages = listOf("123" to OAuthToken("test-page", null,
+            "pages_manage_posts,pages_read_engagement,pages_read_user_content", isFacebookProfile = false))
+        val fixture = FakeHttp { request ->
+            if (request.method == "POST") Reply(failure = SocketTimeoutException())
+            else Reply(body = """{"data":[{"id":"123_456","from":{"id":"123"},"message":"Bài đã duyệt","is_published":true,"created_time":"${Instant.now().minusSeconds(1)}"}]}""")
+        }
+        val client = facebook(fixture)
+        val key = client.requirePublishKey()
+        assertTrue(runCatching { client.publish(draft(client.type), key) }.exceptionOrNull() is SocketTimeoutException)
+        assertEquals(
+            com.lttbdd.socialagent.core.model.ReconcileResult.Found("123_456", "https://www.facebook.com/123_456"),
+            client.forPublishKey(key).findPublishedPost(draft(client.type), 0),
+        )
+        assertEquals(listOf("POST", "GET"), fixture.requests.map { it.method })
+    }
+
+    @Test
+    fun editedDraftDisconnectedOwnerAndLegacyReceiptCannotProduceNotFound() = runBlocking {
+        pages = listOf("123" to OAuthToken("test-page", null,
+            "pages_manage_posts,pages_read_engagement,pages_read_user_content", isFacebookProfile = false))
+        val fixture = FakeHttp(failure = SocketTimeoutException())
+        val client = facebook(fixture)
+        val key = client.requirePublishKey()
+        runCatching { client.publish(draft(client.type), key) }
+        val bound = client.forPublishKey(key)
+        assertEquals(
+            com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("context_unverifiable"),
+            bound.findPublishedPost(draft(client.type).copy(text = "Đã sửa sau khi gửi"), 0),
+        )
+        pages = emptyList()
+        assertEquals(
+            com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("account_unavailable"),
+            bound.findPublishedPost(draft(client.type), 0),
+        )
+        assertEquals(
+            com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("context_unverifiable"),
+            facebook(fixture).forPublishKey(key).findPublishedPost(draft(client.type), 0),
+        )
+        assertEquals(1, fixture.requests.size)
+    }
+
+    @Test
+    fun linkedInBoundReconciliationReadsAuthorFeedAfterUnknownPost() = runBlocking {
+        members = listOf("member" to OAuthToken("test-member", null, "w_member_social r_member_social"))
+        val fixture = FakeHttp { request ->
+            if (request.method == "POST") Reply(failure = SocketTimeoutException())
+            else Reply(body = """{"elements":[{"id":"urn:li:share:7","author":"urn:li:person:member","commentary":"Bài đã duyệt","createdAt":${System.currentTimeMillis() - 1000},"lifecycleState":"PUBLISHED"}],"paging":{"start":0,"count":25,"links":[]}}""")
+        }
+        val client = linkedIn(fixture)
+        val key = client.requirePublishKey()
+        runCatching { client.publish(draft(client.type), key) }
+        assertTrue(client.forPublishKey(key).findPublishedPost(draft(client.type), 0)
+            is com.lttbdd.socialagent.core.model.ReconcileResult.Found)
+        assertEquals(listOf("POST", "GET"), fixture.requests.map { it.method })
+        assertEquals("urn:li:person:member", fixture.requests.last().url.queryParameter("author"))
+    }
+
+    @Test
+    fun linkedInTimeoutReconcilesTheExactCommentarySentByTheRealClient() = runBlocking {
+        members = listOf("member" to OAuthToken("test-member", null, "w_member_social r_member_social"))
+        for (text in listOf(
+            "Học Kotlin #Android",
+            "#Tiếng_Việt #Kotlin",
+            "C# #1 url#anchor & #",
+            """|{}@[]()<>#\*_~""",
+        )) {
+            var sentCommentary: String? = null
+            val fixture = FakeHttp { request ->
+                if (request.method == "POST") {
+                    sentCommentary = Json.parseToJsonElement(request.bodyText())
+                        .jsonObject.getValue("commentary").jsonPrimitive.content
+                    Reply(failure = SocketTimeoutException())
+                } else {
+                    val item = buildJsonObject {
+                        put("id", "urn:li:share:7")
+                        put("author", "urn:li:person:member")
+                        put("commentary", requireNotNull(sentCommentary))
+                        put("createdAt", System.currentTimeMillis() - 1_000)
+                        put("lifecycleState", "PUBLISHED")
+                    }
+                    Reply(body = buildJsonObject {
+                        put("elements", buildJsonArray { add(item) })
+                        putJsonObject("paging") {
+                            put("start", 0)
+                            put("count", 25)
+                            put("links", buildJsonArray {})
+                        }
+                    }.toString())
+                }
+            }
+            val client = linkedIn(fixture)
+            val value = draft(client.type).copy(text = text)
+            val key = client.requirePublishKey()
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is SocketTimeoutException)
+
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Found(
+                    "urn:li:share:7", "https://www.linkedin.com/feed/update/urn:li:share:7/",
+                ),
+                client.forPublishKey(key).findPublishedPost(value, 0),
+            )
+            // Biên nhận UNKNOWN vẫn chặn POST trực tiếp; hàng đợi xử lý Found để lưu bài đã đăng.
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is IOException)
+            assertEquals(listOf("POST", "GET"), fixture.requests.map { it.method })
+        }
+    }
+
+    @Test
+    fun linkedInUnknownPostWithoutPostsReadScopeRemainsManualWithoutAnotherPost() = runBlocking {
+        for (scopes in listOf(
+            "openid profile w_member_social",
+            "openid profile w_member_social r_member_social_feed w_member_social_feed",
+        )) {
+            members = listOf("member" to OAuthToken("test-member", null, scopes))
+            val fixture = FakeHttp(failure = SocketTimeoutException())
+            val client = linkedIn(fixture)
+            val value = draft(client.type)
+            val key = client.requirePublishKey()
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is SocketTimeoutException)
+
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("permission_denied"),
+                client.forPublishKey(key).findPublishedPost(value, 0),
+            )
+            assertTrue(runCatching { client.publish(value, key) }.exceptionOrNull() is IOException)
+            assertEquals(listOf("POST"), fixture.requests.map { it.method })
+        }
+    }
+
     private fun facebook(fixture: FakeHttp) =
         FacebookClient(destinations, fixture.http) { "image-bytes".toRequestBody("image/jpeg".toMediaType()) }
+
+    @Test
+    fun savedSuccessfulReceiptSurvivesRestartAndSkipsAccountResolutionAndFeed() = runTest {
+        for (type in ChannelType.entries) {
+            val store = MemoryPublishReceiptStore()
+            val fixture = FakeHttp(201, body = """{"id":"123_456"}""",
+                headers = mapOf("x-restli-id" to "urn:li:share:7"))
+            fun client(): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+                FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+            } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+            val initial = client()
+            val key = initial.requirePublishKey()
+            val value = draft(type)
+            val success = initial.publish(value, key) as PublishResult.Success
+            val restarted = client() as com.lttbdd.socialagent.data.publishing.PublishKeyBinding
+            accountsFailure = IllegalStateException("Không được resolve khi đã có receipt thành công")
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Found(success.remotePostId, success.url),
+                restarted.forPublishKey(key).findPublishedPost(value, 0),
+            )
+            assertEquals(1, fixture.requests.size)
+            assertEquals("POST", fixture.requests.single().method)
+            accountsFailure = null
+        }
+    }
+
+    @Test
+    fun incompleteOrConflictingSuccessfulReceiptNeverFallsBackToFeed() = runTest {
+        for (type in ChannelType.entries) {
+            val value = draft(type)
+            val id = if (type == ChannelType.FACEBOOK) "123_456" else "urn:li:share:7"
+            val url = if (type == ChannelType.FACEBOOK) "https://www.facebook.com/123_456"
+                else "https://www.linkedin.com/feed/update/urn:li:share:7/"
+            val complete = PublishReceipt(id, url, draftFingerprint = value.publishFingerprint())
+            for (receipt in listOf(
+                complete.copy(url = null), complete.copy(remotePostId = null),
+                complete.copy(outcomeUnknown = true), complete.copy(url = "https://attacker.example/post"),
+                complete.copy(draftFingerprint = "wrong"),
+            )) {
+                val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
+                    override suspend fun read(key: String) = receipt
+                }
+                val fixture = FakeHttp()
+                val client = if (type == ChannelType.FACEBOOK) {
+                    FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+                } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+                accountsFailure = IllegalStateException("Không được resolve receipt sai")
+                assertEquals(
+                    com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("context_unverifiable"),
+                    (client as com.lttbdd.socialagent.data.publishing.PublishKeyBinding)
+                        .forPublishKey("v1:test:account").findPublishedPost(value, 0),
+                )
+                assertTrue(fixture.requests.isEmpty())
+                accountsFailure = null
+            }
+        }
+    }
+
+    @Test
+    fun receiptCannotBypassApprovalOrChannelContext() = runTest {
+        val value = draft(ChannelType.FACEBOOK)
+        val receipt = PublishReceipt("123_456", "https://www.facebook.com/123_456",
+            draftFingerprint = value.publishFingerprint())
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
+            override suspend fun read(key: String) = receipt
+        }
+        val fixture = FakeHttp()
+        val client = FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+        for (invalid in listOf(value.copy(approved = false), value.copy(channel = ChannelType.LINKEDIN))) {
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("account_context_required"),
+                client.forPublishKey("v1:test:account").findPublishedPost(invalid, 0),
+            )
+        }
+        assertTrue(fixture.requests.isEmpty())
+    }
 
     private fun linkedIn(
         fixture: FakeHttp,

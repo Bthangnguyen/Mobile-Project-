@@ -16,6 +16,8 @@ import com.lttbdd.socialagent.feature.channel.monitorFacebookRefresh
 import com.lttbdd.socialagent.feature.channel.facebookSdkSessionVersion
 import com.lttbdd.socialagent.feature.channel.LinkedInAuthRedirect
 import com.lttbdd.socialagent.feature.channel.LinkedInCallbackBus
+import com.lttbdd.socialagent.data.comments.CommentNotificationPublisher
+import androidx.core.os.bundleOf
 import com.lttbdd.socialagent.feature.compose.ShareLinkParser
 import com.lttbdd.socialagent.feature.compose.SharedTopicBus
 import dagger.hilt.android.AndroidEntryPoint
@@ -63,6 +65,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             forwardLinkedInCallback(intent)
             forwardSharedTopic(intent, navHost)
+            forwardCommentNotification(intent, navHost)
         }
     }
 
@@ -72,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         forwardLinkedInCallback(intent)
         val navHost = supportFragmentManager.findFragmentById(R.id.nav_host) as NavHostFragment
         forwardSharedTopic(intent, navHost)
+        forwardCommentNotification(intent, navHost)
     }
 
     private fun forwardSharedTopic(intent: Intent?, navHost: NavHostFragment) {
@@ -87,5 +91,18 @@ class MainActivity : AppCompatActivity() {
         if (LinkedInAuthRedirect.isRedirect(url, LinkedInBffAuth.APP_REDIRECT_URI)) {
             linkedInCallbackBus.publish(url)
         }
+    }
+
+    private fun forwardCommentNotification(intent: Intent?, navHost: NavHostFragment) {
+        if (intent?.action != CommentNotificationPublisher.ACTION_OPEN_COMMENT) return
+        val commentId = intent.getStringExtra(CommentNotificationPublisher.EXTRA_COMMENT_ID) ?: return
+        val channel = intent.getStringExtra(CommentNotificationPublisher.EXTRA_CHANNEL) ?: return
+        val controller = navHost.navController
+        controller.popBackStack(R.id.commentReplyFragment, inclusive = true)
+        controller.navigate(
+            R.id.commentReplyFragment,
+            bundleOf("commentId" to commentId, "channel" to channel),
+        )
+        intent.action = null
     }
 }

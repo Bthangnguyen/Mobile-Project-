@@ -6,6 +6,7 @@ import com.lttbdd.socialagent.core.database.dao.PostDao
 import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.data.comments.ClassifyingCommentSync
 import com.lttbdd.socialagent.data.comments.CommentClassificationWorker
+import com.lttbdd.socialagent.data.comments.CommentNotificationPreferences
 import com.lttbdd.socialagent.data.comments.CommentSync
 import com.lttbdd.socialagent.data.comments.CommentSyncAccounts
 import com.lttbdd.socialagent.data.comments.CommentSyncRepository
@@ -27,11 +28,18 @@ internal object CommentSyncModule {
 
     @Provides
     @Singleton
+    fun provideCommentNotificationPreferences(
+        @ApplicationContext context: Context,
+    ): CommentNotificationPreferences = CommentNotificationPreferences(context)
+
+    @Provides
+    @Singleton
     fun provideCommentSync(
         posts: PostDao,
         comments: CommentDao,
         channels: ChannelRepositoryImpl,
         reader: SocialCommentReader,
+        notifications: CommentNotificationPreferences,
         @ApplicationContext context: Context,
     ): CommentSync {
         val accounts = object : CommentSyncAccounts {
@@ -47,6 +55,7 @@ internal object CommentSyncModule {
             posts = posts,
             comments = comments,
             accounts = accounts,
+            notifications = notifications,
             fetchPage = reader::fetchPage,
         )
         val autoReplySync = CommentSync {

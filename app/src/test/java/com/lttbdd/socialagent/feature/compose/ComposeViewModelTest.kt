@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.lttbdd.socialagent.R
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.ContentLanguage
+import com.lttbdd.socialagent.data.source.FakeSourceArticleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -36,7 +37,7 @@ class ComposeViewModelTest {
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
         savedStateHandle = SavedStateHandle()
-        viewModel = ComposeViewModel(savedStateHandle)
+        viewModel = ComposeViewModel(savedStateHandle, FakeSourceArticleRepository())
     }
 
     @After
@@ -328,7 +329,7 @@ class ComposeViewModelTest {
         viewModel.onSubmit()
         assertNotNull(viewModel.uiState.value.submittedBrief)
 
-        val restoredViewModel = ComposeViewModel(savedStateHandle)
+        val restoredViewModel = ComposeViewModel(savedStateHandle, FakeSourceArticleRepository())
         assertNull(restoredViewModel.uiState.value.submittedBrief)
         val restoredForm = restoredViewModel.uiState.value.formState
 
@@ -378,7 +379,7 @@ class ComposeViewModelTest {
             assertFalse(state.isSubmitting)
             assertTrue(observed.isEmpty())
 
-            val restoredViewModel = ComposeViewModel(savedStateHandle)
+            val restoredViewModel = ComposeViewModel(savedStateHandle, FakeSourceArticleRepository())
             assertEquals("Xu hướng Kotlin 2026", restoredViewModel.uiState.value.formState.topic)
             assertTrue(restoredViewModel.uiState.value.formState.isFormValid)
         }

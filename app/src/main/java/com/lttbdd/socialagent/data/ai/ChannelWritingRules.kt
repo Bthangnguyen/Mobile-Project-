@@ -93,4 +93,7 @@ sealed interface ChannelRuleViolation {
     data class TooManyHashtags(val count: Int, val max: Int) : ChannelRuleViolation
 
     data object MarkdownFormatting : ChannelRuleViolation
+
+    /** Bài chép nguyên văn [sentences] câu liên tiếp của bài nguồn, vượt mức [max] cho phép (#58). */
+    data class CopiedFromSource(val sentences: Int, val max: Int) : ChannelRuleViolation
 }

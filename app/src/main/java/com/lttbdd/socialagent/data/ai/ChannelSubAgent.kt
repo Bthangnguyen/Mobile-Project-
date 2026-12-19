@@ -47,5 +47,8 @@ object ChannelFailureReason {
     /** Bài sau bước Tự rà vẫn vi phạm quy tắc cứng của kênh (độ dài, số hashtag, Markdown). */
     const val CHANNEL_RULES_VIOLATED = "CHANNEL_RULES_VIOLATED"
 
+    /** Brief nhập bằng URL (#58) nhưng không lấy lại được bài nguồn đã lưu: agent không chạy. */
+    const val SOURCE_ARTICLE_MISSING = "SOURCE_ARTICLE_MISSING"
+
     fun fromLlm(failure: LlmFailure): String = "LLM_${failure.name}"
 }

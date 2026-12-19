@@ -160,8 +160,9 @@ internal class SocialPostReconciliationApi(
         when {
             code == 190 && graph?.get("error_subcode").value() == "492" -> stop("permission_denied")
             response.status == 401 || code in setOf(102, 190) -> stop("token_expired")
-            response.status == 403 || code == 3 || code == 10 || code in 200..299 -> stop("permission_denied")
+            // Ưu tiên rate limit khi HTTP 429 đi kèm Graph code thuộc nhóm quyền.
             response.status == 429 || code in setOf(4, 17, 32, 341, 613, 80001) -> stop("rate_limited")
+            response.status == 403 || code == 3 || code == 10 || code in 200..299 -> stop("permission_denied")
             code == 368 -> stop("temporarily_blocked")
             response.status in 500..599 || code == 1 || code == 2 -> stop("server_error")
             response.status !in 200..299 || response.body?.containsKey("error") == true -> stop("invalid_response")

@@ -44,10 +44,14 @@ internal class FacebookClient(
 
     override fun forPublishKey(key: String): SocialChannelClient = object : SocialChannelClient by this {
         override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long): ReconcileResult {
+            if (!draft.approved || draft.channel != type || !key.startsWith("v1:")) {
+                return ReconcileResult.Unavailable("account_context_required")
+            }
             val receipt = journal.receiptForReconciliation(type, key)
             if (receipt?.draftFingerprint != draft.publishFingerprint()) {
                 return ReconcileResult.Unavailable("context_unverifiable")
             }
+            receipt.successForReconciliation(type)?.let { return it }
             return SocialPostReconciliationApi(
                 read = { request -> http.execute(request) { response, _ -> ReconciliationResponse(response.code, response.readJson()) } },
                 resolve = destinations::resolve,

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PublishResult
+import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.data.publishing.PublishReceiptMaintenance
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -179,4 +180,23 @@ internal class PublishJournal(private val store: PublishReceiptStore = MemoryPub
             save(receipt.copy(imageUrn = urn))
         }
     }
+}
+
+/** Ưu tiên bằng chứng POST thành công đã lưu; null mới cho phép đọc feed. */
+internal fun PublishReceipt.successForReconciliation(type: ChannelType): ReconcileResult? {
+    if (remotePostId == null && url == null) return null
+    if (outcomeUnknown || remotePostId.isNullOrBlank() || url.isNullOrBlank()) {
+        return ReconcileResult.Unavailable("context_unverifiable")
+    }
+    val valid = when (type) {
+        ChannelType.FACEBOOK -> remotePostId.matches(Regex("[0-9]+_[0-9]+")) &&
+            url in setOf(
+                "https://www.facebook.com/$remotePostId",
+                "https://www.facebook.com/permalink.php?story_fbid=${remotePostId.substringAfter('_')}&id=${remotePostId.substringBefore('_')}",
+            )
+        ChannelType.LINKEDIN -> remotePostId.matches(Regex("urn:li:(share|ugcPost):[0-9]+")) &&
+            url == "https://www.linkedin.com/feed/update/$remotePostId/"
+    }
+    return if (valid) ReconcileResult.Found(remotePostId, url)
+    else ReconcileResult.Unavailable("context_unverifiable")
 }

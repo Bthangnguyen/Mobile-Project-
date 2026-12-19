@@ -171,6 +171,42 @@ class SocialPostReconciliationApiTest {
         unavailable("permission_denied", f.find())
     }
 
+    @Test fun http429TakesPrecedenceOverGraphPermissionCodes() = runTest {
+        for (code in listOf(3, 10, 200, 299)) {
+            val f = Fixture()
+            f.respond(buildJsonObject { putJsonObject("error") { put("code", code) } }, 429)
+
+            unavailable("rate_limited", f.find())
+            assertEquals(1, f.requests.size)
+            assertEquals("GET", f.requests.single().method)
+        }
+    }
+
+    @Test fun graphRateLimitCodesTakePrecedenceOverHttp403() = runTest {
+        for (code in listOf(4, 17, 32, 341, 613, 80001)) {
+            val f = Fixture()
+            f.respond(buildJsonObject { putJsonObject("error") { put("code", code) } }, 403)
+
+            unavailable("rate_limited", f.find())
+        }
+    }
+
+    @Test fun permissionAndTokenErrorsKeepTheirClassificationOutsideRateLimit() = runTest {
+        for (status in listOf(200, 403)) {
+            for (code in listOf(3, 10, 200, 299)) {
+                val f = Fixture()
+                f.respond(buildJsonObject { putJsonObject("error") { put("code", code) } }, status)
+                unavailable("permission_denied", f.find())
+            }
+        }
+        val f = Fixture()
+        f.respond(buildJsonObject { putJsonObject("error") { put("code", 341) } }, 401)
+        unavailable("token_expired", f.find())
+        val g = Fixture()
+        g.respond(buildJsonObject { putJsonObject("error") { put("code", 190) } }, 429)
+        unavailable("token_expired", g.find())
+    }
+
     @Test fun missingReadPermissionExpiredTokenAndEmptyKnownTasksDoNotCallApi() = runTest {
         for (kind in 0..2) {
             val f = Fixture()

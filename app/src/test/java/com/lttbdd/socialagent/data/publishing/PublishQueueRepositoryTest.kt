@@ -1,5 +1,6 @@
 package com.lttbdd.socialagent.data.publishing
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
@@ -1593,6 +1594,61 @@ class PublishQueueRepositoryTest {
         assertTrue(post(id).outcomeUnknown)
         assertEquals(0, post(id).reconcileRequeueCount)
         assertEquals(1, facebook.calls)
+    }
+
+    @Test
+    fun successfulReceiptRestoresRoomAfterPublishedWriteFailsWithoutReadingFeed() = kotlinx.coroutines.runBlocking {
+        for (type in ChannelType.entries) {
+            val draftId = "receipt-" + type.name
+            saveDraft(id = draftId, channel = type)
+            val store = com.lttbdd.socialagent.data.social.MemoryPublishReceiptStore()
+            val methods = java.util.Collections.synchronizedList(mutableListOf<String>())
+            var accountAvailable = true
+            val destinations = PublishDestinations(PublishingAccounts {
+                check(accountAvailable) { "Không được đọc tài khoản khi khôi phục từ receipt" }
+                listOf(if (type == ChannelType.FACEBOOK) {
+                    "123" to OAuthToken("test-page", null, "pages_manage_posts", isFacebookProfile = false)
+                } else "member" to OAuthToken("test-member", null, "w_member_social"))
+            })
+            val http = com.lttbdd.socialagent.data.social.PublishHttp(
+                okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                    methods += chain.request().method
+                    okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(201).message("fixture").header("x-restli-id", "urn:li:share:7")
+                        .body("""{"id":"123_456"}""".toResponseBody())
+                        .build()
+                }.build(),
+            )
+            fun client(journal: PublishJournal): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+                com.lttbdd.socialagent.data.social.FacebookClient(destinations, http, journal) { null }
+            } else com.lttbdd.socialagent.data.social.LinkedInClient(destinations, http, { null }, journal)
+            fun queue(dao: PostDao): PublishQueueRepository {
+                val journal = PublishJournal(store)
+                return PublishQueueRepository(db, dao, db.draftDao(), setOf(client(journal)), scheduler,
+                    PublishKeyFactory { destinations.newKey(it) }, receipts = journal) { nowMillis }
+            }
+            val failing = FailingUpdatePostDao(db.postDao())
+            val initial = queue(failing)
+            val id = queuedId(initial, draftId)
+            failing.failNextUpdate = true
+            runCatching { initial.processQueue() }
+            assertEquals(PostStatus.PUBLISHING, post(id).status)
+            assertEquals(listOf("POST"), methods.toList())
+
+            accountAvailable = false
+            nowMillis += PublishQueueRepository.STALE_PUBLISHING_MILLIS + 1
+            val restarted = queue(db.postDao())
+            restarted.processQueue()
+            val recovered = post(id)
+            assertEquals(PostStatus.PUBLISHED, recovered.status)
+            assertEquals(if (type == ChannelType.FACEBOOK) "123_456" else "urn:li:share:7", recovered.remotePostId)
+            assertFalse(recovered.url.isNullOrBlank())
+            assertFalse(recovered.outcomeUnknown)
+            assertEquals(0, recovered.reconcileRequeueCount)
+            assertEquals(1, recovered.attemptCount)
+            restarted.processQueue()
+            assertEquals(listOf("POST"), methods.toList())
+        }
     }
 
     /** Giả lập ghi DB thất bại ngay sau khi API đăng thành công. */

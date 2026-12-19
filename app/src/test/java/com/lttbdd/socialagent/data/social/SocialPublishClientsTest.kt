@@ -791,6 +791,82 @@ class SocialPublishClientsTest {
     private fun facebook(fixture: FakeHttp) =
         FacebookClient(destinations, fixture.http) { "image-bytes".toRequestBody("image/jpeg".toMediaType()) }
 
+    @Test
+    fun savedSuccessfulReceiptSurvivesRestartAndSkipsAccountResolutionAndFeed() = runTest {
+        for (type in ChannelType.entries) {
+            val store = MemoryPublishReceiptStore()
+            val fixture = FakeHttp(201, body = """{"id":"123_456"}""",
+                headers = mapOf("x-restli-id" to "urn:li:share:7"))
+            fun client(): SocialChannelClient = if (type == ChannelType.FACEBOOK) {
+                FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+            } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+            val initial = client()
+            val key = initial.requirePublishKey()
+            val value = draft(type)
+            val success = initial.publish(value, key) as PublishResult.Success
+            val restarted = client() as com.lttbdd.socialagent.data.publishing.PublishKeyBinding
+            accountsFailure = IllegalStateException("Không được resolve khi đã có receipt thành công")
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Found(success.remotePostId, success.url),
+                restarted.forPublishKey(key).findPublishedPost(value, 0),
+            )
+            assertEquals(1, fixture.requests.size)
+            assertEquals("POST", fixture.requests.single().method)
+            accountsFailure = null
+        }
+    }
+
+    @Test
+    fun incompleteOrConflictingSuccessfulReceiptNeverFallsBackToFeed() = runTest {
+        for (type in ChannelType.entries) {
+            val value = draft(type)
+            val id = if (type == ChannelType.FACEBOOK) "123_456" else "urn:li:share:7"
+            val url = if (type == ChannelType.FACEBOOK) "https://www.facebook.com/123_456"
+                else "https://www.linkedin.com/feed/update/urn:li:share:7/"
+            val complete = PublishReceipt(id, url, draftFingerprint = value.publishFingerprint())
+            for (receipt in listOf(
+                complete.copy(url = null), complete.copy(remotePostId = null),
+                complete.copy(outcomeUnknown = true), complete.copy(url = "https://attacker.example/post"),
+                complete.copy(draftFingerprint = "wrong"),
+            )) {
+                val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
+                    override suspend fun read(key: String) = receipt
+                }
+                val fixture = FakeHttp()
+                val client = if (type == ChannelType.FACEBOOK) {
+                    FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+                } else LinkedInClient(destinations, fixture.http, { null }, PublishJournal(store))
+                accountsFailure = IllegalStateException("Không được resolve receipt sai")
+                assertEquals(
+                    com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("context_unverifiable"),
+                    (client as com.lttbdd.socialagent.data.publishing.PublishKeyBinding)
+                        .forPublishKey("v1:test:account").findPublishedPost(value, 0),
+                )
+                assertTrue(fixture.requests.isEmpty())
+                accountsFailure = null
+            }
+        }
+    }
+
+    @Test
+    fun receiptCannotBypassApprovalOrChannelContext() = runTest {
+        val value = draft(ChannelType.FACEBOOK)
+        val receipt = PublishReceipt("123_456", "https://www.facebook.com/123_456",
+            draftFingerprint = value.publishFingerprint())
+        val store = object : PublishReceiptStore by MemoryPublishReceiptStore() {
+            override suspend fun read(key: String) = receipt
+        }
+        val fixture = FakeHttp()
+        val client = FacebookClient(destinations, fixture.http, PublishJournal(store)) { null }
+        for (invalid in listOf(value.copy(approved = false), value.copy(channel = ChannelType.LINKEDIN))) {
+            assertEquals(
+                com.lttbdd.socialagent.core.model.ReconcileResult.Unavailable("account_context_required"),
+                client.forPublishKey("v1:test:account").findPublishedPost(invalid, 0),
+            )
+        }
+        assertTrue(fixture.requests.isEmpty())
+    }
+
     private fun linkedIn(
         fixture: FakeHttp,
         readImage: suspend (String) -> RequestBody? = { "image-bytes".toRequestBody("image/png".toMediaType()) },

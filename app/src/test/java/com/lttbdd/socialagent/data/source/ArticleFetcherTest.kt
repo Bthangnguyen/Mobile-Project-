@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import okhttp3.Call
 import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.Interceptor
@@ -49,13 +50,21 @@ class ArticleFetcherTest {
     private val html = "text/html; charset=utf-8".toMediaType()
     private val requests = mutableListOf<Request>()
 
+    /** Call đang chạy trong Interceptor giả (cùng thread với handler), để test kiểm tra huỷ và timeout của call. */
+    private val currentCall = ThreadLocal<Call>()
+
     private fun client(handler: (Request) -> Response): OkHttpClient =
         ArticleFetcher.defaultClient().newBuilder()
             .addInterceptor(
                 Interceptor { chain ->
                     val request = chain.request()
                     synchronized(requests) { requests += request }
-                    handler(request)
+                    currentCall.set(chain.call())
+                    try {
+                        handler(request)
+                    } finally {
+                        currentCall.remove()
+                    }
                 },
             )
             .build()
@@ -439,8 +448,110 @@ class ArticleFetcherTest {
         assertTrue(cancelled.get())
     }
 
+    @Test
+    fun `đã nhận header nhưng body treo sau chuyển hướng - báo hết thời gian đúng hạn, huỷ call và đóng body`() =
+        runTest {
+            val body = HangingBody(html)
+            val fetcher = fetcher(totalTimeoutMillis = 400) { request ->
+                if (request.url.encodedPath == "/a") {
+                    request.redirect("/b")
+                } else {
+                    body.call = requireNotNull(currentCall.get())
+                    request.respond(body = body)
+                }
+            }
+
+            val startedAt = System.nanoTime()
+            expectFailure(ArticleFetchFailure.TIMEOUT) { fetcher.fetch("https://example.com/a") }
+            val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+
+            assertEquals(2, requests.size)
+            assertTrue("Đã nhận header của trang cuối", body.readStarted.await(1, TimeUnit.SECONDS))
+            // Body treo tới 10 giây; fetch phải trả lỗi gần hạn 400 ms chứ không chờ lần đọc đang chặn.
+            assertTrue("Mất $elapsedMillis ms", elapsedMillis < 3_000)
+            assertTrue("Call phải bị huỷ để thoát lần đọc đang chặn", body.awaitClosed())
+            assertTrue(body.call!!.isCanceled())
+        }
+
+    @Test
+    fun `huỷ coroutine khi đang đọc body thì huỷ call và đóng body ngay`() = runTest {
+        val body = HangingBody(html)
+        val fetcher = fetcher { request ->
+            body.call = requireNotNull(currentCall.get())
+            request.respond(body = body)
+        }
+
+        val job = async(start = CoroutineStart.UNDISPATCHED) { fetcher.fetch("https://example.com/a") }
+        assertTrue(body.readStarted.await(5, TimeUnit.SECONDS))
+        val startedAt = System.nanoTime()
+        job.cancel()
+        try {
+            job.await()
+            fail("Expected cancellation")
+        } catch (_: CancellationException) {
+            // Đúng: huỷ lan tới bên gọi, không chờ lần đọc body đang chặn.
+        }
+        val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+
+        assertTrue("Mất $elapsedMillis ms", elapsedMillis < 3_000)
+        assertTrue(body.awaitClosed())
+        assertTrue(body.call!!.isCanceled())
+    }
+
+    @Test
+    fun `request sau chuyển hướng chỉ được dùng phần thời gian còn lại của hạn chung`() = runTest {
+        val timeouts = mutableListOf<Long>()
+        val fetcher = fetcher(totalTimeoutMillis = 2_000) { request ->
+            synchronized(timeouts) { timeouts += requireNotNull(currentCall.get()).timeout().timeoutNanos() }
+            if (request.url.encodedPath == "/a") {
+                Thread.sleep(300)
+                request.redirect("/b")
+            } else {
+                request.respond()
+            }
+        }
+
+        fetcher.fetch("https://example.com/a")
+
+        val (first, second) = timeouts.map(TimeUnit.NANOSECONDS::toMillis)
+        assertTrue("Request đầu: $first ms", first in 1..2_000)
+        assertTrue("Request sau chuyển hướng: $second ms", second in 1..1_700)
+    }
+
     private fun noCanonical() =
         SampleHtml.newsArticle().replace(Regex("<link rel=\"canonical\"[^>]*>"), "").toResponseBody(html)
+
+    /**
+     * Body trả header ngay nhưng lần đọc đầu chặn tới khi call bị huỷ (tối đa 10 giây), giống socket của máy chủ
+     * gửi header rồi im lặng. Call bị huỷ thì ném IOException như OkHttp khi socket bị đóng.
+     */
+    private class HangingBody(private val type: MediaType) : ResponseBody() {
+        @Volatile
+        var call: Call? = null
+        val readStarted = CountDownLatch(1)
+        private val closed = CountDownLatch(1)
+
+        private val source: BufferedSource by lazy {
+            object : Source {
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    readStarted.countDown()
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                    while (call?.isCanceled() != true && System.nanoTime() < deadline) Thread.sleep(10)
+                    throw IOException("Canceled")
+                }
+
+                override fun timeout(): Timeout = Timeout.NONE
+
+                override fun close() = closed.countDown()
+            }.buffer()
+        }
+
+        override fun contentType(): MediaType = type
+        override fun contentLength(): Long = -1L
+        override fun source(): BufferedSource = source
+
+        fun awaitClosed(): Boolean = closed.await(5, TimeUnit.SECONDS)
+    }
 
     /** Nguồn dữ liệu "vô hạn" đếm số byte đã phát ra, để kiểm tra fetcher dừng đọc sớm. */
     private class TrackingSource(private val totalBytes: Long) : Source {

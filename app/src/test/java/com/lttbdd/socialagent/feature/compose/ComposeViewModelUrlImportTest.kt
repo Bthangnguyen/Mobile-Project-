@@ -129,6 +129,54 @@ class ComposeViewModelUrlImportTest {
             assertEquals(article.title, shared.uiState.value.formState.topic)
         }
 
+    /** Màn Tạo bài mới, điền Topic bằng [fill] rồi đọc [url]; trả về Topic sau khi đọc. */
+    private fun TestScope.topicAfterReading(fill: ComposeViewModel.() -> Unit): String {
+        val fresh = ComposeViewModel(SavedStateHandle(), FakeSourceArticleRepository(nextArticle = article))
+        fresh.fill()
+        fresh.onUrlImportToggled(true)
+        fresh.onUrlChanged(url)
+        fresh.onReadArticle()
+        advanceUntilIdle()
+        assertTrue(fresh.uiState.value.urlImport.status is UrlImportStatus.Preview)
+        return fresh.uiState.value.formState.topic
+    }
+
+    @Test
+    fun `Topic đúng bằng link đang đọc (dán link vào ô Topic) thì được thay bằng tiêu đề`() = runTest(dispatcher) {
+        assertEquals(article.title, topicAfterReading { onTopicChanged(url) })
+        assertEquals(article.title, topicAfterReading { onTopicChanged("  $url \n") })
+        assertEquals(article.title, topicAfterReading { onSharedTopicReceived(url) })
+    }
+
+    @Test
+    fun `Topic tự gõ có chứa link kèm mô tả thì giữ nguyên, không mất nội dung người dùng`() = runTest(dispatcher) {
+        val typed = "Phân tích bài viết này và nêu 3 điểm đáng chú ý: $url"
+        assertEquals(typed, topicAfterReading { onTopicChanged(typed) })
+
+        // Gõ tay đúng đoạn chữ giống nội dung chia sẻ cũng không bị coi là chia sẻ.
+        assertEquals("Bài hay — $url", topicAfterReading { onTopicChanged("Bài hay — $url") })
+    }
+
+    @Test
+    fun `đoạn chia sẻ đã bị người dùng sửa, hoặc không chứa link đang đọc, thì giữ nguyên`() = runTest(dispatcher) {
+        val edited = "Bài hay — $url. Tóm tắt giúp mình phần kết luận"
+        assertEquals(
+            edited,
+            topicAfterReading {
+                onSharedTopicReceived("Bài hay — $url")
+                onTopicChanged(edited)
+            },
+        )
+
+        // Chia sẻ một đoạn văn (không phải link của bài đang đọc) là nội dung người dùng chọn, không được thay.
+        val sharedText = "Ghi chú: AI agent cần người duyệt bài"
+        assertEquals(sharedText, topicAfterReading { onSharedTopicReceived(sharedText) })
+        assertEquals(
+            "Xem https://example.com/bai-khac",
+            topicAfterReading { onSharedTopicReceived("Xem https://example.com/bai-khac") },
+        )
+    }
+
     @Test
     fun `đọc bài khác thì thay tiêu đề đã điền tự động lần trước`() = runTest(dispatcher) {
         readArticle()

@@ -23,6 +23,8 @@ import kotlinx.serialization.json.jsonPrimitive
  *   không ghi bản ghi Demo, còn nhật ký agent (#31) chỉ ghi `TokenUsage.ZERO` (`$0.00`).
  * - Nội dung mẫu suy ra ngôn ngữ VI/EN từ [ChatRequest] và tuân thủ quy tắc kênh của #27 (không Markdown,
  *   không vượt giới hạn ký tự/hashtag, đủ dài để dựng thử Dàn ý, Bản nháp, Tự rà, Viết lại đoạn).
+ * - Request có ảnh (Nhập từ ảnh, #59) nhận JSON mẫu đúng dạng `{title, keyPoints}`; nội dung tự nói rõ là mẫu,
+ *   không giả vờ đã đọc ảnh của người dùng.
  * - [classifyComment] phân loại xác định đủ 5 nhóm [CommentCategory] (kể cả `NEGATIVE` và `SPAM`) dùng
  *   ranh giới từ để tránh gắn nhầm từ trung tính như "kinh tế" hay "thực tế".
  * - Ghi chú phối hợp với #45 (tự trả lời comment): khi đang bật chế độ Demo (`DemoModeStore.isEnabled()`),
@@ -79,6 +81,7 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
     }
 
     private fun sampleTextFor(request: ChatRequest): String {
+        if (request.messages.any { it.images.isNotEmpty() }) return IMAGE_NOTES_SAMPLE
         val systemText = normalize(
             request.messages
                 .filter { it.role == ChatRole.SYSTEM }
@@ -613,5 +616,11 @@ class FakeLlmClient(private val chunkDelayMillis: Long = 50) : LlmClient {
 
         const val SAMPLE_REWRITTEN_PARAGRAPH_EN =
             "Focus on one clear takeaway with concise sentences and a practical example so readers can scan quickly and join the conversation."
+
+        /** Không chứa chữ nào lấy từ ảnh: chế độ Demo không gửi ảnh cho AI (#59). */
+        const val IMAGE_NOTES_SAMPLE = "{\"title\": \"Ghi chú mẫu của chế độ Demo\", \"keyPoints\": [" +
+            "\"Chế độ Demo không gửi ảnh cho AI nên đây là nội dung mẫu, không phải chữ trong ảnh của bạn.\", " +
+            "\"Tắt chế độ Demo và cấu hình model đọc được ảnh để đọc ảnh thật.\", " +
+            "\"Chỗ AI không đọc rõ sẽ được đánh dấu [không rõ].\"]}"
     }
 }

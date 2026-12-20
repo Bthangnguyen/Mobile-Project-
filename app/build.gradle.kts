@@ -150,6 +150,8 @@ dependencies {
     implementation(libs.okhttp.sse)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.facebook.login)
+    implementation(libs.jsoup)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -168,6 +170,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.work.testing)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }

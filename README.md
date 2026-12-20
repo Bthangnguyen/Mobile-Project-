@@ -7,19 +7,29 @@ lưu trên máy.
 
 Đồ án cuối kỳ môn Lập trình thiết bị di động (LTTBDD).
 
+## Tổng quan nhanh
+
+| | |
+| --- | --- |
+| **Bài toán** | Chủ shop nhỏ và người làm nội dung phải tự viết lại một bài cho từng mạng xã hội, đăng thủ công từng nơi và trả lời comment rải rác ở nhiều kênh. |
+| **Sản phẩm** | Một app Android có AI agent: mỗi kênh có một sub-agent viết bài và sinh ảnh riêng, chạy song song; **người dùng luôn duyệt trước khi đăng**; đăng nhiều kênh một lần qua hàng đợi offline có chống đăng trùng; hộp thư comment chung có AI gợi ý trả lời. |
+| **An toàn** | Cảnh báo trước khi đăng khi bài có số liệu không nguồn, thông tin cá nhân hoặc nội dung nhạy cảm; khóa API của người dùng lưu mã hóa trên máy; trần ngân sách LLM theo ngày/tháng; tự chuyển nhà cung cấp LLM khi lỗi. |
+| **Kết quả** | Hơn 330 commit, 48 pull request đã merge sau review chéo (mỗi PR cần 2 người duyệt); 125 file unit test; CI Android trên GitHub Actions. |
+| **Vai trò của tôi** | **Nguyễn Quang Thắng – trưởng nhóm (4 thành viên)**: kiến trúc lõi và hợp đồng `core/`, cơ sở dữ liệu Room, CI, tính năng đăng bài (F5) và cài đặt (F9). |
+
 ## Tính năng
 
 | | Tính năng | Trạng thái |
 |---|---|---|
-| F1 | Kết nối nhiều mạng xã hội (OAuth) | ⬜ |
-| F2 | AI Agent viết bài + sinh ảnh, chạy song song mỗi kênh | ⬜ |
-| F3 | Nhập topic + brief | ⬜ |
-| F4 | Duyệt và chỉnh sửa bài | ⬜ |
-| F5 | Đăng nhiều kênh, hàng đợi offline, chống đăng trùng | ⬜ |
-| F6 | Hộp thư comment, AI phân loại và soạn trả lời | ⬜ |
-| F7 | Số liệu và dashboard tăng trưởng | ⬜ |
-| F8 | Nhập API key LLM (BYOK), theo dõi chi phí | ⬜ |
-| F9 | Giao diện VI/EN, dùng được khi offline | ⬜ |
+| F1 | Kết nối nhiều mạng xã hội (OAuth) | ✅ |
+| F2 | AI Agent viết bài + sinh ảnh, chạy song song mỗi kênh | ✅ |
+| F3 | Nhập topic + brief | ✅ |
+| F4 | Duyệt và chỉnh sửa bài | ✅ |
+| F5 | Đăng nhiều kênh, hàng đợi offline, chống đăng trùng | ✅ |
+| F6 | Hộp thư comment, AI phân loại và soạn trả lời | 🟡 hộp thư và AI soạn trả lời xong; AI phân loại đang review |
+| F7 | Số liệu và dashboard tăng trưởng | 🟡 đang làm (pull request đang mở) |
+| F8 | Nhập API key LLM (BYOK), theo dõi chi phí | ✅ |
+| F9 | Giao diện VI/EN, dùng được khi offline | ✅ |
 
 Chi tiết yêu cầu: [docs/requirements.md](docs/requirements.md)
 

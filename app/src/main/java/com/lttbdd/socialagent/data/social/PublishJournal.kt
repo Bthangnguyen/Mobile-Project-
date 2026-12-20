@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lttbdd.socialagent.core.model.ChannelType
+import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PublishResult
+import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.data.publishing.PublishReceiptMaintenance
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -27,13 +29,14 @@ import javax.net.ssl.SSLHandshakeException
 /** Dùng IOException để queue chuyển sang chờ xác nhận, giữ nguyên dấu attempt trong journal. */
 internal class PublishOutcomeUnknownException : IOException("Kết quả POST chưa rõ; không gửi lại cùng khóa.")
 
-/** Chỉ lưu ID/link bài và URN ảnh, không chứa token hay nội dung bản nháp. */
+/** Chỉ lưu ID/link bài, URN ảnh và hash bản nháp; không chứa token hay nội dung bản nháp. */
 @Serializable
 internal data class PublishReceipt(
     val remotePostId: String? = null,
     val url: String? = null,
     val imageUrn: String? = null,
     val outcomeUnknown: Boolean = false,
+    val draftFingerprint: String? = null,
 )
 
 internal interface PublishReceiptStore {
@@ -103,6 +106,7 @@ internal class PublishJournal(private val store: PublishReceiptStore = MemoryPub
     suspend fun publish(
         type: ChannelType,
         key: String,
+        draft: Draft? = null,
         send: suspend Session.() -> PublishResult,
     ): PublishResult = mutex.withLock {
         val storageKey = storageKey(type, key)
@@ -112,16 +116,27 @@ internal class PublishJournal(private val store: PublishReceiptStore = MemoryPub
             ?: PublishReceipt()
         receipt.remotePostId?.let { return@withLock PublishResult.Success(it, checkNotNull(receipt.url)) }
         if (receipt.outcomeUnknown) throw PublishOutcomeUnknownException()
-        val session = Session(storageKey, receipt)
+        val fingerprint = draft?.publishFingerprint()
+        if (receipt.draftFingerprint != null && fingerprint != null && receipt.draftFingerprint != fingerprint) {
+            throw PublishOutcomeUnknownException()
+        }
+        val session = Session(storageKey, receipt.copy(draftFingerprint = fingerprint ?: receipt.draftFingerprint))
         val result = session.send()
         if (result is PublishResult.Success) {
             // Giữ bản RAM cả khi ghi đĩa thất bại; hàng đợi vẫn nhận lỗi để chuyển sang chờ xác nhận.
             completed[storageKey] = result
             withContext(NonCancellable) {
-                store.write(storageKey, PublishReceipt(result.remotePostId, result.url))
+                store.write(storageKey, PublishReceipt(
+                    result.remotePostId, result.url, imageUrn = session.imageUrn, draftFingerprint = fingerprint,
+                ))
             }
         }
         result
+    }
+
+    /** Đọc bằng chứng của chính khóa; bản ghi cũ thiếu hash phải tiếp tục chờ xác nhận thủ công. */
+    suspend fun receiptForReconciliation(type: ChannelType, key: String): PublishReceipt? = mutex.withLock {
+        store.read(storageKey(type, key))
     }
 
     inner class Session internal constructor(private val key: String, private var receipt: PublishReceipt) {
@@ -165,4 +180,23 @@ internal class PublishJournal(private val store: PublishReceiptStore = MemoryPub
             save(receipt.copy(imageUrn = urn))
         }
     }
+}
+
+/** Ưu tiên bằng chứng POST thành công đã lưu; null mới cho phép đọc feed. */
+internal fun PublishReceipt.successForReconciliation(type: ChannelType): ReconcileResult? {
+    if (remotePostId == null && url == null) return null
+    if (outcomeUnknown || remotePostId.isNullOrBlank() || url.isNullOrBlank()) {
+        return ReconcileResult.Unavailable("context_unverifiable")
+    }
+    val valid = when (type) {
+        ChannelType.FACEBOOK -> remotePostId.matches(Regex("[0-9]+_[0-9]+")) &&
+            url in setOf(
+                "https://www.facebook.com/$remotePostId",
+                "https://www.facebook.com/permalink.php?story_fbid=${remotePostId.substringAfter('_')}&id=${remotePostId.substringBefore('_')}",
+            )
+        ChannelType.LINKEDIN -> remotePostId.matches(Regex("urn:li:(share|ugcPost):[0-9]+")) &&
+            url == "https://www.linkedin.com/feed/update/$remotePostId/"
+    }
+    return if (valid) ReconcileResult.Found(remotePostId, url)
+    else ReconcileResult.Unavailable("context_unverifiable")
 }

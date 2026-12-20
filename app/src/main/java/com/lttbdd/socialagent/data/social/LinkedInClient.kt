@@ -8,6 +8,7 @@ import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
+import com.lttbdd.socialagent.data.publishing.PublishKeyBinding
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -41,7 +42,7 @@ internal class LinkedInClient(
     private val journal: PublishJournal = PublishJournal(),
     private val imagePollDelayMillis: Long = IMAGE_POLL_DELAY_MILLIS,
     private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException(METRICS_NOT_SUPPORTED) },
-) : SocialChannelClient by FakeSocialChannelClient(ChannelType.LINKEDIN) {
+) : SocialChannelClient by FakeSocialChannelClient(ChannelType.LINKEDIN), PublishKeyBinding {
     override val type = ChannelType.LINKEDIN
 
     override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
@@ -49,10 +50,27 @@ internal class LinkedInClient(
     override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
-        ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)
+        ReconcileResult.Unavailable("account_context_required")
+
+    override fun forPublishKey(key: String): SocialChannelClient = object : SocialChannelClient by this {
+        override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long): ReconcileResult {
+            if (!draft.approved || draft.channel != type || !key.startsWith("v1:")) {
+                return ReconcileResult.Unavailable("account_context_required")
+            }
+            val receipt = journal.receiptForReconciliation(type, key)
+            if (receipt?.draftFingerprint != draft.publishFingerprint()) {
+                return ReconcileResult.Unavailable("context_unverifiable")
+            }
+            receipt.successForReconciliation(type)?.let { return it }
+            return SocialPostReconciliationApi(
+                read = { request -> http.execute(request) { response, _ -> ReconciliationResponse(response.code, response.readJson()) } },
+                resolve = destinations::resolve,
+            ).find(type, draft, key, sinceMillis, posts, API_VERSION, receipt.imageUrn)
+        }
+    }
 
     override suspend fun publish(draft: Draft, idempotencyKey: String): PublishResult =
-        journal.publish(type, idempotencyKey) { publishOnce(draft, idempotencyKey) }
+        journal.publish(type, idempotencyKey, draft) { publishOnce(draft, idempotencyKey) }
 
     private suspend fun PublishJournal.Session.publishOnce(draft: Draft, idempotencyKey: String): PublishResult {
         if (!draft.approved || draft.channel != type || draft.text.isBlank()) {
@@ -257,27 +275,5 @@ internal class LinkedInClient(
         val initializeUpload = images.newBuilder().addQueryParameter("action", "initializeUpload").build()
         val postUrn = Regex("urn:li:(?:share|ugcPost):[0-9]+")
         val imageUrn = Regex("urn:li:image:[A-Za-z0-9_-]+")
-    }
-}
-
-// Nhận hashtag có ít nhất một chữ cái theo quy tắc viết bài của #27.
-private val hashtagPattern = Regex("""(?<![\p{L}\p{M}\p{N}_&/#\\])#(?=[\p{N}_]*\p{L})([\p{L}\p{M}\p{N}_]+)""")
-
-private fun formatLinkedInCommentary(text: String): String = buildString {
-    var start = 0
-    for (hashtag in hashtagPattern.findAll(text)) {
-        appendEscapedLittleText(text.substring(start, hashtag.range.first))
-        append("{hashtag|\\#|")
-        appendEscapedLittleText(hashtag.groupValues[1])
-        append('}')
-        start = hashtag.range.last + 1
-    }
-    appendEscapedLittleText(text.substring(start))
-}
-
-private fun StringBuilder.appendEscapedLittleText(text: String) {
-    for (character in text) {
-        if (character in "|{}@[]()<>#\\*_~") append('\\')
-        append(character)
     }
 }

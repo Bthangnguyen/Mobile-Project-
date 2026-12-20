@@ -3,6 +3,7 @@ package com.lttbdd.socialagent.data.demo
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
 import com.lttbdd.socialagent.core.model.PublishResult
+import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
 import com.lttbdd.socialagent.core.social.SocialChannelClient
 import com.lttbdd.socialagent.data.fake.FakeSocialChannelClient
@@ -11,12 +12,41 @@ import com.lttbdd.socialagent.data.social.MemoryPublishReceiptStore
 import com.lttbdd.socialagent.data.social.PublishDestinations
 import com.lttbdd.socialagent.data.social.PublishJournal
 import com.lttbdd.socialagent.data.social.PublishingAccounts
+import com.lttbdd.socialagent.data.publishing.PublishKeyBinding
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
 class DemoPublishingClientTest {
+    @Test
+    fun reconciliationUsesTaskModeAndExactKeyInsteadOfCurrentDemoToggle() = runTest {
+        val keys = mutableListOf<String>()
+        val real = object : SocialChannelClient by CountingClient(ChannelType.FACEBOOK), PublishKeyBinding {
+            override fun forPublishKey(key: String): SocialChannelClient {
+                keys += key
+                return object : SocialChannelClient by this {
+                    override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
+                        ReconcileResult.Found("live-post", "https://example.com/live-post")
+                }
+            }
+        }
+        val journal = PublishJournal()
+        val client = DemoPublishingClient(real, journal)
+        val draft = Draft("draft", "topic", real.type, "Demo", approved = true)
+        val demoKey = "demo:v1:test-task"
+        val result = client.publish(draft, demoKey) as PublishResult.Success
+        val restarted = DemoPublishingClient(real, journal)
+        assertEquals(ReconcileResult.Found(result.remotePostId, result.url),
+            restarted.forPublishKey(demoKey).findPublishedPost(draft, 0))
+        assertEquals(ReconcileResult.NotFound,
+            restarted.forPublishKey("demo:v1:other-task").findPublishedPost(draft, 0))
+        assertTrue(keys.isEmpty())
+        assertEquals(ReconcileResult.Found("live-post", "https://example.com/live-post"),
+            client.forPublishKey("v1:real-task:account").findPublishedPost(draft, 0))
+        assertEquals(listOf("v1:real-task:account"), keys)
+    }
+
     private class DemoStore : DemoModeStore {
         val enabled = MutableStateFlow(true)
         override fun observe() = enabled

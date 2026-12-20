@@ -157,6 +157,14 @@
     <!-- Tên ngôn ngữ viết bằng chính ngôn ngữ đó để người dùng luôn nhận ra. -->
     <string name="settings_language_vietnamese">Tiếng Việt</string>
     <string name="settings_language_english">English</string>
+    <string name="comment_notifications_title">New comment notifications</string>
+    <string name="comment_notifications_facebook">Facebook comments</string>
+    <string name="comment_notifications_linkedin">LinkedIn comments</string>
+    <string name="comment_notification_channel_name">Comments</string>
+    <string name="comment_notification_title">New comment</string>
+    <string name="comment_notification_text">Open Social Agent to review it.</string>
+    <string name="comment_notification_public_title">New comment</string>
+    <string name="comment_notification_public_text">Content hidden for privacy.</string>
 
     <!-- Quản lý BYOK, Issue #53. -->
     <string name="api_keys_title">LLM API keys</string>
@@ -1065,6 +1073,7 @@
     <string name="widget_value_unavailable">—</string>
     <string name="widget_updated_format">Updated %1$s</string>
     <string name="widget_empty_hint">Open app to sync metrics</string>
+    <string name="comment_notification_denied">Comment notifications are off. Allow notifications in system settings to turn them on.</string>
 
     <!-- F7: Mục tiêu tăng trưởng (#70) -->
     <string name="dashboard_action_growth_goals">Growth goals</string>

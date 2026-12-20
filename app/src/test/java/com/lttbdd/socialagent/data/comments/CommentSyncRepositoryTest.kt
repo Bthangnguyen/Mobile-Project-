@@ -1,5 +1,12 @@
 package com.lttbdd.socialagent.data.comments
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -39,12 +46,22 @@ class CommentSyncRepositoryTest {
     private val page = account(ChannelType.FACEBOOK, "123")
     private val member = account(ChannelType.LINKEDIN, "member")
     private val accounts = FakeAccounts()
+    @get:Rule val folder = TemporaryFolder()
+    private val storeScope = CoroutineScope(Dispatchers.IO)
+    private val preferences by lazy {
+        CommentNotificationPreferences(
+            PreferenceDataStoreFactory.create(scope = storeScope) {
+                folder.root.resolve("notifications.preferences_pb")
+            },
+        )
+    }
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
     }
 
     @After fun tearDown() {
+        storeScope.cancel()
         db.close()
     }
 
@@ -60,13 +77,14 @@ class CommentSyncRepositoryTest {
             else RemoteCommentPage(listOf(remote("second", channel, post)), null)
         }
 
-        assertEquals(CommentSyncResult(), sync.sync())
+        val firstSync = sync.sync()
+        assertTrue(firstSync.newComments.isEmpty())
         assertEquals(listOf(null, "next"), cursors)
         db.commentDao().updateStatus(page.type, "first", CommentStatus.REPLIED)
         db.commentDao().updateCategory(page.type, "first", CommentCategory.QUESTION)
 
         text = "edited"
-        assertEquals(CommentSyncResult(), sync.sync())
+        assertEquals(emptyList<Comment>(), sync.sync().newComments)
         val rows = db.commentDao().observe().first().associateBy { it.id }
         assertEquals(setOf("first", "second"), rows.keys)
         val first = rows.getValue("first")
@@ -132,8 +150,27 @@ class CommentSyncRepositoryTest {
             accounts.tokens.clear()
             RemoteCommentPage(listOf(remote("late", channel, post)), "next")
         }
-        assertEquals(CommentSyncResult(), sync.sync())
+        val result = sync.sync()
+        assertTrue(result.newComments.isEmpty())
+        assertEquals(CommentSyncResult(), result)
         assertTrue(db.commentDao().observe().first().isEmpty())
+    }
+
+    @Test
+    fun emptyBaselineAndPendingPageSurviveRepositoryRecreation() = runTest {
+        accounts.connect(page)
+        post(page.type, "123_99")
+        assertTrue(repository { _, _, _, _ -> RemoteCommentPage(emptyList(), null) }.sync().newComments.isEmpty())
+        val result = repository { channel, post, _, cursor ->
+            if (cursor != null) throw IOException()
+            RemoteCommentPage(listOf(remote("new", channel, post)), "next")
+        }.sync()
+        assertTrue(result.shouldRetry)
+        assertEquals("new", result.newComments.single().id)
+        val retry = repository { _, _, _, _ -> RemoteCommentPage(emptyList(), null) }
+        assertEquals("new", retry.sync().newComments.single().id)
+        result.pendingIds.forEach { (scope, ids) -> preferences.updatePending(scope, emptySet(), ids.mapTo(mutableSetOf()) { it.second }) }
+        assertTrue(retry.sync().newComments.isEmpty())
     }
 
     @Test
@@ -246,7 +283,7 @@ class CommentSyncRepositoryTest {
     }
 
     private fun repository(fetch: suspend (ChannelType, String, String, String?) -> RemoteCommentPage) =
-        CommentSyncRepository(db.postDao(), db.commentDao(), accounts, fetch)
+        CommentSyncRepository(db.postDao(), db.commentDao(), accounts, preferences, fetch)
 
     private suspend fun post(
         channel: ChannelType,

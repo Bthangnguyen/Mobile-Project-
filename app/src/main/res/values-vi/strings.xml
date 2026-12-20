@@ -155,6 +155,14 @@
     <string name="settings_language_system">Theo hệ thống</string>
     <string name="settings_language_vietnamese">Tiếng Việt</string>
     <string name="settings_language_english">English</string>
+    <string name="comment_notifications_title">Thông báo bình luận mới</string>
+    <string name="comment_notifications_facebook">Bình luận trên Facebook</string>
+    <string name="comment_notifications_linkedin">Bình luận trên LinkedIn</string>
+    <string name="comment_notification_channel_name">Bình luận</string>
+    <string name="comment_notification_title">Có bình luận mới</string>
+    <string name="comment_notification_text">Mở Social Agent để xem và trả lời.</string>
+    <string name="comment_notification_public_title">Có bình luận mới</string>
+    <string name="comment_notification_public_text">Nội dung được ẩn để bảo vệ riêng tư.</string>
 
     <!-- Quản lý BYOK, Issue #53. -->
     <string name="api_keys_title">API key LLM</string>
@@ -1053,6 +1061,7 @@
     <string name="widget_value_unavailable">—</string>
     <string name="widget_updated_format">Cập nhật %1$s</string>
     <string name="widget_empty_hint">Mở app để đồng bộ số liệu</string>
+    <string name="comment_notification_denied">Thông báo bình luận đang tắt. Hãy cấp quyền thông báo trong cài đặt hệ thống để bật tính năng này.</string>
 
     <!-- F7: Mục tiêu tăng trưởng (#70) -->
     <string name="dashboard_action_growth_goals">Mục tiêu tăng trưởng</string>

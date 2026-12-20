@@ -143,6 +143,21 @@ class ArticleExtractorTest {
     }
 
     @Test
+    fun `canonical cùng site nhưng nhúng tên đăng nhập mật khẩu bị bỏ, dùng URL đã tải`() {
+        listOf(
+            "https://user:secret@www.example.com/bai-viet/ai-agent",
+            "https://token@www.example.com/bai-viet/ai-agent",
+        ).forEach { canonical ->
+            val article = extractor.extract(
+                SampleHtml.newsArticle(canonical = canonical),
+                "https://www.example.com/bai-viet/ai-agent#top".toHttpUrl(),
+            )
+            assertEquals(canonical, "https://www.example.com/bai-viet/ai-agent", article.url)
+            assertFalse(canonical, article.url.contains("secret") || article.url.contains("token"))
+        }
+    }
+
+    @Test
     fun `canonical tương đối được đổi thành link tuyệt đối cùng site`() {
         val article = extractor.extract(SampleHtml.newsArticle(canonical = "/bai-viet/ai-agent"), pageUrl)
         assertEquals("https://www.example.com/bai-viet/ai-agent", article.url)

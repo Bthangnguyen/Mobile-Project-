@@ -9,7 +9,10 @@ import kotlinx.coroutines.coroutineScope
 
 /** Gợi ý topic cho màn Tạo bài (F3 [N], #61). */
 interface TopicSuggestionRepository {
-    /** Lượt gợi ý gần nhất đã lưu; null khi chưa có hoặc không đọc được. */
+    /**
+     * Lượt gợi ý gần nhất đã lưu; null khi chưa có hoặc không đọc được.
+     * Không bao giờ trả gợi ý dựa trên bài đã bị xoá khỏi máy (ví dụ sau khi ngắt kết nối kênh).
+     */
     suspend fun cached(): TopicSuggestionSet?
 
     /**
@@ -27,6 +30,9 @@ interface TopicSuggestionRepository {
  * 3. Cả hai nguồn rỗng: báo [SuggestionFailure.NO_SOURCES], không gọi AI.
  * 4. Gọi [TopicSuggester] đúng một lần; lỗi LLM được ánh xạ sang [SuggestionFailure] an toàn để hiển thị.
  * 5. Lưu kết quả vào cache; lưu lỗi thì vẫn trả kết quả (lần sau chỉ không xem lại được khi offline).
+ *
+ * Đọc cache ([cached]): gợi ý dựa trên bài không còn trong Room bị bỏ. Ngắt kết nối kênh xoá bài của kênh
+ * đó khỏi Room (`ChannelDataCleanup`), nên hộp gợi ý không hiện lại trích đoạn bài của kênh vừa ngắt kết nối.
  */
 class DefaultTopicSuggestionRepository(
     private val topPosts: TopPostsSource,
@@ -37,12 +43,48 @@ class DefaultTopicSuggestionRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) : TopicSuggestionRepository {
 
-    override suspend fun cached(): TopicSuggestionSet? = try {
-        cache.load()
-    } catch (error: CancellationException) {
-        throw error
-    } catch (_: Exception) {
-        null
+    override suspend fun cached(): TopicSuggestionSet? {
+        val stored = try {
+            cache.load()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return withoutRemovedPosts(stored)
+    }
+
+    /**
+     * Bỏ gợi ý dựa trên bài không còn trong Room. Có gợi ý bị bỏ thì ghi đè cache bằng phần còn lại,
+     * hoặc xoá hẳn khi không còn gợi ý nào, để trích đoạn bài cũ không nằm lại trên máy.
+     * Không đọc được Room thì ẩn mọi gợi ý từ bài của người dùng nhưng không sửa cache (lỗi có thể chỉ tạm thời).
+     */
+    private suspend fun withoutRemovedPosts(set: TopicSuggestionSet): TopicSuggestionSet? {
+        if (set.suggestions.none { it.source is SuggestionSource.OwnPost }) return set
+        val available = try {
+            topPosts.publishedPostKeys()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        val kept = set.suggestions.filter { suggestion ->
+            val source = suggestion.source
+            source !is SuggestionSource.OwnPost || (available != null && source.key in available)
+        }
+        if (kept.size == set.suggestions.size) return set
+
+        val pruned = if (kept.isEmpty()) null else set.copy(suggestions = kept)
+        if (available != null) {
+            try {
+                if (pruned == null) cache.clear() else cache.save(pruned)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Lần mở sau sẽ lọc lại; vẫn không hiển thị gợi ý của bài đã bị xoá.
+            }
+        }
+        return pruned
     }
 
     override suspend fun generate(language: ContentLanguage): TopicSuggestionSet {

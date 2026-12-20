@@ -1,0 +1,16 @@
+Source: terminal output supplied by the user on 2026-12-16.
+Agent did not execute adb on this device. No OAuth callback URL or credential is included.
+
+$ adb -s emulator-5554 shell pm get-app-links com.lttbdd.socialagent
+  com.lttbdd.socialagent:
+    ID: ad9508e1-ca68-4f2f-abfd-649edd8f6d38
+    Signatures: [AA:7C:6B:5D:C2:24:C4:60:6C:0D:19:7B:30:0E:1F:E8:41:3C:05:DD:50:4B:A7:B6:9F:B1:AD:3F:2C:95:25:D9]
+    Domain verification state:
+      social-agent-linkedin-bff.onrender.com: verified
+
+$ adb -s emulator-5554 shell getprop ro.product.model
+sdk_gphone64_x86_64
+$ adb -s emulator-5554 shell getprop ro.build.version.release
+17
+$ adb -s emulator-5554 shell getprop ro.build.version.sdk
+37

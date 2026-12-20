@@ -8,7 +8,6 @@ import com.lttbdd.socialagent.core.model.LlmTask
 import com.lttbdd.socialagent.data.imageinput.ImageNotesParser
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,10 +33,12 @@ class FakeLlmClientImageNotesTest {
     }
 
     @Test
-    fun `request không có ảnh vẫn nhận câu mẫu cũ`() = runTest {
+    fun `request không có ảnh vẫn nhận bài mẫu thường, không phải JSON ghi chú ảnh`() = runTest {
         val text = FakeLlmClient(chunkDelayMillis = 0).streamChat(request(emptyList())).toList()
             .joinToString("") { it.delta }
 
-        assertEquals("Đây là nội dung mẫu do Fake LLM sinh ra để dựng giao diện.", text.trim())
+        assertTrue(text.isNotBlank())
+        assertTrue(!text.contains("Ghi chú mẫu của chế độ Demo"))
+        assertTrue(!text.trimStart().startsWith("{"))
     }
 }

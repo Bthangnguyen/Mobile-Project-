@@ -11,6 +11,7 @@ import com.lttbdd.socialagent.core.database.entity.PostEntity
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.demo.DEMO_PUBLISH_KEY_PREFIX
+import com.lttbdd.socialagent.data.repository.LocalChannelDataCleanup
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -102,17 +103,53 @@ class RoomTopPostsSourceTest {
     }
 
     @Test
-    fun `uses latest metrics snapshot and keeps post url`() = runBlocking {
+    fun `uses latest metrics snapshot and keeps post url and remote id`() = runBlocking {
         insertPost("a", likes = 1, impressions = null, url = "https://facebook.com/a")
         db.metricsDao().insert(metrics("a", likes = 40, impressions = null, at = now - 1_000))
-        insertPost("b", likes = 20, impressions = null, url = "intent://not-allowed")
+
+        val post = source.topPosts().single()
+
+        assertEquals(40, post.likes)
+        assertEquals("https://facebook.com/a", post.url)
+        assertEquals("r-a", post.remotePostId)
+    }
+
+    @Test
+    fun `posts without an openable link are skipped and do not take a top slot`() = runBlocking {
+        insertPost("no-url", likes = 900, url = null)
+        insertPost("intent", likes = 800, url = "intent://not-allowed")
+        insertPost("userinfo", likes = 700, url = "https://facebook.com@evil.example/p")
+        repeat(5) { insertPost("ok-$it", likes = it + 1) }
 
         val posts = source.topPosts()
 
-        assertEquals(listOf("text a", "text b"), posts.map { it.excerpt })
-        assertEquals(40, posts[0].likes)
-        assertEquals("https://facebook.com/a", posts[0].url)
-        assertNull(posts[1].url)
+        assertEquals(RoomTopPostsSource.MAX_POSTS, posts.size)
+        assertEquals((5 downTo 1).map { "text ok-${it - 1}" }, posts.map { it.excerpt })
+        assertTrue(posts.all { it.url.startsWith("https://") })
+    }
+
+    @Test
+    fun `late reconcile or confirmation does not make an old post count as recent`() = runBlocking {
+        // Đăng 120 ngày trước nhưng hôm qua mới đối soát/xác nhận: updatedAtMillis mới, mốc đăng vẫn cũ.
+        insertPost("reconciled-late", likes = 999, attemptStartedAt = now - 120 * day, updatedAt = now - day / 24)
+        insertPost("recent", likes = 1)
+
+        assertEquals(listOf("text recent"), source.topPosts().map { it.excerpt })
+    }
+
+    @Test
+    fun `post published within 90 days and confirmed later is kept`() = runBlocking {
+        insertPost("confirmed-today", likes = 5, attemptStartedAt = now - 89 * day, updatedAt = now)
+
+        assertEquals(listOf("text confirmed-today"), source.topPosts().map { it.excerpt })
+    }
+
+    @Test
+    fun `legacy post without attempt start uses creation time instead of last update`() = runBlocking {
+        insertPost("legacy-old", likes = 999, publishedAt = now - 100 * day, attemptStartedAt = null, updatedAt = now)
+        insertPost("legacy-recent", likes = 1, publishedAt = now - 10 * day, attemptStartedAt = null, updatedAt = now)
+
+        assertEquals(listOf("text legacy-recent"), source.topPosts().map { it.excerpt })
     }
 
     @Test
@@ -120,6 +157,41 @@ class RoomTopPostsSourceTest {
         assertTrue(source.topPosts().isEmpty())
     }
 
+    @Test
+    fun `published post keys cover every real published post on the device`() = runBlocking {
+        insertPost("recent", likes = 1)
+        insertPost("old", likes = 1, publishedAt = now - 400 * day)
+        insertPost("no-metrics", likes = 1, withMetrics = false)
+        insertPost("linkedin", likes = 1, channel = ChannelType.LINKEDIN)
+        insertPost("demo", likes = 1, key = "${DEMO_PUBLISH_KEY_PREFIX}demo")
+        insertPost("queued", likes = 1, status = PostStatus.QUEUED)
+
+        assertEquals(
+            setOf(
+                OwnPostKey(ChannelType.FACEBOOK, "r-recent"),
+                OwnPostKey(ChannelType.FACEBOOK, "r-old"),
+                OwnPostKey(ChannelType.FACEBOOK, "r-no-metrics"),
+                OwnPostKey(ChannelType.LINKEDIN, "r-linkedin"),
+            ),
+            source.publishedPostKeys(),
+        )
+    }
+
+    @Test
+    fun `disconnecting a channel removes its posts from published post keys`() = runBlocking {
+        insertPost("facebook", likes = 1)
+        insertPost("linkedin", likes = 1, channel = ChannelType.LINKEDIN)
+
+        LocalChannelDataCleanup(db).clear(ChannelType.FACEBOOK, "disconnect-facebook")
+
+        assertEquals(setOf(OwnPostKey(ChannelType.LINKEDIN, "r-linkedin")), source.publishedPostKeys())
+        assertEquals(listOf(ChannelType.LINKEDIN), source.topPosts().map { it.channel })
+    }
+
+    /**
+     * Mặc định mô phỏng một lần đăng bình thường: giữ chỗ (`attemptStartedAtMillis`) đúng lúc [publishedAt],
+     * cập nhật PUBLISHED ngay sau đó, có link bài gốc.
+     */
     private suspend fun insertPost(
         name: String,
         likes: Int,
@@ -127,9 +199,11 @@ class RoomTopPostsSourceTest {
         shares: Int = 0,
         impressions: Int? = null,
         publishedAt: Long = now - day,
+        attemptStartedAt: Long? = publishedAt,
+        updatedAt: Long = publishedAt + 1_000,
         status: PostStatus = PostStatus.PUBLISHED,
         key: String = "v1:$name",
-        url: String? = null,
+        url: String? = "https://facebook.com/$name",
         text: String = "text $name",
         withDraft: Boolean = true,
         withMetrics: Boolean = true,
@@ -161,11 +235,12 @@ class RoomTopPostsSourceTest {
                 errorMessage = null,
                 attemptCount = 1,
                 createdAtMillis = publishedAt - 500,
-                updatedAtMillis = publishedAt,
+                updatedAtMillis = updatedAt,
+                attemptStartedAtMillis = attemptStartedAt,
             ),
         )
         if (withMetrics) {
-            db.metricsDao().insert(metrics(name, likes, comments, shares, impressions, at = now - 10_000))
+            db.metricsDao().insert(metrics(name, likes, comments, shares, impressions, at = now - 10_000, channel))
         }
     }
 
@@ -176,8 +251,9 @@ class RoomTopPostsSourceTest {
         shares: Int = 0,
         impressions: Int? = null,
         at: Long,
+        channel: ChannelType = ChannelType.FACEBOOK,
     ) = MetricsSnapshotEntity(
-        channel = ChannelType.FACEBOOK,
+        channel = channel,
         remotePostId = "r-$name",
         likes = likes,
         comments = comments,

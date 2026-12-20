@@ -66,26 +66,60 @@ class RssTrendParserTest {
     }
 
     @Test
-    fun `drops items without title, duplicate titles and unsafe links`() {
+    fun `drops items without title and duplicate titles`() {
         val xml = """
             <rss version="2.0"><channel>
             <item><title>   </title><link>https://example.com/empty</link></item>
-            <item><title>Same</title><link>javascript:alert(1)</link></item>
+            <item><title>Same</title><link>https://example.com/first</link></item>
             <item><title>same</title><link>https://example.com/dup</link></item>
-            <item><title>Other</title><link>ftp://example.com/file</link></item>
+            <item><title>Other</title><link>https://example.com/other</link></item>
             </channel></rss>
         """.trimIndent()
 
         val trends = parse(xml)
 
         assertEquals(listOf("Same", "Other"), trends.map { it.title })
-        assertNull(trends[0].link)
-        assertNull(trends[1].link)
+        assertEquals("https://example.com/first", trends[0].link)
+    }
+
+    @Test
+    fun `drops items without an openable link so every trend can be opened`() {
+        val xml = """
+            <rss version="2.0"><channel>
+            <item><title>No link</title></item>
+            <item><title>Blank link</title><link>   </link></item>
+            <item><title>Script</title><link>javascript:alert(1)</link></item>
+            <item><title>Ftp</title><link>ftp://example.com/file</link></item>
+            <item><title>Userinfo</title><link>https://trends.google.com@evil.example/x</link></item>
+            <item><title>Bad news link, good item link</title>
+              <ht:news_item xmlns:ht="https://trends.google.com/trending/rss">
+                <ht:news_item_url>intent://evil</ht:news_item_url>
+              </ht:news_item>
+              <link>https://example.com/fallback</link>
+            </item>
+            <item><title>Kept</title><link>https://example.com/kept</link></item>
+            </channel></rss>
+        """.trimIndent()
+
+        val trends = parse(xml)
+
+        assertEquals(listOf("Bad news link, good item link", "Kept"), trends.map { it.title })
+        assertEquals(listOf("https://example.com/fallback", "https://example.com/kept"), trends.map { it.link })
+    }
+
+    @Test
+    fun `items without link do not count towards the limit`() {
+        val withoutLinks = (1..30).joinToString("") { "<item><title>no link $it</title></item>" }
+        val xml = """<rss version="2.0"><channel>$withoutLinks</channel></rss>"""
+            .replace("</channel>", googleTrendsItems(count = 3) + "</channel>")
+
+        assertEquals(listOf("trend 1", "trend 2", "trend 3"), parse(xml).map { it.title })
     }
 
     @Test
     fun `cuts very long titles`() {
-        val xml = """<rss version="2.0"><channel><item><title>${"a".repeat(300)}</title></item></channel></rss>"""
+        val xml = """<rss version="2.0"><channel><item><title>${"a".repeat(300)}</title>""" +
+            """<link>https://example.com/long</link></item></channel></rss>"""
 
         val title = parse(xml).single().title
 
@@ -131,8 +165,15 @@ internal fun googleTrendsRss(count: Int): String = buildString {
             """version="2.0"><channel><title>Daily Search Trends</title>""",
     )
     append("""<link>https://trends.google.com/trending/rss?geo=VN</link>""")
+    append(googleTrendsItems(count))
+    append("</channel></rss>")
+}
+
+/** Các `<item>` theo định dạng Google Trends; mỗi thẻ tự khai báo namespace `ht` để chèn được vào feed bất kỳ. */
+internal fun googleTrendsItems(count: Int): String = buildString {
     for (i in 1..count) {
-        append("<item><title>trend $i</title><ht:approx_traffic>100+</ht:approx_traffic>")
+        append("""<item xmlns:ht="https://trends.google.com/trending/rss"><title>trend $i</title>""")
+        append("<ht:approx_traffic>100+</ht:approx_traffic>")
         append("<link>https://trends.google.com/trending/rss?geo=VN</link>")
         append("<ht:news_item><ht:news_item_title>Headline $i &amp; more</ht:news_item_title>")
         append("<ht:news_item_url>https://news.example.com/$i</ht:news_item_url></ht:news_item>")
@@ -140,5 +181,4 @@ internal fun googleTrendsRss(count: Int): String = buildString {
         append("<ht:news_item_url>https://news.example.com/second-$i</ht:news_item_url></ht:news_item>")
         append("</item>")
     }
-    append("</channel></rss>")
 }

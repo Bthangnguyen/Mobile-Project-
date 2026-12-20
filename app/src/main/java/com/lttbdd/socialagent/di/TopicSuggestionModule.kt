@@ -2,7 +2,6 @@ package com.lttbdd.socialagent.di
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import com.lttbdd.socialagent.core.ai.LlmClient
 import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
@@ -13,6 +12,7 @@ import com.lttbdd.socialagent.data.suggestion.LlmTopicSuggester
 import com.lttbdd.socialagent.data.suggestion.RoomTopPostsSource
 import com.lttbdd.socialagent.data.suggestion.RssTrendSource
 import com.lttbdd.socialagent.data.suggestion.TopicSuggestionRepository
+import com.lttbdd.socialagent.data.suggestion.hasValidatedInternet
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,12 +41,7 @@ object TopicSuggestionModule {
             trends = RssTrendSource(),
             suggester = LlmTopicSuggester(llm),
             cache = DataStoreTopicSuggestionCache(context),
-            isOnline = { connectivity?.hasInternet() ?: true },
+            isOnline = { connectivity?.hasValidatedInternet() ?: true },
         )
-    }
-
-    private fun ConnectivityManager.hasInternet(): Boolean {
-        val capabilities = getNetworkCapabilities(activeNetwork) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 }

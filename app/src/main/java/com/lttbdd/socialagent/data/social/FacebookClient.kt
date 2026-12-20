@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.PostMetrics
 import com.lttbdd.socialagent.core.model.PublishResult
 import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
@@ -28,9 +29,14 @@ internal class FacebookClient(
     private val destinations: PublishDestinations,
     private val http: PublishHttp,
     private val journal: PublishJournal = PublishJournal(),
+    private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException(METRICS_NOT_SUPPORTED) },
     private val readImage: suspend (String) -> RequestBody?,
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.FACEBOOK) {
     override val type = ChannelType.FACEBOOK
+
+    override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
+
+    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
         ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)

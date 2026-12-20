@@ -3,11 +3,13 @@ package com.lttbdd.socialagent.di
 import android.content.Context
 import androidx.room.Room
 import com.lttbdd.socialagent.core.database.AppDatabase
+import com.lttbdd.socialagent.core.database.dao.CommentClassificationDao
 import com.lttbdd.socialagent.core.database.dao.CommentDao
 import com.lttbdd.socialagent.core.database.dao.DraftDao
 import com.lttbdd.socialagent.core.database.dao.LlmUsageDao
 import com.lttbdd.socialagent.core.database.dao.MetricsDao
 import com.lttbdd.socialagent.core.database.dao.PostDao
+import com.lttbdd.socialagent.core.database.dao.PostTopicDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,8 +37,14 @@ object DatabaseModule {
     fun commentDao(db: AppDatabase): CommentDao = db.commentDao()
 
     @Provides
+    fun commentClassificationDao(db: AppDatabase): CommentClassificationDao = db.commentClassificationDao()
+
+    @Provides
     fun metricsDao(db: AppDatabase): MetricsDao = db.metricsDao()
 
     @Provides
     fun llmUsageDao(db: AppDatabase): LlmUsageDao = db.llmUsageDao()
+
+    @Provides
+    fun postTopicDao(db: AppDatabase): PostTopicDao = db.postTopicDao()
 }

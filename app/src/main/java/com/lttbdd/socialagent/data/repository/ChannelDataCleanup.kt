@@ -9,6 +9,7 @@ import com.lttbdd.socialagent.data.publishing.forgetDeletedReceipts
 import javax.inject.Inject
 
 fun interface ChannelDataCleanup {
+    suspend fun clearAccount(type: ChannelType, accountId: String, operationId: String) = Unit
     suspend fun clear(type: ChannelType, operationId: String)
     /**
      * Dấu vân tay ổn định qua khởi động lại của phiên Facebook SDK, chỉ khi phiên đó thuộc
@@ -34,15 +35,24 @@ fun interface ChannelDataCleanup {
 class LocalChannelDataCleanup @Inject constructor(
     private val database: AppDatabase,
     private val receipts: PublishReceiptMaintenance = PublishReceiptMaintenance,
+    private val autoReplies: com.lttbdd.socialagent.data.comments.autoreply.AutoReplyStore? = null,
 ) : ChannelDataCleanup {
     private val facebookSdk = FacebookSdkDisconnectAdapter()
+
+    override suspend fun clearAccount(type: ChannelType, accountId: String, operationId: String) {
+        autoReplies?.clearAccount(type, accountId, operationId)
+    }
 
     override suspend fun clear(type: ChannelType, operationId: String) {
         database.withTransaction {
             val cleanupDao = database.channelCleanupDao()
             if (cleanupDao.getCompletedOperation(type) == operationId) return@withTransaction
+            autoReplies?.clearChannel(type, operationId)
             database.commentDao().deleteByChannel(type)
             database.metricsDao().deleteByChannel(type)
+            database.metricsDao().deleteFollowersByChannel(type)
+            // Nhãn chủ đề (#67) suy ra từ bài của kênh, nên xoá cùng số liệu.
+            database.postTopicDao().deleteByChannel(type)
             cleanupDao.deferProtectedPosts(type)
             database.forgetDeletedReceipts(receipts, type)
             database.postDao().deleteByChannel(type)

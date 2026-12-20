@@ -16,6 +16,8 @@ import com.lttbdd.socialagent.feature.channel.monitorFacebookRefresh
 import com.lttbdd.socialagent.feature.channel.facebookSdkSessionVersion
 import com.lttbdd.socialagent.feature.channel.LinkedInAuthRedirect
 import com.lttbdd.socialagent.feature.channel.LinkedInCallbackBus
+import com.lttbdd.socialagent.feature.compose.ShareLinkParser
+import com.lttbdd.socialagent.feature.compose.SharedTopicBus
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -23,7 +25,7 @@ import kotlinx.coroutines.launch
 /**
  * Activity duy nhất của app: chứa NavHostFragment và bottom navigation 5 tab.
  *
- * Deep link LinkedIn: BFF chuyển trình duyệt về `com.lttbdd.socialagent://oauth/linkedin/callback?...`. Activity
+ * HTTPS App Link LinkedIn: BFF chuyển trình duyệt về `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback?...`. Activity
  * exported này KHÔNG tự kết nối kênh từ intent bên ngoài; nó chỉ chuyển URL đúng dạng sang [LinkedInCallbackBus],
  * còn ViewModel mới quyết định (chỉ khi đang chờ đăng nhập, `state` khớp, có `code_verifier` trong RAM).
  * Facebook đăng nhập qua Meta SDK nên không đi qua đây.
@@ -33,6 +35,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var linkedInCallbackBus: LinkedInCallbackBus
+
+    @Inject
+    lateinit var sharedTopicBus: SharedTopicBus
 
     private val channelViewModel: ChannelViewModel by viewModels()
 
@@ -55,13 +60,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Mở lại Activity do deep link (khi app đang chạy nền nhưng Activity bị hủy): chỉ xử lý lần khởi tạo đầu.
-        if (savedInstanceState == null) forwardLinkedInCallback(intent)
+        if (savedInstanceState == null) {
+            forwardLinkedInCallback(intent)
+            forwardSharedTopic(intent, navHost)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         forwardLinkedInCallback(intent)
+        val navHost = supportFragmentManager.findFragmentById(R.id.nav_host) as NavHostFragment
+        forwardSharedTopic(intent, navHost)
+    }
+
+    private fun forwardSharedTopic(intent: Intent?, navHost: NavHostFragment) {
+        val topic = ShareLinkParser.extractTopic(intent) ?: return
+        sharedTopicBus.publish(topic)
+        if (navHost.navController.currentDestination?.id != R.id.composeFragment) {
+            navHost.navController.navigate(R.id.composeFragment)
+        }
     }
 
     private fun forwardLinkedInCallback(intent: Intent?) {

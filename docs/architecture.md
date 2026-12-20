@@ -21,6 +21,34 @@ UI layer                          Data layer
   `core/model`, nên repository F5 dùng thẳng `PostEntity` (muốn có model `Post` thì mở issue `contract`). Đổi schema thì tăng `version` trong
   `AppDatabase`, thêm migration và commit file mới trong `app/schemas/`.
 
+### Lưu trữ tự trả lời F6 (#45)
+
+- Bốn bảng `auto_reply_config`, `approved_faq`, `auto_reply_decision`, `auto_reply_cleanup` nằm trong
+  `AppDatabase` version 6, với AutoMigration 5 → 6 và schema được commit trong `app/schemas/`.
+  Migration chỉ thêm bảng; giữ nguyên dữ liệu hiện có. Tài khoản chưa có cấu hình luôn mặc định tắt.
+- `core/database` giữ entity/DAO; `RoomAutoReplyStore` ở tầng data ánh xạ model, giọng văn và mã quyết định.
+  Các thao tác claim, bắt đầu gửi, đối soát và ngắt kết nối vẫn được bảo vệ bằng transaction/CAS của DAO.
+  Giữ lịch sử `UNKNOWN` và khóa chống gửi trùng sau khi ngắt tài khoản; tắt cấu hình và xóa FAQ đúng tài khoản.
+- Giữ nguyên `allowBackup=false`; quy tắc backup/device transfer loại trừ DB chung và WAL/SHM vì chứa
+  opt-in gửi tự động. Tiếp tục loại trừ tệp DB cũ của APK thử nghiệm; không bật lại tự trả lời qua khôi phục.
+- Bỏ database riêng `comment_auto_reply.db` và migration 1 → 2 của bản nháp chưa có trên `main`.
+  Đây không phải migration dữ liệu từ APK thử nghiệm cũ: nếu đã dùng bản nháp, cần đối soát các lần gửi
+  chưa rõ trên mạng xã hội trước khi bật lại trong bản mới; không xóa biên nhận để tự động thử gửi lại.
+- Thay đổi `core/` chỉ bổ sung entity, DAO và accessor; không đổi chữ ký `LlmClient`,
+  `SocialChannelClient` hay các hàm đã có. Phần database cần chủ sở hữu `core/database` review trước merge.
+
+### Điều kiện và chi phí tự trả lời (#45)
+
+- FAQ phải khớp sau chuẩn hóa Unicode, hoa/thường và khoảng trắng; không khớp theo ý nghĩa và không bỏ dấu câu.
+  “Giá bao nhiêu ạ?” không khớp “Giá bao nhiêu?”. Chỉ một FAQ đúng kênh/tài khoản được chấp nhận.
+- Khi đủ điều kiện FAQ, processor dùng câu trả lời đã duyệt (bỏ khoảng trắng ở hai đầu), không gọi LLM viết lại.
+  Bộ chặn cục bộ và bước kiểm tra độc lập vẫn chạy; nếu không an toàn/không chắc chắn thì chuyển duyệt tay.
+  Người dùng cần duyệt FAQ bằng đúng ngôn ngữ/giọng văn muốn gửi.
+- Một bình luận khen đủ điều kiện dùng tối đa 3 lượt gọi LLM (đánh giá, soạn, kiểm tra);
+  FAQ dùng tối đa 2 (đánh giá, kiểm tra). Chặn cục bộ trước đánh giá không gọi LLM.
+  Chi phí tiền phụ thuộc model/token theo cấu hình và bị giới hạn bởi ngân sách #71, không có mức giá cố định.
+  WorkManager lên lịch lặp tối thiểu 15 phút; thời điểm chạy thực tế do Android quyết định.
+
 ## Hợp đồng chung (`core/`)
 
 Các mảng giao tiếp với nhau **chỉ qua interface trong `core/`**:
@@ -128,14 +156,17 @@ Native PKCE của LinkedIn từ chối scope `openid`, nên App Member dùng Sta
 App ──POST /auth/linkedin/start (state, code_challenge)──► BFF
 App ──mở trình duyệt hệ thống──► LinkedIn ──redirect──► BFF /auth/linkedin/callback
 BFF ──đổi code lấy token (giữ client_secret)──► LinkedIn
-BFF ──302 deep link com.lttbdd.socialagent://oauth/linkedin/callback?exchange_code&state──► App
+BFF ──302 HTTPS App Link /oauth/linkedin/app-callback?exchange_code&state──► App
 App ──POST /auth/linkedin/token (exchange_code, code_verifier)──► BFF ──access token + expires_in──► App
 ```
 
 - Token chỉ nằm trong bộ nhớ BFF tối đa 60 giây và bị xóa ngay lần đổi đầu tiên; BFF không ghi đĩa/DB, không log token, `code`, `state`, `code_verifier` và không chuyển tiếp `refresh_token`.
 - App kiểm `state` ở mọi nhánh của deep link và chỉ đổi `exchange_code` kèm `code_verifier` còn trong RAM. Token được lưu bằng `SecureTokenStore` như các kênh khác.
 - Không có `/refresh` hay `/logout`: token LinkedIn hết hạn thì người dùng đăng nhập lại.
-- Redirect dùng custom scheme (bản demo). Rủi ro phishing của custom scheme là known issue; sẽ chuyển sang Android App Link bằng ticket riêng.
+- Callback BFF → Android dùng HTTPS App Link `https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback` (#90), không giữ custom scheme fallback. `MainActivity` nhận cả intent khởi tạo và `onNewIntent`, chỉ chuyển tiếp URL đúng đích; ViewModel vẫn kiểm tra phiên chờ, `state` và verifier.
+- Callback LinkedIn → BFF vẫn là `https://social-agent-linkedin-bff.onrender.com/auth/linkedin/callback`; không thay bằng App Link trong Developer Portal.
+- Android xác minh domain qua `https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json`, package `com.lttbdd.socialagent` và SHA-256 chứng chỉ ký APK. Cần kiểm tra đúng debug/release; không thay fingerprint server chỉ để khớp một máy thử.
+- Triển khai: trước tiên xác nhận BFF SHA/env đang Live. Nếu chưa chuyển HTTPS, chuẩn bị APK/assetlinks và xác minh domain trước khi đổi callback trong đợt rollout phối hợp; nếu đã chuyển, cập nhật thiết bị sang APK App Links đã được domain xác minh. Nhóm dùng một APK đã ký để nghiệm thu; bản tự build có chứng chỉ khác cần đăng ký fingerprint riêng. Luôn chạy OAuth mới sau deploy; xem [hướng dẫn triển khai #90](linkedin-app-links.md).
 - Chi tiết quyết định và điều kiện: issue #88 và `docs/research-social-api.md` (quyết định 4, Luồng B).
 
 ### Làm mới kết nối Facebook (issue #24)

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.textview.MaterialTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tvSectionTitle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="@dimen/component_spacing_small"
+    android:paddingBottom="@dimen/component_spacing_xsmall"
+    android:textAppearance="@style/TextAppearance.SocialAgent.Title" />

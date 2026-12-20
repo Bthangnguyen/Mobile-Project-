@@ -1,0 +1,98 @@
+{
+  "checked_on": "2026-12-10",
+  "timezone": "Asia/Bangkok",
+  "android_source_sha": "fabed56fb2b814d2342bd3adcb9cc102a84e8afe",
+  "android_ci": {
+    "run_url": "https://github.com/Bthangnguyen/Mobile-Project-/actions/runs/48004828324",
+    "head_sha": "fabed56fb2b814d2342bd3adcb9cc102a84e8afe",
+    "conclusion": "success",
+    "steps": {
+      "Build": "success",
+      "Unit tests": "success",
+      "Lint": "success"
+    }
+  },
+  "public_endpoints": [
+    {
+      "url": "https://social-agent-linkedin-bff.onrender.com/.well-known/assetlinks.json",
+      "request": "GET without query or Authorization",
+      "http_status": 200,
+      "response_date_asia_bangkok": "2026-12-10T00:08:32+07:00",
+      "response_headers": {
+        "date": "Wed, 09 Dec 2026 17:08:32 GMT",
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff"
+      },
+      "response_json": [
+        {
+          "relation": [
+            "delegate_permission/common.handle_all_urls"
+          ],
+          "target": {
+            "namespace": "android_app",
+            "package_name": "com.lttbdd.socialagent",
+            "sha256_cert_fingerprints": [
+              "AA:7C:6B:5D:C2:24:C4:60:6C:0D:19:7B:30:0E:1F:E8:41:3C:05:DD:50:4B:A7:B6:9F:B1:AD:3F:2C:95:25:D9"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "url": "https://social-agent-linkedin-bff.onrender.com/oauth/linkedin/app-callback",
+      "request": "GET without query or Authorization",
+      "http_status": 200,
+      "response_date_asia_bangkok": "2026-12-10T00:08:33+07:00",
+      "response_headers": {
+        "date": "Wed, 09 Dec 2026 17:08:33 GMT",
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff"
+      }
+    },
+    {
+      "url": "https://social-agent-linkedin-bff.onrender.com/healthz",
+      "request": "GET without query or Authorization",
+      "http_status": 200,
+      "response_date_asia_bangkok": "2026-12-10T00:08:32+07:00",
+      "response_headers": {
+        "date": "Wed, 09 Dec 2026 17:08:32 GMT",
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff"
+      }
+    }
+  ],
+  "bff_source": {
+    "repository": "https://github.com/dhminh678/social-agent-linkedin-bff",
+    "branch": "feature/90-linkedin-app-links",
+    "sha": "9c0097dbe64cd5154bb98024215ebc7bbb7564a0",
+    "main_sha": "72d2f59718958ab8afac96b3d5ed31bec4c34cca",
+    "commits_behind_main": 0,
+    "commits_ahead_of_main": 2,
+    "local_tests": {
+      "command": "npm test",
+      "passed": 48,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "not_verified": [
+    "Render live source SHA and APP_REDIRECT_URI environment value",
+    "Signing certificates used by every team member APK",
+    "Release/Play App Signing certificate",
+    "OAuth after latest BFF deployment",
+    "Physical Android and old-scheme fixture app acceptance"
+  ],
+  "notes": [
+    "Public endpoint responses do not prove Render environment values or deployed commit.",
+    "Only one certificate fingerprint was present in assetlinks; ownership of other APK certificates was not assumed.",
+    "Previously user-confirmed Emulator OAuth/posting is not a new production deployment test.",
+    "Additional synthetic cancellation check produced no confirmed result; it is not evidence for the effective production redirect URI."
+  ]
+}

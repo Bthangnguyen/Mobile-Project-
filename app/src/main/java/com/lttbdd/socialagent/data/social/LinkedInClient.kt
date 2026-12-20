@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.data.social
 
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.Draft
+import com.lttbdd.socialagent.core.model.PostMetrics
 import com.lttbdd.socialagent.core.model.PublishResult
 import com.lttbdd.socialagent.core.model.ReconcileResult
 import com.lttbdd.socialagent.core.publishing.PublishErrorReason
@@ -39,8 +40,13 @@ internal class LinkedInClient(
     private val readImage: suspend (String) -> RequestBody?,
     private val journal: PublishJournal = PublishJournal(),
     private val imagePollDelayMillis: Long = IMAGE_POLL_DELAY_MILLIS,
+    private val metrics: suspend (String) -> com.lttbdd.socialagent.core.model.PostMetrics = { throw UnsupportedOperationException(METRICS_NOT_SUPPORTED) },
 ) : SocialChannelClient by FakeSocialChannelClient(ChannelType.LINKEDIN) {
     override val type = ChannelType.LINKEDIN
+
+    override suspend fun fetchMetrics(remotePostId: String) = metrics(remotePostId)
+
+    override suspend fun fetchFollowerCount(): Int = throw UnsupportedOperationException(METRICS_NOT_SUPPORTED)
 
     override suspend fun findPublishedPost(draft: Draft, sinceMillis: Long) =
         ReconcileResult.Unavailable(SocialChannelClient.RECONCILE_NOT_SUPPORTED)

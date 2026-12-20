@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Khai báo intent nhận dạng giọng nói hệ thống để resolveActivity hoạt động trên Android 11+ (Issue #57) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SocialAgentApp"
         android:allowBackup="false"
@@ -25,14 +32,20 @@
             </intent-filter>
             <!-- BFF chuyển trình duyệt về app sau đăng nhập LinkedIn (exchange_code dùng một lần + state).
                  Phải trùng LinkedInBffAuth.APP_REDIRECT_URI và APP_REDIRECT_URI của BFF. -->
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="com.lttbdd.socialagent"
-                    android:host="oauth"
-                    android:path="/linkedin/callback" />
+                    android:scheme="https"
+                    android:host="social-agent-linkedin-bff.onrender.com"
+                    android:path="/oauth/linkedin/app-callback" />
+            </intent-filter>
+            <!-- Share extension (#60): nhận link/văn bản chia sẻ từ app khác để điền sẵn Topic. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
@@ -91,6 +104,19 @@
                 android:name="autoStoreLocales"
                 android:value="true" />
         </service>
+
+        <!-- Widget màn hình chính F7 (#69) -->
+        <receiver
+            android:name=".feature.widget.SocialGrowthWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_growth_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/social_growth_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

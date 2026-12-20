@@ -31,6 +31,12 @@ enum class ArticleFetchFailure {
     /** Chuyển hướng quá số lần cho phép. */
     TOO_MANY_REDIRECTS,
 
+    /**
+     * Link (hoặc đích chuyển hướng, hoặc địa chỉ sau khi phân giải DNS) trỏ tới địa chỉ không công khai:
+     * localhost, mạng LAN, link-local, dải dành riêng (chống SSRF, xem [PublicAddressPolicy]).
+     */
+    BLOCKED_ADDRESS,
+
     /** Nội dung không phải `text/html` (ví dụ PDF, ảnh). */
     NOT_HTML,
 

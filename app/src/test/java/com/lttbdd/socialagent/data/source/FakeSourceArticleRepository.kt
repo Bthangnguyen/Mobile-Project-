@@ -19,6 +19,12 @@ class FakeSourceArticleRepository(
     /** Khác null thì [read] chờ deferred này; test gọi `complete`/`completeExceptionally` để trả kết quả. */
     var gate: CompletableDeferred<SourceArticle>? = null
 
+    /** Khác null thì [find] ném lỗi này (mô phỏng đọc tệp bài nguồn lỗi). */
+    var findError: Exception? = null
+
+    /** Các khoá đã được [find] tra. */
+    val foundKeys = mutableListOf<String>()
+
     /** Số lượt [read] bị huỷ giữa chừng. */
     var cancelledReads = 0
         private set
@@ -41,7 +47,11 @@ class FakeSourceArticleRepository(
         saved[key] = article
     }
 
-    override suspend fun find(key: String): SourceArticle? = saved[key]
+    override suspend fun find(key: String): SourceArticle? {
+        foundKeys += key
+        findError?.let { throw it }
+        return saved[key]
+    }
 }
 
 /** Bài nguồn mẫu đủ dài (> 200 ký tự), không chứa dữ liệu thật. */

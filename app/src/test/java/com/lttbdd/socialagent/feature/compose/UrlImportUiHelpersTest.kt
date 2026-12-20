@@ -21,6 +21,11 @@ class UrlImportUiHelpersTest {
             R.string.compose_url_error_not_html,
             UrlImportErrorMessages.messageRes(ArticleFetchFailure.NOT_HTML),
         )
+        assertEquals(
+            R.string.compose_url_error_blocked_address,
+            UrlImportErrorMessages.messageRes(ArticleFetchFailure.BLOCKED_ADDRESS),
+        )
+        assertFalse(UrlImportErrorMessages.showsHttpCode(ArticleFetchFailure.BLOCKED_ADDRESS))
     }
 
     @Test

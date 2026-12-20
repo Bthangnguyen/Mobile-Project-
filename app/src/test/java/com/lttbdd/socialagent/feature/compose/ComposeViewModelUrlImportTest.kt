@@ -7,6 +7,7 @@ import com.lttbdd.socialagent.core.model.SourceArticle
 import com.lttbdd.socialagent.data.source.ArticleFetchException
 import com.lttbdd.socialagent.data.source.ArticleFetchFailure
 import com.lttbdd.socialagent.data.source.FakeSourceArticleRepository
+import com.lttbdd.socialagent.data.source.SourceBriefIds
 import com.lttbdd.socialagent.data.source.sampleSourceArticle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,6 +128,54 @@ class ComposeViewModelUrlImportTest {
             advanceUntilIdle()
             assertEquals(article.title, shared.uiState.value.formState.topic)
         }
+
+    /** Màn Tạo bài mới, điền Topic bằng [fill] rồi đọc [url]; trả về Topic sau khi đọc. */
+    private fun TestScope.topicAfterReading(fill: ComposeViewModel.() -> Unit): String {
+        val fresh = ComposeViewModel(SavedStateHandle(), FakeSourceArticleRepository(nextArticle = article))
+        fresh.fill()
+        fresh.onUrlImportToggled(true)
+        fresh.onUrlChanged(url)
+        fresh.onReadArticle()
+        advanceUntilIdle()
+        assertTrue(fresh.uiState.value.urlImport.status is UrlImportStatus.Preview)
+        return fresh.uiState.value.formState.topic
+    }
+
+    @Test
+    fun `Topic đúng bằng link đang đọc (dán link vào ô Topic) thì được thay bằng tiêu đề`() = runTest(dispatcher) {
+        assertEquals(article.title, topicAfterReading { onTopicChanged(url) })
+        assertEquals(article.title, topicAfterReading { onTopicChanged("  $url \n") })
+        assertEquals(article.title, topicAfterReading { onSharedTopicReceived(url) })
+    }
+
+    @Test
+    fun `Topic tự gõ có chứa link kèm mô tả thì giữ nguyên, không mất nội dung người dùng`() = runTest(dispatcher) {
+        val typed = "Phân tích bài viết này và nêu 3 điểm đáng chú ý: $url"
+        assertEquals(typed, topicAfterReading { onTopicChanged(typed) })
+
+        // Gõ tay đúng đoạn chữ giống nội dung chia sẻ cũng không bị coi là chia sẻ.
+        assertEquals("Bài hay — $url", topicAfterReading { onTopicChanged("Bài hay — $url") })
+    }
+
+    @Test
+    fun `đoạn chia sẻ đã bị người dùng sửa, hoặc không chứa link đang đọc, thì giữ nguyên`() = runTest(dispatcher) {
+        val edited = "Bài hay — $url. Tóm tắt giúp mình phần kết luận"
+        assertEquals(
+            edited,
+            topicAfterReading {
+                onSharedTopicReceived("Bài hay — $url")
+                onTopicChanged(edited)
+            },
+        )
+
+        // Chia sẻ một đoạn văn (không phải link của bài đang đọc) là nội dung người dùng chọn, không được thay.
+        val sharedText = "Ghi chú: AI agent cần người duyệt bài"
+        assertEquals(sharedText, topicAfterReading { onSharedTopicReceived(sharedText) })
+        assertEquals(
+            "Xem https://example.com/bai-khac",
+            topicAfterReading { onSharedTopicReceived("Xem https://example.com/bai-khac") },
+        )
+    }
 
     @Test
     fun `đọc bài khác thì thay tiêu đề đã điền tự động lần trước`() = runTest(dispatcher) {
@@ -239,6 +289,7 @@ class ComposeViewModelUrlImportTest {
             assertEquals(article, event.brief.source)
             assertEquals(article, repository.saved[event.brief.id])
             assertEquals(event.brief, viewModel.uiState.value.submittedBrief)
+            assertTrue("Id brief cho agent biết cần bài nguồn", SourceBriefIds.requiresSource(event.brief.id))
         }
 
     @Test
@@ -252,21 +303,75 @@ class ComposeViewModelUrlImportTest {
 
         assertNull(event.brief.source)
         assertFalse(repository.saved.containsKey(event.brief.id))
+        assertFalse(SourceBriefIds.requiresSource(event.brief.id))
     }
 
     @Test
-    fun `lỗi đọc bài vẫn cho tiếp tục bằng topic nhập tay, không kèm bài nguồn`() = runTest(dispatcher) {
+    fun `bật Nhập từ URL nhưng chưa đọc bài thì không gửi brief và nhắc đọc bài`() = runTest(dispatcher) {
         fillOtherFields()
-        viewModel.onTopicChanged("Topic nhập tay")
+        viewModel.onTopicChanged("Topic hợp lệ")
+        viewModel.onUrlImportToggled(true)
+        viewModel.onUrlChanged(url)
+
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        assertEquals(UrlImportStatus.Idle, urlImport.status)
+        assertEquals(R.string.compose_url_error_read_first, urlImport.urlError)
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertNull(viewModel.uiState.value.submittedBrief)
+        assertTrue(repository.saved.isEmpty())
+        assertNull("Không phát BriefSubmitted", withTimeoutOrNull(1_000) { viewModel.events.first() })
+    }
+
+    @Test
+    fun `đọc bài lỗi thì không gửi brief, vẫn giữ lỗi đọc bài để thử lại`() = runTest(dispatcher) {
+        fillOtherFields()
+        viewModel.onTopicChanged("Topic hợp lệ")
         repository.nextError = ArticleFetchException(ArticleFetchFailure.NO_CONTENT)
         readArticle()
 
         viewModel.onSubmit()
-        val event = viewModel.events.first() as ComposeEvent.BriefSubmitted
+        advanceUntilIdle()
 
-        assertEquals("Topic nhập tay", event.brief.topic)
-        assertNull(event.brief.source)
+        assertEquals(UrlImportStatus.Error(ArticleFetchFailure.NO_CONTENT), urlImport.status)
+        assertEquals(R.string.compose_url_error_read_first, urlImport.urlError)
+        assertNull(viewModel.uiState.value.submittedBrief)
+        assertNull("Không phát BriefSubmitted", withTimeoutOrNull(1_000) { viewModel.events.first() })
     }
+
+    @Test
+    fun `URL đã đổi sau khi xem trước thì phải đọc lại mới tiếp tục được`() = runTest(dispatcher) {
+        fillOtherFields()
+        readArticle()
+        viewModel.onUrlChanged("https://example.com/bai-khac")
+
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        assertEquals(R.string.compose_url_error_read_first, urlImport.urlError)
+        assertNull(viewModel.uiState.value.submittedBrief)
+    }
+
+    @Test
+    fun `đọc bài lỗi rồi tắt Nhập từ URL thì tiếp tục bằng topic nhập tay, không kèm bài nguồn`() =
+        runTest(dispatcher) {
+            fillOtherFields()
+            viewModel.onTopicChanged("Topic nhập tay")
+            repository.nextError = ArticleFetchException(ArticleFetchFailure.NO_CONTENT)
+            readArticle()
+            viewModel.onSubmit()
+            assertEquals(R.string.compose_url_error_read_first, urlImport.urlError)
+
+            viewModel.onUrlImportToggled(false)
+            assertNull("Tắt Nhập từ URL thì bỏ lỗi ở ô URL", urlImport.urlError)
+            viewModel.onSubmit()
+            val event = viewModel.events.first() as ComposeEvent.BriefSubmitted
+
+            assertEquals("Topic nhập tay", event.brief.topic)
+            assertNull(event.brief.source)
+            assertFalse(SourceBriefIds.requiresSource(event.brief.id))
+        }
 
     @Test
     fun `khôi phục tiến trình - giữ URL và bản xem trước, Tiếp tục vẫn kèm bài nguồn`() = runTest(dispatcher) {

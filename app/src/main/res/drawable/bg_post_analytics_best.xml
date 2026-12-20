@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nhãn "Tốt nhất" trên nhóm bài hiệu quả nhất (#67). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/brand_success" />
+    <corners android:radius="12dp" />
+</shape>

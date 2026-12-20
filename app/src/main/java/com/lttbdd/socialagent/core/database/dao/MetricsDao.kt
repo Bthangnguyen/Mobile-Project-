@@ -70,6 +70,26 @@ interface MetricsDao {
     fun observeBetween(startMillis: Long, endMillis: Long): Flow<List<MetricsSnapshotEntity>>
 
     /**
+     * Bản snapshot mới nhất của mỗi bài được ghi nhận trước [beforeMillis] (F7, #68).
+     * Dùng làm mốc đối chiếu trước kỳ để tính mức tăng tương tác thực tế trong tuần thay vì cộng bộ đếm tích lũy.
+     */
+    @Query(
+        """
+        SELECT * FROM metrics_snapshots AS s
+        WHERE s.id = (
+            SELECT s2.id FROM metrics_snapshots AS s2
+            WHERE s2.channel = s.channel
+              AND s2.remotePostId = s.remotePostId
+              AND s2.capturedAtMillis < :beforeMillis
+            ORDER BY s2.capturedAtMillis DESC, s2.id DESC
+            LIMIT 1
+        )
+        ORDER BY s.capturedAtMillis DESC
+        """,
+    )
+    suspend fun getLatestPerPostBefore(beforeMillis: Long): List<MetricsSnapshotEntity>
+
+    /**
      * Dọn snapshot bài cũ hơn [beforeMillis] nhưng luôn giữ bản mới nhất của mỗi bài, để bài cũ vẫn còn số liệu.
      * Trả về số dòng đã xóa.
      */

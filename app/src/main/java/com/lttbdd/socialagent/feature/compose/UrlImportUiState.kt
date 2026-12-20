@@ -55,6 +55,7 @@ object UrlImportErrorMessages {
         ArticleFetchFailure.HTTP_SERVER_ERROR -> R.string.compose_url_error_server
         ArticleFetchFailure.HTTP_OTHER -> R.string.compose_url_error_http
         ArticleFetchFailure.TOO_MANY_REDIRECTS -> R.string.compose_url_error_redirects
+        ArticleFetchFailure.BLOCKED_ADDRESS -> R.string.compose_url_error_blocked_address
         ArticleFetchFailure.NOT_HTML -> R.string.compose_url_error_not_html
         ArticleFetchFailure.TOO_LARGE -> R.string.compose_url_error_too_large
         ArticleFetchFailure.NO_CONTENT -> R.string.compose_url_error_no_content

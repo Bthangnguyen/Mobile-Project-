@@ -11,6 +11,7 @@ import com.lttbdd.socialagent.core.model.TopicBrief
 import com.lttbdd.socialagent.data.source.ArticleFetchException
 import com.lttbdd.socialagent.data.source.ArticleFetchFailure
 import com.lttbdd.socialagent.data.source.SourceArticleRepository
+import com.lttbdd.socialagent.data.source.SourceBriefIds
 import com.lttbdd.socialagent.data.source.SourceUrl
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -118,6 +119,8 @@ class ComposeViewModel @Inject constructor(
         val cleaned = sharedTopic.trim()
         if (cleaned.isEmpty() || _uiState.value.isSubmitting) return
         onTopicChanged(cleaned)
+        // Nhớ nguyên văn đoạn được chia sẻ để Nhập từ URL (#58) biết Topic này do app khác điền, không phải người dùng gõ.
+        savedStateHandle[KEY_SHARED_TOPIC] = cleaned
     }
 
     fun onGoalChanged(goal: String) {
@@ -245,19 +248,31 @@ class ComposeViewModel @Inject constructor(
      * Xác thực và bàn giao [com.lttbdd.socialagent.core.model.TopicBrief] qua [ComposeEvent.BriefSubmitted].
      * ViewModel màn tiến độ (#29) sở hữu lượt chạy agent; Compose không khởi chạy hoặc collect agent.
      * Chặn bấm lặp bằng cờ `isSubmitting` cho tới khi người dùng quay lại màn Tạo bài ([onSubmitReady]).
+     *
+     * Đang bật Nhập từ URL (#58) thì bắt buộc đã đọc được bài (có bản xem trước): chưa đọc, đang lỗi hoặc URL đã đổi
+     * thì không gửi brief mà báo lỗi ở ô URL. Muốn nhập topic bằng tay thì tắt Nhập từ URL.
      */
     fun onSubmit() {
         val current = _uiState.value
-        if (current.isSubmitting || current.urlImport.isLoading || !validate()) return
-
-        val brief = _uiState.value.formState.toTopicBrief()
+        if (current.isSubmitting || current.urlImport.isLoading) return
+        val formValid = validate()
         val preview = current.urlImport.status as? UrlImportStatus.Preview
-        if (!current.urlImport.isEnabled || preview == null) {
-            submitBrief(brief)
+        val articleMissing = current.urlImport.isEnabled && preview == null
+        if (articleMissing) {
+            _uiState.update {
+                it.copy(urlImport = it.urlImport.copy(urlError = R.string.compose_url_error_read_first))
+            }
+        }
+        if (!formValid || articleMissing) return
+
+        if (!current.urlImport.isEnabled) {
+            submitBrief(_uiState.value.formState.toTopicBrief())
             return
         }
 
         // Nhập từ URL (#58): lưu bài theo brief.id trước khi điều hướng; Bundle chỉ mang các trường ngắn của brief.
+        // Id dạng SourceBriefIds cho agent biết brief này bắt buộc có bài nguồn, kể cả sau khi khôi phục tiến trình.
+        val brief = _uiState.value.formState.toTopicBrief(id = SourceBriefIds.newId())
         _uiState.update { it.copy(isSubmitting = true) }
         viewModelScope.launch {
             try {
@@ -402,15 +417,22 @@ class ComposeViewModel @Inject constructor(
     }
 
     /**
-     * Điền Topic bằng tiêu đề bài khi Topic còn trống, đang là tiêu đề đã điền tự động lần trước, hoặc chỉ là link
-     * được chia sẻ (#60). Topic người dùng tự gõ được giữ nguyên. Trả về `null` nếu không đổi.
+     * Điền Topic bằng tiêu đề bài khi chắc chắn Topic không phải do người dùng tự viết:
+     * - Topic còn trống, hoặc đang là tiêu đề đã điền tự động lần trước;
+     * - Topic đúng bằng link đang đọc (dán link vào ô Topic);
+     * - Topic là đoạn chữ app khác chia sẻ sang (#60), chưa bị sửa, và có chứa link đang đọc.
+     *
+     * Topic người dùng tự gõ được giữ nguyên, kể cả khi trong đó có link (ví dụ "Phân tích bài này: <link>").
+     * Không đoán nguồn gốc Topic bằng việc Topic có chứa link hay không. Trả về `null` nếu không đổi.
      */
     private fun prefillTopic(form: TopicFormState, title: String, requestedUrl: String): TopicFormState? {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return null
         val topic = form.topic.trim()
         val autoFilled = savedStateHandle.get<String>(KEY_AUTO_TOPIC)
-        val replaceable = topic.isEmpty() || topic == autoFilled || topic.contains(requestedUrl)
+        val shared = savedStateHandle.get<String>(KEY_SHARED_TOPIC)
+        val isUneditedSharedLink = shared != null && topic == shared && shared.contains(requestedUrl)
+        val replaceable = topic.isEmpty() || topic == autoFilled || topic == requestedUrl || isUneditedSharedLink
         if (!replaceable || topic == cleanTitle) return null
         savedStateHandle[KEY_TOPIC] = cleanTitle
         savedStateHandle[KEY_AUTO_TOPIC] = cleanTitle
@@ -525,6 +547,7 @@ class ComposeViewModel @Inject constructor(
         const val KEY_URL_ENABLED = "compose_url_enabled"
         const val KEY_URL = "compose_url"
         const val KEY_AUTO_TOPIC = "compose_url_auto_topic"
+        const val KEY_SHARED_TOPIC = "compose_shared_topic"
         const val KEY_SOURCE_KEY = "compose_source_key"
         const val KEY_PREVIEW_REQUESTED_URL = "compose_source_requested_url"
         const val KEY_PREVIEW_SOURCE_URL = "compose_source_url"

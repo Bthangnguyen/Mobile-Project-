@@ -184,13 +184,26 @@ class LlmChannelSubAgentSourceTest {
     }
 
     @Test
-    fun `LLM đã ghi link nguồn thì không thêm trùng`() = runTest {
-        val cited = "Bài chia sẻ ngắn về AI agent.\n\nNguồn: Example Blog - https://example.com/bai-viet/ai-agent"
+    fun `LLM đã ghi dòng nguồn đầy đủ ở cuối thì không thêm trùng`() = runTest {
+        val cited = "Bài chia sẻ ngắn về AI agent.\n#AI\n\n" + SourceCitation.line(source, ContentLanguage.VI)
         val llm = llm { step, _ -> if (step == AgentStep.SELF_REVIEW) cited else defaultAnswer(step) }
 
         val draft = run(llm, brief()).draft()
 
         assertEquals(cited, draft.text)
+    }
+
+    @Test
+    fun `LLM ghi dòng nguồn thiếu tên bài thì được thay bằng dòng nguồn đầy đủ, không có hai dòng nguồn`() = runTest {
+        val cited = "Bài chia sẻ ngắn về AI agent.\n\nNguồn: Example Blog - https://example.com/bai-viet/ai-agent"
+        val llm = llm { step, _ -> if (step == AgentStep.SELF_REVIEW) cited else defaultAnswer(step) }
+
+        val draft = run(llm, brief()).draft()
+
+        assertEquals(
+            "Bài chia sẻ ngắn về AI agent.\n\n" + SourceCitation.line(source, ContentLanguage.VI),
+            draft.text,
+        )
     }
 
     @Test
@@ -252,5 +265,28 @@ class LlmChannelSubAgentSourceTest {
         assertFalse(summary.contains(SENTENCES[0]))
 
         assertFalse(buildSharedBriefSummary(brief(source = null)).contains("Source:"))
+    }
+
+    @Test
+    fun `topic và tiêu đề rất dài thì nhật ký agent vẫn giữ được URL nguồn`() {
+        val longBrief = brief(source = source.copy(title = "Tiêu đề rất dài ".repeat(200)))
+            .copy(topic = "Topic rất dài ".repeat(500), goal = "Mục tiêu dài ".repeat(200))
+        val summary = buildSharedBriefSummary(longBrief)
+        assertTrue(summary.length > 2_000)
+        assertTrue("Dòng Source phải đứng đầu brief", summary.startsWith("Source: Tiêu đề rất dài"))
+
+        val log = AgentLogSanitizer.sanitizeRunLog(
+            AgentRunLog(
+                id = "log-1",
+                topicId = longBrief.id,
+                topic = longBrief.topic,
+                channel = ChannelType.FACEBOOK,
+                sharedBriefSummary = summary,
+                startedAtMillis = 0,
+            ),
+        )
+
+        assertTrue(log.sharedBriefSummary.length < summary.length)
+        assertTrue(log.sharedBriefSummary.contains("(${source.url})"))
     }
 }

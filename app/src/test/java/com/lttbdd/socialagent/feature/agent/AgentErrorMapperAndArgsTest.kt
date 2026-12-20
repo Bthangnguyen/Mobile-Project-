@@ -55,6 +55,10 @@ class AgentErrorMapperAndArgsTest {
             R.string.agent_error_content_blocked,
             AgentErrorMapper.toMessageRes(ChannelFailureReason.fromLlm(LlmFailure.CONTENT_BLOCKED)),
         )
+        assertEquals(
+            R.string.agent_error_source_missing,
+            AgentErrorMapper.toMessageRes(ChannelFailureReason.SOURCE_ARTICLE_MISSING),
+        )
         assertEquals(R.string.agent_error_unknown, AgentErrorMapper.toMessageRes(null))
         assertEquals(R.string.agent_error_unknown, AgentErrorMapper.toMessageRes("SOME_UNMAPPED_CODE"))
     }

@@ -21,6 +21,7 @@ object AgentErrorMapper {
     fun toMessageRes(reasonCode: String?): Int = when (reasonCode) {
         INTERRUPTED_BY_SYSTEM -> R.string.agent_error_interrupted
         DRAFT_SAVE_FAILED -> R.string.agent_error_save_draft_failed
+        ChannelFailureReason.SOURCE_ARTICLE_MISSING -> R.string.agent_error_source_missing
 
         ChannelFailureReason.TIMEOUT,
         ChannelFailureReason.fromLlm(LlmFailure.TIMEOUT),

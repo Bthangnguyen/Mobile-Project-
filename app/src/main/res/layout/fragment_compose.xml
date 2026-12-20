@@ -211,6 +211,13 @@
                 android:maxLines="3" />
         </com.lttbdd.socialagent.core.ui.components.AppTextField>
 
+        <!-- Gợi ý topic (Issue #61): mở hộp gợi ý, chọn một gợi ý chỉ điền ô Topic -->
+        <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+            android:id="@+id/btnSuggestTopic"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/compose_suggest_topic" />
+
         <!-- Goal Field -->
         <com.lttbdd.socialagent.core.ui.components.AppTextField
             android:id="@+id/layoutGoal"

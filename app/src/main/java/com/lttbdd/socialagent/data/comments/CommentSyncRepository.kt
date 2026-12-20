@@ -6,6 +6,7 @@ import com.lttbdd.socialagent.core.database.entity.CommentEntity
 import com.lttbdd.socialagent.core.model.ChannelAccount
 import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.CommentStatus
+import com.lttbdd.socialagent.core.model.Comment
 import com.lttbdd.socialagent.core.model.ConnectionStatus
 import com.lttbdd.socialagent.core.model.PostStatus
 import com.lttbdd.socialagent.data.model.OAuthToken
@@ -17,12 +18,15 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.first
 
 /** Kết quả đồng bộ; handedOff yêu cầu người dùng kiểm tra bài trực tiếp trên mạng xã hội. */
 data class CommentSyncResult(
     val hasFailures: Boolean = false,
     val shouldRetry: Boolean = false,
     val handedOff: Boolean = false,
+    val newComments: List<Comment> = emptyList(),
+    internal val pendingIds: Map<String, Set<Pair<ChannelType, String>>> = emptyMap(),
 )
 
 /** Điểm gọi chung cho làm mới hộp thư và đồng bộ nền. */
@@ -48,6 +52,7 @@ internal class CommentSyncRepository(
     private val posts: PostDao,
     private val comments: CommentDao,
     private val accounts: CommentSyncAccounts,
+    private val notifications: CommentNotificationPreferences,
     private val fetchPage: suspend (ChannelType, String, String, String?) -> RemoteCommentPage,
 ) : CommentSync {
 
@@ -60,6 +65,8 @@ internal class CommentSyncRepository(
         var hasFailures = false
         var shouldRetry = false
         var handedOff = false
+        val newComments = mutableListOf<Comment>()
+        val pendingIds = mutableMapOf<String, Set<Pair<ChannelType, String>>>()
         val connected = accounts.connected().filter { it.status != ConnectionStatus.DISCONNECTED }
         val published = postsByChannel.values.flatten().filter { it.remotePostId != null }
 
@@ -109,7 +116,26 @@ internal class CommentSyncRepository(
                         hasFailures = true
                         break
                     }
-                    if (!syncPost(account, token, postId)) break
+                    val scope = v1Fingerprint(account.type, postId, account.accountId)
+                    val pending = notifications.pending(scope)
+                    val ids = pending.orEmpty().toMutableSet()
+                    val stored = try {
+                        syncPost(account, token, postId, scope, pending != null, ids)
+                    } finally {
+                        // Kể cả khi trang sau lỗi, chỉ trả những ID đã có trong Room và còn quyền đọc.
+                        if (ids.isNotEmpty()) {
+                            accounts.withToken(account) { current ->
+                                if (current == token) {
+                                    val rows = comments.observe(account.type, postId).first().filter { it.id in ids }
+                                    newComments += rows.map {
+                                        Comment(it.id, it.channel, postId, it.authorName, it.text, it.createdAtMillis)
+                                    }
+                                    pendingIds[scope] = rows.mapTo(mutableSetOf()) { it.channel to it.id }
+                                }
+                            }
+                        }
+                    }
+                    if (!stored) break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -122,7 +148,7 @@ internal class CommentSyncRepository(
                 }
             }
         }
-        CommentSyncResult(hasFailures, shouldRetry, handedOff)
+        CommentSyncResult(hasFailures, shouldRetry, handedOff, newComments.distinctBy { it.channel to it.id }, pendingIds)
     }
 
     /** Chỉ ID pageId_postId hợp lệ mới mang sẵn định danh Page. */
@@ -136,18 +162,29 @@ internal class CommentSyncRepository(
         ChannelType.LINKEDIN -> LINKEDIN_POST.matches(postId)
     }
 
-    private suspend fun syncPost(account: ChannelAccount, token: OAuthToken, postId: String): Boolean {
+    private suspend fun syncPost(
+        account: ChannelAccount,
+        token: OAuthToken,
+        postId: String,
+        scope: String,
+        initialized: Boolean,
+        pending: MutableSet<String>,
+    ): Boolean {
         val seen = mutableSetOf<String>()
+        val existingIds = comments.observe(account.type, postId).first().mapTo(mutableSetOf()) { it.id }
         var cursor: String? = null
         var previousIds: List<String>? = null
         do {
             val page = fetchPage(account.type, postId, token.accessToken, cursor)
             val ids = page.comments.map { it.id }
+            val added = if (initialized) ids.toSet() - existingIds else emptySet()
             // Nếu máy chủ bỏ qua offset và lặp lại trang trước, kết thúc với lỗi thay vì lặp vô hạn.
             if (page.next != null && ids.isNotEmpty() && ids == previousIds) throw CommentApiException(false)
             previousIds = ids
             val stored = accounts.withToken(account) { current ->
                 if (current != token) return@withToken false
+                // Ghi trước ID để có thể khôi phục nếu tiến trình dừng ngay sau khi Room ghi xong.
+                if (added.isNotEmpty()) notifications.updatePending(scope, added)
                 if (page.comments.isNotEmpty()) {
                     comments.syncFromRemote(page.comments.map {
                         CommentEntity(
@@ -166,9 +203,12 @@ internal class CommentSyncRepository(
             }
             // Kết quả mạng đến sau khi ngắt kết nối hay đổi token không được ghi lại vào Room.
             if (stored != true) return false
+            pending += added
+            existingIds += ids
             cursor = page.next
             if (cursor != null && !seen.add(cursor)) throw CommentApiException(false)
         } while (cursor != null)
+        if (!initialized) notifications.updatePending(scope, emptySet())
         return true
     }
 

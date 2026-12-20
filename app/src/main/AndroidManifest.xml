@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Khai báo intent nhận dạng giọng nói hệ thống để resolveActivity hoạt động trên Android 11+ (Issue #57) -->
     <queries>
@@ -93,6 +94,17 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/draft_image_paths" />
+        </provider>
+
+        <!-- Ảnh chụp tạm cho Nhập từ ảnh (Issue #59): camera hệ thống ghi vào cacheDir/image-input -->
+        <provider
+            android:name=".data.imageinput.ImageInputFileProvider"
+            android:authorities="${applicationId}.image-input"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/image_input_paths" />
         </provider>
 
         <!-- Cho phép đổi ngôn ngữ app trên Android 12 trở xuống (AppCompatDelegate.setApplicationLocales) -->

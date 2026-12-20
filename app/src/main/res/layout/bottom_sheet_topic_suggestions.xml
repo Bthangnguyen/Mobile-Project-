@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/screen_padding">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvTopicSuggestionsTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/topic_suggestions_title"
+            android:textAppearance="@style/TextAppearance.SocialAgent.Title" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_xsmall"
+            android:text="@string/topic_suggestions_subtitle"
+            android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+        <!-- Đang tạo: hủy được -->
+        <LinearLayout
+            android:id="@+id/loadingSuggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_large"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.lttbdd.socialagent.core.ui.components.AppLoading
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/component_spacing"
+                    android:layout_weight="1"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/topic_suggestions_loading"
+                    android:textAppearance="@style/TextAppearance.SocialAgent.Body" />
+            </LinearLayout>
+
+            <com.lttbdd.socialagent.core.ui.components.OutlinedButton
+                android:id="@+id/btnCancelSuggestions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing"
+                android:text="@string/topic_suggestions_cancel" />
+        </LinearLayout>
+
+        <!-- Có gợi ý -->
+        <LinearLayout
+            android:id="@+id/contentSuggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvSuggestionsUpdatedAt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Caption" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvSuggestionsMissingSource"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_xsmall"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Caption"
+                android:textColor="@color/brand_warning"
+                android:visibility="gone" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvSuggestionsRefreshError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_xsmall"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Body"
+                android:textColor="@color/brand_error"
+                android:visibility="gone" />
+
+            <!-- Tối đa 5 gợi ý, thêm bằng code từ item_topic_suggestion.xml -->
+            <LinearLayout
+                android:id="@+id/suggestionsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing"
+                android:orientation="vertical" />
+
+            <com.lttbdd.socialagent.core.ui.components.SecondaryButton
+                android:id="@+id/btnRefreshSuggestions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/topic_suggestions_refresh" />
+        </LinearLayout>
+
+        <!-- Trống, lỗi hoặc đã hủy: một thông báo + một nút -->
+        <LinearLayout
+            android:id="@+id/messageSuggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/component_spacing_large"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvSuggestionsMessageTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Label"
+                android:visibility="gone" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvSuggestionsMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing_xsmall"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/TextAppearance.SocialAgent.Body" />
+
+            <com.lttbdd.socialagent.core.ui.components.PrimaryButton
+                android:id="@+id/btnSuggestionsAction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/component_spacing" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

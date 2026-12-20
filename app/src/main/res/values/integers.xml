@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Độ dài tối đa ô nội dung trích từ ảnh (Issue #59); trùng ImageNotesParser.MAX_TOTAL_CHARS. -->
+    <integer name="compose_image_notes_max_length">8000</integer>
+</resources>

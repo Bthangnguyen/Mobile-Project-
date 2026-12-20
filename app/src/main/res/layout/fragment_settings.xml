@@ -207,5 +207,26 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/agent_log_settings_manage" />
+        <TextView
+            android:id="@+id/comment_notifications_section_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/comment_notifications_title"
+            android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/facebook_comment_notifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/comment_notifications_facebook" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/linkedin_comment_notifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/comment_notifications_linkedin" />
     </LinearLayout>
 </ScrollView>

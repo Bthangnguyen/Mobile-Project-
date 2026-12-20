@@ -43,6 +43,8 @@ data class ComposeUiState(
     val formState: TopicFormState = TopicFormState(),
     val submittedBrief: TopicBrief? = null,
     val isSubmitting: Boolean = false,
+    /** Trạng thái Nhập từ URL (Issue #58). */
+    val urlImport: UrlImportUiState = UrlImportUiState(),
 )
 
 /**

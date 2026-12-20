@@ -150,6 +150,7 @@ dependencies {
     implementation(libs.okhttp.sse)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.facebook.login)
+    implementation(libs.jsoup)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

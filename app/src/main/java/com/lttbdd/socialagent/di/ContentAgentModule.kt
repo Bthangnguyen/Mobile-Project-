@@ -17,6 +17,8 @@ import com.lttbdd.socialagent.data.ai.SavingContentAgent
 import com.lttbdd.socialagent.data.ai.llmChannelSubAgents
 import com.lttbdd.socialagent.data.demo.DemoModeStore
 import com.lttbdd.socialagent.data.review.DraftReviewRepository
+import com.lttbdd.socialagent.data.source.SourceArticleRepository
+import com.lttbdd.socialagent.data.source.SourceAttachingContentAgent
 import com.lttbdd.socialagent.data.usage.BudgetCheck
 import com.lttbdd.socialagent.data.usage.BudgetGuard
 import dagger.Module
@@ -42,6 +44,7 @@ object ContentAgentModule {
         demoMode: DemoModeStore,
         logRecorder: AgentLogRecorder,
         budgetGuard: BudgetGuard,
+        sourceArticles: SourceArticleRepository,
     ): ContentAgent {
         val http = OkHttpClient.Builder()
             .followRedirects(false)
@@ -73,6 +76,8 @@ object ContentAgentModule {
         val savingAgent = SavingContentAgent(agent, discardImage = files::discard) { draft ->
             drafts.saveAgentDraft(draft).getOrThrow()
         }
-        return LoggingContentAgent(delegate = savingAgent, recorder = logRecorder)
+        val loggingAgent = LoggingContentAgent(delegate = savingAgent, recorder = logRecorder)
+        // Nhập bằng URL (#58): gắn lại bài nguồn theo brief.id vì Bundle điều hướng không mang nội dung bài.
+        return SourceAttachingContentAgent(delegate = loggingAgent, sources = sourceArticles)
     }
 }

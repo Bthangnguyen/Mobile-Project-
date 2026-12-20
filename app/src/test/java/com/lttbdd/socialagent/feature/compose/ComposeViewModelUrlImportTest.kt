@@ -6,6 +6,7 @@ import com.lttbdd.socialagent.core.model.ChannelType
 import com.lttbdd.socialagent.core.model.SourceArticle
 import com.lttbdd.socialagent.data.source.ArticleFetchException
 import com.lttbdd.socialagent.data.source.ArticleFetchFailure
+import com.lttbdd.socialagent.data.imageinput.FakeImageImportRepository
 import com.lttbdd.socialagent.data.source.FakeSourceArticleRepository
 import com.lttbdd.socialagent.data.source.SourceBriefIds
 import com.lttbdd.socialagent.data.source.sampleSourceArticle
@@ -45,7 +46,7 @@ class ComposeViewModelUrlImportTest {
         Dispatchers.setMain(dispatcher)
         savedStateHandle = SavedStateHandle()
         repository = FakeSourceArticleRepository(nextArticle = article)
-        viewModel = ComposeViewModel(savedStateHandle, repository)
+        viewModel = ComposeViewModel(savedStateHandle, repository, FakeImageImportRepository())
     }
 
     @After
@@ -120,7 +121,11 @@ class ComposeViewModelUrlImportTest {
             readArticle()
             assertEquals("Chủ đề tôi tự đặt", form.topic)
 
-            val shared = ComposeViewModel(SavedStateHandle(), FakeSourceArticleRepository(nextArticle = article))
+            val shared = ComposeViewModel(
+                SavedStateHandle(),
+                FakeSourceArticleRepository(nextArticle = article),
+                FakeImageImportRepository(),
+            )
             shared.onSharedTopicReceived("Bài hay — $url")
             shared.onUrlImportToggled(true)
             shared.onUrlChanged(url)
@@ -131,7 +136,11 @@ class ComposeViewModelUrlImportTest {
 
     /** Màn Tạo bài mới, điền Topic bằng [fill] rồi đọc [url]; trả về Topic sau khi đọc. */
     private fun TestScope.topicAfterReading(fill: ComposeViewModel.() -> Unit): String {
-        val fresh = ComposeViewModel(SavedStateHandle(), FakeSourceArticleRepository(nextArticle = article))
+        val fresh = ComposeViewModel(
+            SavedStateHandle(),
+            FakeSourceArticleRepository(nextArticle = article),
+            FakeImageImportRepository(),
+        )
         fresh.fill()
         fresh.onUrlImportToggled(true)
         fresh.onUrlChanged(url)
@@ -380,7 +389,7 @@ class ComposeViewModelUrlImportTest {
         val before = urlImport
 
         // Mô phỏng process death: ViewModel mới, cùng SavedStateHandle, repository còn bài trong cache.
-        val restored = ComposeViewModel(savedStateHandle, repository)
+        val restored = ComposeViewModel(savedStateHandle, repository, FakeImageImportRepository())
         advanceUntilIdle()
 
         assertEquals(before, restored.uiState.value.urlImport)
@@ -396,7 +405,11 @@ class ComposeViewModelUrlImportTest {
         runTest(dispatcher) {
             readArticle()
 
-            val restored = ComposeViewModel(savedStateHandle, FakeSourceArticleRepository())
+            val restored = ComposeViewModel(
+                savedStateHandle,
+                FakeSourceArticleRepository(),
+                FakeImageImportRepository(),
+            )
             advanceUntilIdle()
 
             val restoredImport = restored.uiState.value.urlImport

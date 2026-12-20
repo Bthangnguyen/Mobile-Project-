@@ -313,6 +313,53 @@
     <string name="topic_suggestions_error_invalid_response">AI trả kết quả không đúng định dạng. Hãy thử lại.</string>
     <string name="topic_suggestions_error_unknown">Không tạo được gợi ý. Hãy thử lại.</string>
 
+    <!-- Nhập từ ảnh (Issue #59) -->
+    <string name="compose_image_import_toggle">Nhập từ ảnh</string>
+    <string name="compose_image_import_help">Chọn hoặc chụp tối đa %1$d ảnh slide, bảng trắng, ghi chú. AI đọc chữ trong ảnh. Ảnh chỉ được gửi tới nhà cung cấp AI bạn đã cấu hình và bị xóa sau khi đọc.</string>
+    <string name="compose_image_pick">Chọn ảnh</string>
+    <string name="compose_image_pick_cd">Chọn ảnh từ thư viện</string>
+    <string name="compose_image_take">Chụp ảnh</string>
+    <string name="compose_image_take_cd">Chụp ảnh bằng camera</string>
+    <string name="compose_image_count">%1$d/%2$d ảnh</string>
+    <string name="compose_image_preview_cd">Ảnh %1$d</string>
+    <string name="compose_image_remove_cd">Xóa ảnh %1$d</string>
+    <string name="compose_image_processing">Đang chuẩn bị ảnh…</string>
+    <string name="compose_image_read">Đọc ảnh</string>
+    <string name="compose_image_read_cd">Gửi ảnh cho AI đọc chữ</string>
+    <string name="compose_image_cancel_cd">Dừng đọc ảnh</string>
+    <string name="compose_image_reading">AI đang đọc ảnh…</string>
+    <string name="compose_image_retry">Thử lại</string>
+    <string name="compose_image_retry_cd">Đọc ảnh lại</string>
+    <string name="compose_image_open_models">Chọn model</string>
+    <string name="compose_image_open_models_cd">Mở màn chọn model</string>
+    <string name="compose_image_notes_hint">Nội dung trích từ ảnh</string>
+    <plurals name="compose_image_notes_info">
+        <item quantity="other">Đã đọc %1$d ảnh. File ảnh tạm đã được xóa.</item>
+    </plurals>
+    <string name="compose_image_notes_note">Kiểm tra và sửa nội dung trước khi bấm Tiếp tục. [không rõ] là chỗ AI không đọc rõ.</string>
+    <string name="compose_image_notes_empty">Hãy nhập nội dung trích từ ảnh, hoặc tắt Nhập từ ảnh.</string>
+    <string name="compose_image_limit">Chỉ dùng được tối đa %1$d ảnh. Các ảnh thừa đã bị bỏ qua.</string>
+    <string name="compose_image_not_read">Hãy bấm Đọc ảnh trước, hoặc tắt Nhập từ ảnh.</string>
+    <string name="compose_image_camera_unavailable">Không có ứng dụng camera.</string>
+    <string name="compose_image_camera_failed">Không mở được camera. Hãy thử lại.</string>
+    <string name="compose_image_error_unsupported">Tệp này không phải ảnh được hỗ trợ. Hãy chọn ảnh JPEG, PNG, WebP hoặc HEIC.</string>
+    <string name="compose_image_error_corrupt">Ảnh bị hỏng, không mở được.</string>
+    <string name="compose_image_error_unreadable">Không mở được ảnh. Hãy chọn lại.</string>
+    <string name="compose_image_error_storage">Không đủ bộ nhớ để chuẩn bị ảnh.</string>
+    <string name="compose_image_error_no_text">Không tìm thấy nội dung trong ảnh.</string>
+    <string name="compose_image_error_invalid_response">AI trả kết quả không đúng định dạng. Hãy thử lại.</string>
+    <string name="compose_image_error_model_unsupported">Model đang chọn cho việc viết bài không đọc được ảnh. Hãy chọn model đọc được ảnh, ví dụ Gemini 2.5 Flash.</string>
+    <string name="compose_image_error_images_missing">Một số ảnh tạm không còn. Hãy chọn lại ảnh.</string>
+    <string name="compose_image_error_ai_not_configured">Chưa cấu hình AI. Hãy chọn nhà cung cấp và model trong Cài đặt.</string>
+    <string name="compose_image_error_ai_missing_key">Chưa có API key cho nhà cung cấp AI đã chọn. Hãy thêm trong Cài đặt.</string>
+    <string name="compose_image_error_ai_auth">Nhà cung cấp AI từ chối API key. Hãy kiểm tra lại trong Cài đặt.</string>
+    <string name="compose_image_error_ai_budget">Đã chạm trần chi phí AI. Hãy nâng trần trong Cài đặt hoặc thử lại sau.</string>
+    <string name="compose_image_error_ai_rate_limit">Nhà cung cấp AI đang quá tải. Hãy thử lại sau ít phút.</string>
+    <string name="compose_image_error_ai_network">Không kết nối được tới nhà cung cấp AI. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="compose_image_error_ai_blocked">Nhà cung cấp AI đã từ chối các ảnh này.</string>
+    <string name="compose_image_error_ai_provider">Nhà cung cấp AI đang gặp lỗi. Hãy thử lại sau.</string>
+    <string name="compose_image_error_unknown">Không đọc được ảnh. Hãy thử lại.</string>
+
     <!-- Tone options -->
     <string name="tone_professional">Chuyên nghiệp</string>
     <string name="tone_friendly">Thân thiện</string>

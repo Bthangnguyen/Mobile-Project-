@@ -315,6 +315,54 @@
     <string name="topic_suggestions_error_invalid_response">The AI reply wasn’t in the expected format. Please try again.</string>
     <string name="topic_suggestions_error_unknown">Couldn’t create suggestions. Please try again.</string>
 
+    <!-- Nhập từ ảnh (Issue #59) -->
+    <string name="compose_image_import_toggle">Import from photos</string>
+    <string name="compose_image_import_help">Choose or take up to %1$d photos of slides, whiteboards or notes. AI reads the text in them. Photos are only sent to the AI provider you set up and are deleted after reading.</string>
+    <string name="compose_image_pick">Choose photos</string>
+    <string name="compose_image_pick_cd">Choose photos from your library</string>
+    <string name="compose_image_take">Take photo</string>
+    <string name="compose_image_take_cd">Take a photo with the camera</string>
+    <string name="compose_image_count">%1$d/%2$d photos</string>
+    <string name="compose_image_preview_cd">Photo %1$d</string>
+    <string name="compose_image_remove_cd">Remove photo %1$d</string>
+    <string name="compose_image_processing">Preparing photos…</string>
+    <string name="compose_image_read">Read photos</string>
+    <string name="compose_image_read_cd">Send the photos to AI to read the text</string>
+    <string name="compose_image_cancel_cd">Stop reading the photos</string>
+    <string name="compose_image_reading">AI is reading your photos…</string>
+    <string name="compose_image_retry">Try again</string>
+    <string name="compose_image_retry_cd">Read the photos again</string>
+    <string name="compose_image_open_models">Choose a model</string>
+    <string name="compose_image_open_models_cd">Open model selection</string>
+    <string name="compose_image_notes_hint">Text from photos</string>
+    <plurals name="compose_image_notes_info">
+        <item quantity="one">Read %1$d photo. The temporary photo file was deleted.</item>
+        <item quantity="other">Read %1$d photos. Temporary photo files were deleted.</item>
+    </plurals>
+    <string name="compose_image_notes_note">Check and edit the text before you tap Continue. [không rõ] marks parts AI couldn’t read.</string>
+    <string name="compose_image_notes_empty">Enter the text from your photos, or turn off Import from photos.</string>
+    <string name="compose_image_limit">You can use up to %1$d photos. Extra photos were skipped.</string>
+    <string name="compose_image_not_read">Tap Read photos first, or turn off Import from photos.</string>
+    <string name="compose_image_camera_unavailable">No camera app is available.</string>
+    <string name="compose_image_camera_failed">Couldn’t prepare the camera. Please try again.</string>
+    <string name="compose_image_error_unsupported">This file isn’t a supported image. Choose a JPEG, PNG, WebP or HEIC photo.</string>
+    <string name="compose_image_error_corrupt">The photo is damaged and can’t be opened.</string>
+    <string name="compose_image_error_unreadable">Couldn’t open the photo. Choose it again.</string>
+    <string name="compose_image_error_storage">Not enough memory or storage to prepare the photo.</string>
+    <string name="compose_image_error_no_text">No text found in the photos.</string>
+    <string name="compose_image_error_invalid_response">AI returned the result in the wrong format. Please try again.</string>
+    <string name="compose_image_error_model_unsupported">The model selected for writing posts can’t read images. Choose a model that reads images, such as Gemini 2.5 Flash.</string>
+    <string name="compose_image_error_images_missing">Some temporary photos are gone. Choose them again.</string>
+    <string name="compose_image_error_ai_not_configured">AI isn’t set up yet. Choose a provider and model in Settings.</string>
+    <string name="compose_image_error_ai_missing_key">The API key for the selected AI provider is missing. Add it in Settings.</string>
+    <string name="compose_image_error_ai_auth">The AI provider rejected the API key. Check it in Settings.</string>
+    <string name="compose_image_error_ai_budget">You’ve reached your AI spending cap. Raise it in Settings or try again later.</string>
+    <string name="compose_image_error_ai_rate_limit">The AI provider is busy. Try again in a few minutes.</string>
+    <string name="compose_image_error_ai_network">Can’t reach the AI provider. Check your connection and try again.</string>
+    <string name="compose_image_error_ai_blocked">The AI provider refused these photos.</string>
+    <string name="compose_image_error_ai_provider">The AI provider had a problem. Please try again later.</string>
+    <string name="compose_image_error_unknown">Couldn’t read the photos. Please try again.</string>
+
     <!-- Tone options -->
     <string name="tone_professional">Professional</string>
     <string name="tone_friendly">Friendly</string>

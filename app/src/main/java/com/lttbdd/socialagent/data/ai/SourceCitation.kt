@@ -2,6 +2,7 @@ package com.lttbdd.socialagent.data.ai
 
 import com.lttbdd.socialagent.core.model.ContentLanguage
 import com.lttbdd.socialagent.core.model.SourceArticle
+import com.lttbdd.socialagent.core.model.SourceKind
 import java.text.Normalizer
 import java.util.Locale
 import okhttp3.HttpUrl
@@ -59,9 +60,10 @@ object SourceCitation {
      * Đảm bảo bài kết thúc bằng dòng nguồn hoàn chỉnh ([line]); đã có thì giữ nguyên để không thêm trùng.
      * Dòng nguồn LLM tự viết cho đúng link này nhưng chưa đủ (ví dụ chỉ `Source: <link>`) hoặc không nằm cuối bài thì
      * được bỏ đi và thay bằng dòng chuẩn ở cuối, để bài không có hai dòng nguồn.
+     * Nội dung trích từ ảnh (#59) không có link nên không thêm dòng nguồn.
      */
     fun ensure(text: String, source: SourceArticle?, language: ContentLanguage): String {
-        if (source == null || hasCitation(text, source)) return text
+        if (source == null || source.kind != SourceKind.WEB_ARTICLE || hasCitation(text, source)) return text
         val lines = text.lines()
         val kept = lines.filterNot { isCitationLineFor(it, source) }
         val body = if (kept.size == lines.size) text else kept.joinToString("\n").replace(extraBlankLines, "\n\n")
@@ -85,6 +87,11 @@ object SourceCitation {
             a.encodedPath.trimEnd('/') == b.encodedPath.trimEnd('/') &&
             a.encodedQuery.orEmpty() == b.encodedQuery.orEmpty()
     }
+
+    /**
+     * Nhãn ảnh trong nhật ký agent (#59): `[ảnh 1]` hoặc `[ảnh 1..n]`. Chỉ ghi số thứ tự, không ghi dữ liệu ảnh.
+     */
+    fun imageLabel(imageCount: Int): String = if (imageCount <= 1) "[ảnh 1]" else "[ảnh 1..$imageCount]"
 
     /** Cắt nội dung nguồn cho prompt, ưu tiên cắt ở ranh giới đoạn. */
     fun promptContent(text: String, maxChars: Int = PROMPT_CONTENT_MAX_CHARS): String {

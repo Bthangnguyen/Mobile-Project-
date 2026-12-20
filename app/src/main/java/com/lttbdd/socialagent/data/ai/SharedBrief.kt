@@ -1,6 +1,7 @@
 package com.lttbdd.socialagent.data.ai
 
 import com.lttbdd.socialagent.core.model.SourceArticle
+import com.lttbdd.socialagent.core.model.SourceKind
 import com.lttbdd.socialagent.core.model.TopicBrief
 
 private val whitespace = Regex("\\s+")
@@ -16,6 +17,7 @@ private const val SOURCE_TITLE_MAX_CHARS = 150
  * Dòng này đứng ĐẦU brief và tiêu đề bị cắt ở [SOURCE_TITLE_MAX_CHARS] ký tự: nhật ký chỉ giữ một số ký tự đầu của
  * brief ([AgentLogSanitizer.sanitizeRunLog]), nên topic hay các trường khác dài đến đâu cũng không cắt mất URL nguồn.
  * Nội dung bài nguồn KHÔNG nằm ở đây: sub-agent đưa riêng vào tin USER, còn nhật ký không lưu nội dung trang.
+ * Khi nhập từ ảnh (#59), dòng `Source` chỉ là nhãn `[ảnh 1..n]`: không có tên file, nội dung trích hay dữ liệu ảnh.
  */
 internal fun buildSharedBriefSummary(brief: TopicBrief): String = listOfNotNull(
     brief.source?.let { source -> "Source" to sourceLabel(source) },
@@ -27,9 +29,13 @@ internal fun buildSharedBriefSummary(brief: TopicBrief): String = listOfNotNull(
     "Channels" to brief.channels.sortedBy { it.ordinal }.joinToString(", ") { it.name },
 ).joinToString("\n") { (label, value) -> "$label: ${value.replace(whitespace, " ").trim()}" }
 
-private fun sourceLabel(source: SourceArticle): String {
-    val title = source.title.replace(whitespace, " ").trim().let { title ->
-        if (title.length > SOURCE_TITLE_MAX_CHARS) title.take(SOURCE_TITLE_MAX_CHARS - 1).trimEnd() + "…" else title
+private fun sourceLabel(source: SourceArticle): String = when (source.kind) {
+    SourceKind.WEB_ARTICLE -> {
+        val title = source.title.replace(whitespace, " ").trim().let { title ->
+            if (title.length > SOURCE_TITLE_MAX_CHARS) title.take(SOURCE_TITLE_MAX_CHARS - 1).trimEnd() + "…" else title
+        }
+        "$title (${source.url})"
     }
-    return "$title (${source.url})"
+
+    SourceKind.IMAGE_NOTES -> SourceCitation.imageLabel(source.imageCount)
 }
